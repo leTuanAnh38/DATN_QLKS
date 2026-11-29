@@ -415,13 +415,81 @@ export default function ServicesMenu() {
         };
     }, [isAuthenticated]);
 
-    // Tự động mở modal lịch sử dịch vụ hoặc tự động chọn món khi điều hướng từ AI Chatbot / Chuông thông báo
+    const isTransportItem = (item) => {
+        if (!item) return false;
+        return item.category_type === 'transport' || getServiceLabels(item.name, item.category_name).type === 'transport';
+    };
+
+    const isTransportCategoryObj = (cat) => {
+        if (!cat) return false;
+        const txt = `${cat.name || ''} ${cat.icon || ''}`.toLowerCase();
+        return ['vận chuyển', 'đưa đón', 'transport', 'sân bay', 'limousine'].some((k) => txt.includes(k));
+    };
+
+    // Danh sách tab danh mục tối ưu: luôn tách riêng nhóm "Đưa đón & Vận chuyển" (kể cả nếu DB chưa kịp tách)
+    const { displayCategories, transportTabId } = useMemo(() => {
+        const transportItems = serviceItems.filter((it) => isTransportItem(it));
+        const realTransportCat = categories.find((c) => isTransportCategoryObj(c));
+
+        if (realTransportCat) {
+            // DB đã có danh mục vận chuyển riêng: dùng luôn, chỉ chuẩn hóa lại bộ đếm không lẫn xe sang nhóm tiện ích
+            const mapped = categories.map((cat) => {
+                if (String(cat.id) === String(realTransportCat.id)) {
+                    return {
+                        ...cat,
+                        services_count: serviceItems.filter((it) => String(it.category_id) === String(cat.id) || isTransportItem(it)).length
+                    };
+                }
+                return {
+                    ...cat,
+                    services_count: serviceItems.filter((it) => String(it.category_id) === String(cat.id) && !isTransportItem(it)).length
+                };
+            });
+            return { displayCategories: mapped, transportTabId: realTransportCat.id };
+        }
+
+        if (transportItems.length === 0) {
+            return { displayCategories: categories, transportTabId: null };
+        }
+
+        // DB chưa tách danh mục: tạo tab riêng "Đưa đón & Vận chuyển" và tách xe khỏi các tab khác
+        const nonTransportCats = categories.map((cat) => ({
+            ...cat,
+            services_count: serviceItems.filter((it) => String(it.category_id) === String(cat.id) && !isTransportItem(it)).length
+        }));
+        const virtualTransportTab = {
+            id: 'transport',
+            name: 'Đưa đón & Vận chuyển',
+            icon: 'car',
+            services_count: transportItems.length,
+            isVirtualTransport: true
+        };
+        return {
+            displayCategories: [...nonTransportCats, virtualTransportTab],
+            transportTabId: 'transport'
+        };
+    }, [categories, serviceItems]);
+
+    const upcomingTransportBookings = useMemo(
+        () => transportBookings.filter((b) => b.is_upcoming),
+        [transportBookings]
+    );
+
+    // Tự động mở modal lịch sử dịch vụ, nhảy vào tab xe đưa đón, hoặc chọn sẵn món từ URL / AI Chatbot
     useEffect(() => {
         const params = new URLSearchParams(location.search);
         if (params.get('history') === 'true' || params.get('tab') === 'history' || location.state?.openHistory) {
             const targetBooking = !isAuthenticated ? sessionStorage.getItem('pms_guest_booking_code') : null;
             fetchOrderHistory(false, targetBooking);
             setIsHistoryModalOpen(true);
+        }
+        const catParam = (params.get('category') || params.get('tab') || '').toLowerCase();
+        if (catParam === 'transport' && transportTabId !== null) {
+            setSelectedCategory(transportTabId);
+        }
+        const bkParam = params.get('bookingId');
+        if (bkParam) {
+            setSelectedBookingId(String(bkParam));
         }
         const qParam = params.get('q') || location.state?.serviceName;
         if (qParam) {
@@ -434,18 +502,23 @@ export default function ServicesMenu() {
                 if (location.state?.openDetail || params.get('detail') === 'true') {
                     setDetailItem(matched);
                 } else {
-                    setSelectedItem(matched);
-                    setQuantity(1);
+                    handleOpenOrderModal(matched, 1);
                 }
             }
         }
-    }, [location.search, location.state, isAuthenticated, serviceItems]);
+    }, [location.search, location.state, isAuthenticated, serviceItems, transportTabId]);
 
     // Lọc & sắp xếp danh sách món / dịch vụ
     const filteredItems = useMemo(() => {
         const list = serviceItems.filter((item) => {
-            const matchCategory =
-                selectedCategory === 'all' || String(item.category_id) === String(selectedCategory);
+            let matchCategory = true;
+            if (selectedCategory !== 'all') {
+                if (selectedCategory === 'transport' || (transportTabId !== null && String(selectedCategory) === String(transportTabId))) {
+                    matchCategory = String(item.category_id) === String(selectedCategory) || isTransportItem(item);
+                } else {
+                    matchCategory = String(item.category_id) === String(selectedCategory) && !isTransportItem(item);
+                }
+            }
             const matchSearch =
                 !searchQuery.trim() ||
                 item.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -462,7 +535,7 @@ export default function ServicesMenu() {
             return [...list].sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
         }
         return list;
-    }, [serviceItems, selectedCategory, searchQuery, sortBy]);
+    }, [serviceItems, selectedCategory, transportTabId, searchQuery, sortBy]);
 
     // Phân trang danh sách dịch vụ
     const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
@@ -502,11 +575,6 @@ export default function ServicesMenu() {
         pages.push(totalPages);
         return pages;
     }, [totalPages, safePage]);
-
-    const isTransportItem = (item) => {
-        if (!item) return false;
-        return item.category_type === 'transport' || getServiceLabels(item.name, item.category_name).type === 'transport';
-    };
 
     const isSelectedTransport = isTransportItem(selectedItem);
 
@@ -952,23 +1020,45 @@ export default function ServicesMenu() {
                                 Ẩm thực thượng hạng, trà chiều, liệu trình spa và tiện ích buồng phòng chuẩn {starCount} sao phục vụ tận phòng 24/7.
                             </p>
 
-                            {/* Thông tin phòng đang lưu trú của khách */}
-                            {isAuthenticated && activeBookings.length > 0 && (
+                            {/* Thông tin phòng đang lưu trú & đơn sắp đến hỗ trợ đặt xe đón sân bay */}
+                            {isAuthenticated && (activeBookings.length > 0 || upcomingTransportBookings.length > 0) && (
                                 <div className="animate-hero-up mt-3.5 sm:mt-6 flex flex-wrap items-center gap-2 sm:gap-3" style={{ animationDelay: '260ms' }}>
-                                    <div className="inline-flex flex-wrap items-center gap-2 p-2.5 px-4 rounded-2xl bg-white/90 backdrop-blur-md border border-amber-200/80 text-xs shadow-xs">
-                                        <span className="text-amber-900 font-bold flex items-center gap-1.5">
-                                            <BedDouble className="w-4 h-4 text-amber-600" />
-                                            Phòng đang lưu trú:
-                                        </span>
-                                        {activeBookings.map((b) => (
-                                            <span
-                                                key={b.id}
-                                                className="px-3 py-1 rounded-lg bg-gradient-to-r from-sky-600 to-blue-700 text-white font-semibold text-[11px] shadow-xs"
-                                            >
-                                                Phòng {b.room_number} • Mã #{b.booking_code}
+                                    {activeBookings.length > 0 && (
+                                        <div className="inline-flex flex-wrap items-center gap-2 p-2.5 px-4 rounded-2xl bg-white/90 backdrop-blur-md border border-amber-200/80 text-xs shadow-xs">
+                                            <span className="text-amber-900 font-bold flex items-center gap-1.5">
+                                                <BedDouble className="w-4 h-4 text-amber-600" />
+                                                Phòng đang lưu trú:
                                             </span>
-                                        ))}
-                                    </div>
+                                            {activeBookings.map((b) => (
+                                                <span
+                                                    key={b.id}
+                                                    className="px-3 py-1 rounded-lg bg-gradient-to-r from-sky-600 to-blue-700 text-white font-semibold text-[11px] shadow-xs"
+                                                >
+                                                    Phòng {b.room_number} • Mã #{b.booking_code}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {upcomingTransportBookings.length > 0 && transportTabId !== null && (
+                                        <div className="inline-flex flex-wrap items-center gap-2 p-2 px-3.5 rounded-2xl bg-sky-50/95 backdrop-blur-md border border-sky-200 text-xs shadow-xs">
+                                            <span className="text-sky-900 font-bold flex items-center gap-1.5">
+                                                <Car className="w-4 h-4 text-sky-600 shrink-0" />
+                                                <span>Đơn sắp đến (#{upcomingTransportBookings[0].booking_code}):</span>
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedCategory(transportTabId);
+                                                    const el = document.getElementById('services-menu-grid');
+                                                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                                }}
+                                                className="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] transition cursor-pointer shadow-2xs"
+                                            >
+                                                Đặt xe đón sân bay
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -1023,7 +1113,7 @@ export default function ServicesMenu() {
                                 <span>Tất cả ({serviceItems.length})</span>
                             </button>
 
-                            {categories.map((cat) => (
+                            {displayCategories.map((cat) => (
                                 <button
                                     key={cat.id}
                                     type="button"
@@ -1127,7 +1217,9 @@ export default function ServicesMenu() {
                                     item.image_url ||
                                     'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=700&q=80';
                                 const priceNum = Number(item.price) || 0;
+                                const isItemTransport = isTransportItem(item);
                                 const inCart = cart.find((c) => c.id === item.id);
+                                const displayCatLabel = isItemTransport ? 'Đưa đón & Vận chuyển' : item.category_name;
 
                                 return (
                                     <div
@@ -1158,10 +1250,17 @@ export default function ServicesMenu() {
                                                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/35 via-transparent to-black/10 pointer-events-none" />
                                                 
                                                 {/* Badge danh mục */}
-                                                <span className={`absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-md text-amber-200 text-[10.5px] font-semibold shadow-xs flex items-center gap-1 border border-white/15 ${inCart ? 'max-w-[58%]' : 'max-w-[85%]'}`}>
-                                                    {renderCategoryIcon(item.category_name, item.category_icon, 'w-3 h-3 text-amber-300 shrink-0')}
-                                                    <span className="truncate">{item.category_name}</span>
+                                                <span className={`absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/60 backdrop-blur-md text-amber-200 text-[10.5px] font-semibold shadow-xs flex items-center gap-1 border border-white/15 ${(inCart || isItemTransport) ? 'max-w-[54%]' : 'max-w-[85%]'}`}>
+                                                    {renderCategoryIcon(displayCatLabel, isItemTransport ? 'car' : item.category_icon, 'w-3 h-3 text-amber-300 shrink-0')}
+                                                    <span className="truncate">{displayCatLabel}</span>
                                                 </span>
+
+                                                {/* Badge Đặt trước Check-in cho dịch vụ xe đưa đón */}
+                                                {isItemTransport && !inCart && (
+                                                    <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-sky-600/90 backdrop-blur-md text-white text-[10px] font-bold shadow-md border border-white/20 whitespace-nowrap">
+                                                        Đặt trước Check-in
+                                                    </span>
+                                                )}
 
                                                 {/* Badge trạng thái đã thêm vào giỏ (chỉ hiển thị 1 lần duy nhất tại đây) */}
                                                 {inCart && (
@@ -1205,15 +1304,29 @@ export default function ServicesMenu() {
                                                         ) : (
                                                             <>
                                                                 {priceNum.toLocaleString('vi-VN')}
-                                                                <span className="text-[11px] font-semibold text-slate-400 ml-1">VND</span>
+                                                                <span className="text-[11px] font-semibold text-slate-400 ml-1">
+                                                                    VND{isItemTransport ? ' / chuyến' : ''}
+                                                                </span>
                                                             </>
                                                         )}
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            {/* Hàng 2: Nút thao tác (Giữ nguyên tông màu Xanh dương biển) */}
-                                            {inCart ? (
+                                            {/* Hàng 2: Nút thao tác (Riêng xe đưa đón mở thẳng form lịch trình chuyến bay) */}
+                                            {isItemTransport ? (
+                                                <div className="pt-0.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenOrderModal(item)}
+                                                        className="btn-luxury-shine w-full h-10 sm:h-9 px-3 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 active:scale-95 text-white text-xs font-bold shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] ring-1 ring-inset ring-white/20 transition cursor-pointer flex items-center justify-center gap-1.5"
+                                                        title="Đặt xe đưa đón sân bay & nhập lịch trình chuyến bay"
+                                                    >
+                                                        <Car className="w-3.5 h-3.5 text-amber-200 shrink-0" />
+                                                        <span>Đặt xe đưa đón</span>
+                                                    </button>
+                                                </div>
+                                            ) : inCart ? (
                                                 <div className="grid grid-cols-2 gap-2 pt-0.5">
                                                     <div className="inline-flex items-center justify-between border border-sky-300 rounded-xl bg-sky-50/80 shadow-2xs overflow-hidden h-10 sm:h-9">
                                                         <button

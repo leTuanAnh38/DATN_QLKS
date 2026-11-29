@@ -44,7 +44,8 @@ import {
     CalendarDays,
     FileSpreadsheet,
     Info,
-    AlertTriangle
+    AlertTriangle,
+    Car
 } from 'lucide-react';
 
 const formatCurrency = (val) => {
@@ -674,40 +675,69 @@ export default function CorporateBooking() {
         );
     };
 
-    // Danh sách nhóm dịch vụ duy nhất để lọc
+    const isCorpTransportService = (svc) => {
+        if (!svc) return false;
+        if (svc.category_type === 'transport') return true;
+        const txt = `${svc.name || ''} ${svc.category_name || svc.category?.name || ''}`.toLowerCase();
+        return ['sân bay', 'xe', 'đưa đón', 'vận chuyển', 'transfer', 'airport', 'shuttle', 'đón tiễn', 'limousine'].some((k) => txt.includes(k));
+    };
+
+    // Danh sách nhóm dịch vụ duy nhất để lọc (tách & ưu tiên "Đưa đón & Vận chuyển" lên đầu)
     const serviceCategories = useMemo(() => {
         const map = new Map();
         availableServices.forEach((svc) => {
-            const catId = svc.category_id || svc.category?.id || svc.category_name || svc.category?.name || 'other';
-            const catName = svc.category_name || svc.category?.name || 'Tiện ích khác';
-            const catIcon = svc.category_icon || svc.category?.icon || '';
+            const isTrans = isCorpTransportService(svc);
+            const catId = isTrans
+                ? 'transport'
+                : (svc.category_id || svc.category?.id || svc.category_name || svc.category?.name || 'other');
+            const catName = isTrans
+                ? 'Đưa đón & Vận chuyển'
+                : (svc.category_name || svc.category?.name || 'Tiện ích khác');
+            const catIcon = isTrans ? 'car' : (svc.category_icon || svc.category?.icon || '');
             if (!map.has(catId)) {
-                map.set(catId, { id: catId, name: catName, icon: catIcon });
+                map.set(catId, { id: catId, name: catName, icon: catIcon, isTransport: isTrans });
             }
         });
-        return Array.from(map.values());
+        return Array.from(map.values()).sort((a, b) => {
+            if (a.isTransport && !b.isTransport) return -1;
+            if (!a.isTransport && b.isTransport) return 1;
+            return 0;
+        });
     }, [availableServices]);
 
     // Danh sách dịch vụ sau khi lọc theo từ khóa tìm kiếm và nhóm dịch vụ
     const filteredServices = useMemo(() => {
-        return availableServices.filter((svc) => {
+        const raw = availableServices.filter((svc) => {
             if (selectedServiceCategory !== 'all') {
-                const catId = String(svc.category_id || svc.category?.id || '');
-                const catName = svc.category_name || svc.category?.name || '';
-                if (catId !== String(selectedServiceCategory) && catName !== selectedServiceCategory) {
-                    return false;
+                const isTrans = isCorpTransportService(svc);
+                if (selectedServiceCategory === 'transport') {
+                    if (!isTrans) return false;
+                } else {
+                    if (isTrans) return false;
+                    const catId = String(svc.category_id || svc.category?.id || '');
+                    const catName = svc.category_name || svc.category?.name || '';
+                    if (catId !== String(selectedServiceCategory) && catName !== selectedServiceCategory) {
+                        return false;
+                    }
                 }
             }
             if (serviceSearchQuery.trim()) {
                 const q = serviceSearchQuery.trim().toLowerCase();
                 const nameMatch = (svc.name || '').toLowerCase().includes(q);
                 const descMatch = (svc.description || '').toLowerCase().includes(q);
-                const catMatch = ((svc.category_name || svc.category?.name || '')).toLowerCase().includes(q);
+                const catMatch = ((isCorpTransportService(svc) ? 'đưa đón & vận chuyển ' : '') + (svc.category_name || svc.category?.name || '')).toLowerCase().includes(q);
                 if (!nameMatch && !descMatch && !catMatch) {
                     return false;
                 }
             }
             return true;
+        });
+        return [...raw].sort((a, b) => {
+            const aTrans = isCorpTransportService(a);
+            const bTrans = isCorpTransportService(b);
+            if (aTrans && !bTrans) return -1;
+            if (!aTrans && bTrans) return 1;
+            return 0;
         });
     }, [availableServices, selectedServiceCategory, serviceSearchQuery]);
 
@@ -1797,9 +1827,12 @@ export default function CorporateBooking() {
                                                                             Tất cả ({availableServices.length})
                                                                         </button>
                                                                         {serviceCategories.map((cat) => {
-                                                                            const countInCat = availableServices.filter(
-                                                                                (s) => String(s.category_id || s.category?.id || '') === String(cat.id) || (s.category_name || s.category?.name) === cat.name
-                                                                            ).length;
+                                                                            const countInCat = availableServices.filter((s) => {
+                                                                                const isTrans = isCorpTransportService(s);
+                                                                                if (cat.isTransport) return isTrans;
+                                                                                if (isTrans) return false;
+                                                                                return String(s.category_id || s.category?.id || '') === String(cat.id) || (s.category_name || s.category?.name) === cat.name;
+                                                                            }).length;
                                                                             return (
                                                                                 <button
                                                                                     key={cat.id}
@@ -1811,6 +1844,7 @@ export default function CorporateBooking() {
                                                                                             : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                                                                                     }`}
                                                                                 >
+                                                                                    {cat.isTransport && <Car className="w-3 h-3 shrink-0" />}
                                                                                     <span>{cat.name}</span>
                                                                                     <span className="opacity-70 text-[10px]">({countInCat})</span>
                                                                                 </button>
@@ -1828,6 +1862,8 @@ export default function CorporateBooking() {
                                                                             const existingInRoom = (room.services || []).find((s) => s.service_id === svcItem.id);
                                                                             const qtyInRoom = existingInRoom ? existingInRoom.quantity : 0;
                                                                             const svcImg = svcItem.display_image || svcItem.image_url || svcItem.image || 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=200&q=80';
+                                                                            const isTransItem = isCorpTransportService(svcItem);
+                                                                            const catDisplay = isTransItem ? 'Đưa đón & Vận chuyển' : (svcItem.category?.name || svcItem.category_name || 'Tiện ích');
                                                                             return (
                                                                                 <div
                                                                                     key={svcItem.id}
@@ -1839,9 +1875,15 @@ export default function CorporateBooking() {
                                                                                 >
                                                                                     <div className="min-w-0">
                                                                                         <div className="flex items-center justify-between gap-1 mb-1.5">
-                                                                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[210px] sm:max-w-[130px] inline-flex items-center gap-1">
-                                                                                                <Tag className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                                                                                                <span className="truncate">{svcItem.category?.name || svcItem.category_name || 'Tiện ích'}</span>
+                                                                                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded truncate max-w-[210px] sm:max-w-[140px] inline-flex items-center gap-1 ${
+                                                                                                isTransItem ? 'bg-sky-100/80 text-sky-800' : 'bg-slate-100 text-slate-600'
+                                                                                            }`}>
+                                                                                                {isTransItem ? (
+                                                                                                    <Car className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                                                                ) : (
+                                                                                                    <Tag className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                                                                                                )}
+                                                                                                <span className="truncate">{catDisplay}</span>
                                                                                             </span>
                                                                                             {qtyInRoom > 0 && (
                                                                                                 <span className="text-[10px] font-black text-sky-800 bg-sky-100 px-1.5 py-0.2 rounded-full font-sans tabular-nums">
@@ -1867,6 +1909,7 @@ export default function CorporateBooking() {
                                                                                                 )}
                                                                                                 <div className="text-xs font-black text-slate-900 mt-1 font-sans tabular-nums">
                                                                                                     {formatCurrency(svcItem.price)}
+                                                                                                    {isTransItem && <span className="text-[10px] font-semibold text-slate-500"> / chuyến</span>}
                                                                                                 </div>
                                                                                             </div>
                                                                                         </div>

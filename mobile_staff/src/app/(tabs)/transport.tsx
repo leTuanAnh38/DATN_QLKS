@@ -260,7 +260,12 @@ export default function TransportScreen() {
         setRequests((prev) =>
           prev.map((r) =>
             r.id === item.id
-              ? { ...r, assigned_staff: user?.id || null, assigned_staff_name: user?.first_name || 'Bạn' }
+              ? {
+                  ...r,
+                  status: r.status === 'pending' ? 'in_progress' : r.status,
+                  assigned_staff: user?.id || null,
+                  assigned_staff_name: user?.first_name || 'Bạn',
+                }
               : r
           )
         );

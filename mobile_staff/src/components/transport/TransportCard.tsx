@@ -76,45 +76,45 @@ export const formatDateTime = (dateStr?: string | null): string => {
   }
 };
 
-export const getStatusBadgeConfig = (status: string) => {
+export const getStatusBadgeConfig = (status: string, isDark: boolean = true) => {
   switch (status) {
     case 'pending':
       return {
-        bg: Palette.gold.subtle,
-        border: Palette.gold.border,
-        text: Palette.gold.light,
-        label: 'Chờ nhận',
+        bg: isDark ? Palette.gold.subtle : '#FFFBEB',
+        border: isDark ? Palette.gold.border : '#FDE68A',
+        text: isDark ? Palette.gold.light : '#B45309',
+        label: 'Chờ nhận cuốc',
         icon: 'time-outline' as const,
       };
     case 'in_progress':
       return {
-        bg: Palette.sky.subtle,
-        border: Palette.sky.border,
-        text: Palette.sky.main,
-        label: 'Đang chuẩn bị',
+        bg: isDark ? Palette.sky.subtle : '#F0F9FF',
+        border: isDark ? Palette.sky.border : '#BAE6FD',
+        text: isDark ? Palette.sky.main : '#0369A1',
+        label: 'Đang chuẩn bị xe',
         icon: 'car-sport-outline' as const,
       };
     case 'delivering':
       return {
-        bg: Palette.purple.subtle,
-        border: Palette.purple.border,
-        text: Palette.purple.light,
+        bg: isDark ? Palette.purple.subtle : '#FAF5FF',
+        border: isDark ? Palette.purple.border : '#E9D5FF',
+        text: isDark ? Palette.purple.light : '#7E22CE',
         label: 'Đang đón khách',
         icon: 'navigate-outline' as const,
       };
     case 'completed':
       return {
-        bg: Palette.emerald.subtle,
-        border: Palette.emerald.border,
-        text: Palette.emerald.light,
+        bg: isDark ? Palette.emerald.subtle : '#ECFDF5',
+        border: isDark ? Palette.emerald.border : '#A7F3D0',
+        text: isDark ? Palette.emerald.light : '#047857',
         label: 'Đã hoàn tất',
         icon: 'checkmark-circle-outline' as const,
       };
     case 'cancelled':
       return {
-        bg: Palette.rose.subtle,
-        border: Palette.rose.border,
-        text: Palette.rose.light,
+        bg: isDark ? Palette.rose.subtle : '#FEF2F2',
+        border: isDark ? Palette.rose.border : '#FECACA',
+        text: isDark ? Palette.rose.light : '#B91C1C',
         label: 'Đã hủy',
         icon: 'close-circle-outline' as const,
       };
@@ -161,7 +161,7 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
   onOpenMap,
 }) => {
   const { isDark } = useAppTheme();
-  const badge = getStatusBadgeConfig(item.status);
+  const badge = getStatusBadgeConfig(item.status, isDark);
   const tInfo = item.transport_info || null;
   const hasItinerary = Boolean(
     tInfo &&
@@ -215,7 +215,7 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
         <View style={[styles.statusBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
           <Ionicons name={badge.icon} size={12} color={badge.text} style={{ marginRight: 4 }} />
           <Text style={[styles.statusBadgeText, { color: badge.text }]}>
-            {item.status_display || badge.label}
+            {badge.label}
           </Text>
         </View>
       </View>

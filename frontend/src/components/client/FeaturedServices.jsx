@@ -10,7 +10,8 @@ import {
     Clock,
     Phone,
     ArrowRight,
-    Eye
+    Eye,
+    Car
 } from 'lucide-react';
 import hotelService from '../../services/hotelService';
 import { useHotelSettings, DEFAULT_BANNERS } from '../../store/hotelSettingStore';
@@ -89,9 +90,18 @@ const FALLBACK_SERVICES = [
     }
 ];
 
-// Helper xác định nhóm danh mục dịch vụ (dining | spa | drinks | other)
+const isTransportText = (text = '') => {
+    const low = String(text || '').toLowerCase();
+    return ['sân bay', 'đưa đón', 'vận chuyển', 'transfer', 'airport', 'shuttle', 'taxi', 'đón tiễn', 'thuê xe', 'limousine'].some((k) => low.includes(k));
+};
+
+// Helper xác định nhóm danh mục dịch vụ (transport | dining | spa | drinks | other)
 const getServiceGroup = (item) => {
     const catName = (item?.category_name || item?.category?.name || '').toLowerCase();
+    const itemName = (item?.name || '').toLowerCase();
+    if (isTransportText(`${catName} ${itemName}`)) {
+        return 'transport';
+    }
     if (catName.includes('spa') || catName.includes('massage') || catName.includes('trị liệu') || catName.includes('chăm sóc') || catName.includes('wellness')) {
         return 'spa';
     }
@@ -105,8 +115,11 @@ const getServiceGroup = (item) => {
 };
 
 // Helper nhãn nút CTA linh hoạt theo từng nhóm dịch vụ
-const getServiceCtaLabel = (catName) => {
-    const text = (catName || '').toLowerCase();
+const getServiceCtaLabel = (catName, itemName = '') => {
+    const text = `${catName || ''} ${itemName || ''}`.toLowerCase();
+    if (isTransportText(text)) {
+        return 'Đặt Xe Đưa Đón';
+    }
     if (text.includes('spa') || text.includes('wellness') || text.includes('trị liệu') || text.includes('massage')) {
         return 'Đặt Lịch Spa';
     }
@@ -120,8 +133,11 @@ const getServiceCtaLabel = (catName) => {
 };
 
 // Helper biểu tượng vector chuẩn Luxury cho danh mục dịch vụ
-const getCategoryIconComponent = (catName) => {
-    const text = (catName || '').toLowerCase();
+const getCategoryIconComponent = (catName, itemName = '') => {
+    const text = `${catName || ''} ${itemName || ''}`.toLowerCase();
+    if (isTransportText(text)) {
+        return <Car className="w-3.5 h-3.5 text-amber-300" />;
+    }
     if (text.includes('spa') || text.includes('wellness') || text.includes('trị liệu')) {
         return <Flower2 className="w-3.5 h-3.5 text-amber-300" />;
     }
@@ -234,7 +250,7 @@ export default function FeaturedServices() {
                     </p>
                 </Reveal>
 
-                {/* Filter Tabs: Gọn đủ 4 tab trên 375px, nhãn đầy đủ trên Desktop */}
+                {/* Filter Tabs: Gọn trên mobile, nhãn đầy đủ trên Desktop */}
                 <Reveal delay={80} className="max-w-5xl mx-auto mb-5 sm:mb-11">
                     <div className="flex sm:flex-wrap lg:flex-nowrap items-center justify-start sm:justify-center gap-1.5 sm:gap-2.5 overflow-x-auto py-1 sm:py-0 no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
                         {[
@@ -242,6 +258,9 @@ export default function FeaturedServices() {
                             { id: 'dining', label: 'Ẩm Thực Thượng Hạng', shortLabel: 'Ẩm thực', icon: UtensilsCrossed },
                             { id: 'spa', label: 'The Lotus Spa & Wellness', shortLabel: 'Spa', icon: Flower2 },
                             { id: 'drinks', label: 'Đồ Uống & Bar Cao Cấp', shortLabel: 'Đồ uống', icon: Wine },
+                            ...(displayList.some((it) => getServiceGroup(it) === 'transport')
+                                ? [{ id: 'transport', label: 'Đưa Đón & Vận Chuyển', shortLabel: 'Đưa đón', icon: Car }]
+                                : []),
                         ].map((tab) => {
                             const TabIcon = tab.icon;
                             return (
@@ -307,8 +326,11 @@ export default function FeaturedServices() {
                         >
                             {displayedServices.map((item, idx) => {
                                 const imgSrc = item.display_image || item.image_url || 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=800&q=80';
-                                const categoryName = item.category_name || item.category?.name || (`Dịch vụ ${starCount} sao`);
-                                const ctaLabel = getServiceCtaLabel(categoryName);
+                                const isTransportCard = getServiceGroup(item) === 'transport';
+                                const categoryName = isTransportCard
+                                    ? 'Đưa đón & Vận chuyển'
+                                    : (item.category_name || item.category?.name || (`Dịch vụ ${starCount} sao`));
+                                const ctaLabel = getServiceCtaLabel(categoryName, item.name);
 
                                 return (
                                     <div
@@ -340,7 +362,7 @@ export default function FeaturedServices() {
 
                                         {/* Category Badge Top Left */}
                                         <span className="absolute top-3.5 left-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/60 backdrop-blur-md text-amber-200 text-[11px] font-semibold border border-white/15 shadow-xs">
-                                            {getCategoryIconComponent(categoryName)}
+                                            {getCategoryIconComponent(categoryName, item.name)}
                                             <span>{categoryName}</span>
                                         </span>
 
@@ -388,7 +410,7 @@ export default function FeaturedServices() {
                                                 </span>
                                             </div>
                                             <Link
-                                                to="/services"
+                                                to={isTransportCard ? '/services?category=transport' : '/services'}
                                                 state={{ serviceId: item.id }}
                                                 className="btn-luxury-shine group/cta inline-flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-bold text-xs transition-all duration-200 shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] hover:shadow-[0_12px_24px_-6px_rgba(2,132,199,0.55)] ring-1 ring-inset ring-white/20 hover:-translate-y-0.5 active:scale-95 whitespace-nowrap shrink-0"
                                             >

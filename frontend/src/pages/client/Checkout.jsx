@@ -492,19 +492,49 @@ export default function Checkout() {
     // Quy tắc: 100.000 VNĐ thanh toán thành công = 1 điểm tích lũy
     const earnedPoints = Math.floor(finalTotal / 100000);
 
-    // Danh sách các nhóm dịch vụ để lọc tabs
-    const serviceCategories = ['all', ...Array.from(new Set(servicesList.map((s) => s.category_name).filter(Boolean)))];
+    const isCheckoutTransportService = (svc) => {
+        if (!svc) return false;
+        if (svc.category_type === 'transport') return true;
+        const txt = `${svc.name || ''} ${svc.category_name || ''}`.toLowerCase();
+        return ['sân bay', 'xe', 'đưa đón', 'vận chuyển', 'transfer', 'airport', 'shuttle', 'đón tiễn', 'limousine'].some((k) => txt.includes(k));
+    };
+
+    // Danh sách các nhóm dịch vụ để lọc tabs (ưu tiên đưa "Đưa đón & Vận chuyển" lên ngay sau "Tất cả dịch vụ")
+    const serviceCategories = useMemo(() => {
+        const rawCats = Array.from(
+            new Set(
+                servicesList
+                    .map((s) => (isCheckoutTransportService(s) ? 'Đưa đón & Vận chuyển' : s.category_name))
+                    .filter(Boolean)
+            )
+        );
+        rawCats.sort((a, b) => {
+            const aTrans = a === 'Đưa đón & Vận chuyển';
+            const bTrans = b === 'Đưa đón & Vận chuyển';
+            if (aTrans && !bTrans) return -1;
+            if (!aTrans && bTrans) return 1;
+            return 0;
+        });
+        return ['all', ...rawCats];
+    }, [servicesList]);
 
     const filteredServices = useMemo(() => {
         const raw = serviceFilter === 'all'
             ? servicesList
-            : servicesList.filter((s) => s.category_name === serviceFilter);
-        // Đưa các dịch vụ khách đã chọn lên đầu danh sách để dễ theo dõi
+            : servicesList.filter((s) => {
+                const normalizedCat = isCheckoutTransportService(s) ? 'Đưa đón & Vận chuyển' : s.category_name;
+                return normalizedCat === serviceFilter;
+            });
+        // Ưu tiên dịch vụ đã chọn lên đầu, tiếp theo là dịch vụ Đưa đón & Vận chuyển (đặt trước Check-in)
         return [...raw].sort((a, b) => {
             const aSelected = Boolean(selectedServices[a.id]);
             const bSelected = Boolean(selectedServices[b.id]);
             if (aSelected && !bSelected) return -1;
             if (!aSelected && bSelected) return 1;
+            const aTrans = isCheckoutTransportService(a);
+            const bTrans = isCheckoutTransportService(b);
+            if (aTrans && !bTrans) return -1;
+            if (!aTrans && bTrans) return 1;
             return 0;
         });
     }, [servicesList, serviceFilter, selectedServices]);
@@ -1796,6 +1826,8 @@ export default function Checkout() {
                                                 const currentQty = selectedServices[svc.id] || 1;
                                                 const svcImg = svc.display_image || svc.image_url || 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=400&q=80';
                                                 const priceNum = Number(svc.price || 0);
+                                                const isTransportSvcCard = isCheckoutTransportService(svc);
+                                                const displaySvcCat = isTransportSvcCard ? 'Đưa đón & Vận chuyển' : svc.category_name;
 
                                                 return (
                                                     <div
@@ -1834,9 +1866,19 @@ export default function Checkout() {
                                                             {/* Thông tin dịch vụ */}
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                                                    {svc.category_name && (
-                                                                        <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
-                                                                            {svc.category_icon ? `${svc.category_icon} ` : ''}{svc.category_name}
+                                                                    {displaySvcCat && (
+                                                                        <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                                                                            isTransportSvcCard
+                                                                                ? 'bg-sky-100/80 text-sky-800'
+                                                                                : 'text-slate-500 bg-slate-100'
+                                                                        }`}>
+                                                                            {isTransportSvcCard && <Car className="w-3 h-3 text-sky-600 shrink-0" />}
+                                                                            <span>{displaySvcCat}</span>
+                                                                        </span>
+                                                                    )}
+                                                                    {isTransportSvcCard && (
+                                                                        <span className="text-[9.5px] font-bold text-sky-700 bg-white border border-sky-200 px-1.5 py-0.5 rounded-md">
+                                                                            Đặt trước Check-in
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -1856,7 +1898,10 @@ export default function Checkout() {
                                                                 )}
 
                                                                 <div className="mt-1.5 font-bold text-xs text-slate-900">
-                                                                    {priceNum.toLocaleString('vi-VN')} <span className="text-[10px] font-semibold text-slate-500">VNĐ</span>
+                                                                    {priceNum.toLocaleString('vi-VN')}{' '}
+                                                                    <span className="text-[10px] font-semibold text-slate-500">
+                                                                        VNĐ{isTransportSvcCard ? ' / chuyến' : ''}
+                                                                    </span>
                                                                 </div>
                                                             </div>
                                                         </div>
