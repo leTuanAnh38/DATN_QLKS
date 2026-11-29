@@ -43,6 +43,7 @@ import {
     ChevronUp,
     Info,
     Maximize2,
+    Car,
     Star,
     Lightbulb,
     X
@@ -163,6 +164,13 @@ export default function Checkout() {
     const [selectedServices, setSelectedServices] = useState({}); // { [serviceId]: quantity }
     const [serviceFilter, setServiceFilter] = useState('all');
     const [isExpandedServices, setIsExpandedServices] = useState(false);
+    const [transportAddon, setTransportAddon] = useState({
+        trip_type: 'pickup',
+        flight_code: '',
+        pickup_location: 'Sân bay Quốc tế Đà Nẵng',
+        pickup_time: '',
+        luggage: ''
+    });
 
     // 6. State Gửi đơn & Xử lý thành công
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -756,10 +764,32 @@ export default function Checkout() {
         }
 
         // Chuẩn bị mảng dịch vụ đi kèm theo định dạng chuẩn của Backend
-        const servicesPayload = selectedServicesArray.map((item) => ({
-            service_id: item.service_id,
-            quantity: item.quantity
-        }));
+        const isTransportSvc = (svcItem) => {
+            if (!svcItem) return false;
+            const txt = `${svcItem.name || ''} ${svcItem.category_name || ''}`.toLowerCase();
+            return svcItem.category_type === 'transport' || ['sân bay', 'xe', 'đưa đón', 'transfer', 'airport', 'shuttle', 'đón tiễn'].some((k) => txt.includes(k));
+        };
+        const servicesPayload = selectedServicesArray.map((item) => {
+            const baseItem = {
+                service_id: item.service_id,
+                quantity: item.quantity
+            };
+            if (isTransportSvc(item)) {
+                const defaultTime = transportAddon.pickup_time || (checkInDate ? `${checkInDate}T13:00` : '');
+                return {
+                    ...baseItem,
+                    ...(defaultTime ? { request_time: new Date(defaultTime).toISOString() } : {}),
+                    transport_info: {
+                        trip_type: transportAddon.trip_type || 'pickup',
+                        flight_code: (transportAddon.flight_code || '').trim().toUpperCase(),
+                        pickup_location: (transportAddon.pickup_location || 'Sân bay Quốc tế Đà Nẵng').trim(),
+                        passengers: Number(totalGuestsCount || guestCount) || 2,
+                        luggage: (transportAddon.luggage || '').trim()
+                    }
+                };
+            }
+            return baseItem;
+        });
 
         const payload = {
             room: room?.id || id,
@@ -1872,6 +1902,87 @@ export default function Checkout() {
                                                 );
                                             })}
                                         </div>
+
+                                        {/* Thông tin chuyến xe đón sân bay nếu khách có chọn dịch vụ đưa đón đi kèm */}
+                                        {selectedServicesArray.some((it) => {
+                                            const txt = `${it.name || ''} ${it.category_name || ''}`.toLowerCase();
+                                            return it.category_type === 'transport' || ['sân bay', 'xe', 'đưa đón', 'transfer', 'airport', 'shuttle', 'đón tiễn'].some((k) => txt.includes(k));
+                                        }) && (
+                                            <div className="mt-4 p-3.5 sm:p-4 rounded-2xl bg-sky-50/80 border border-sky-200 space-y-3 text-left">
+                                                <div className="flex items-start sm:items-center justify-between gap-2">
+                                                    <div className="font-bold text-xs text-sky-950 flex items-center gap-1.5 min-w-0">
+                                                        <Car className="w-4 h-4 text-sky-600 shrink-0" />
+                                                        <span className="leading-snug">
+                                                            <span className="sm:hidden">Lịch trình xe đưa đón</span>
+                                                            <span className="hidden sm:inline">Thông tin chuyến xe đưa đón sân bay (Điều vận sẽ sắp xếp đúng giờ)</span>
+                                                        </span>
+                                                    </div>
+                                                    <span className="text-[10px] font-bold text-sky-700 bg-white px-2 py-0.5 rounded-full border border-sky-200 whitespace-nowrap shrink-0">
+                                                        Đón trước Check-in
+                                                    </span>
+                                                </div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                                                    <div>
+                                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Chiều di chuyển</label>
+                                                        <select
+                                                            value={transportAddon.trip_type}
+                                                            onChange={(e) => {
+                                                                const v = e.target.value;
+                                                                setTransportAddon((prev) => ({
+                                                                    ...prev,
+                                                                    trip_type: v,
+                                                                    pickup_location: v === 'dropoff' ? 'Sảnh Khách sạn TA Đà Nẵng' : 'Sân bay Quốc tế Đà Nẵng'
+                                                                }));
+                                                            }}
+                                                            className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-sky-500"
+                                                        >
+                                                            <option value="pickup">Đón Sân bay / Ga → Khách sạn</option>
+                                                            <option value="dropoff">Tiễn Khách sạn → Sân bay / Ga</option>
+                                                            <option value="round_trip">Khứ hồi (Đón &amp; Tiễn)</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Mã chuyến bay / Mã tàu</label>
+                                                        <input
+                                                            type="text"
+                                                            value={transportAddon.flight_code}
+                                                            onChange={(e) => setTransportAddon((prev) => ({ ...prev, flight_code: e.target.value.toUpperCase() }))}
+                                                            placeholder="VD: VN123, VJ620..."
+                                                            className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-mono font-bold uppercase text-slate-900 focus:outline-none focus:border-sky-500"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Ngày giờ đón dự kiến</label>
+                                                        <input
+                                                            type="datetime-local"
+                                                            value={transportAddon.pickup_time || (checkInDate ? `${checkInDate}T13:00` : '')}
+                                                            onChange={(e) => setTransportAddon((prev) => ({ ...prev, pickup_time: e.target.value }))}
+                                                            className="w-full min-w-0 max-w-full appearance-none min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-sky-500"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Hành lý (Tùy chọn)</label>
+                                                        <input
+                                                            type="text"
+                                                            value={transportAddon.luggage}
+                                                            onChange={(e) => setTransportAddon((prev) => ({ ...prev, luggage: e.target.value }))}
+                                                            placeholder="VD: 2 vali lớn, ghế em bé..."
+                                                            className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-2">
+                                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">Điểm đón / Cổng đón</label>
+                                                        <input
+                                                            type="text"
+                                                            value={transportAddon.pickup_location}
+                                                            onChange={(e) => setTransportAddon((prev) => ({ ...prev, pickup_location: e.target.value }))}
+                                                            placeholder="Cổng đến Quốc nội - Sân bay Đà Nẵng"
+                                                            className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )}
 
                                         {/* Nút Xem thêm / Thu gọn khi danh sách nhiều dịch vụ */}
                                         {shouldShowExpandButton && (

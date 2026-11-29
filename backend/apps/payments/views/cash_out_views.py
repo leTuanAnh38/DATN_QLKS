@@ -133,8 +133,77 @@ class CreateCashOutView(APIView):
             from ...bookings.models import GroupBooking
             group_booking_obj = GroupBooking.objects.filter(models.Q(id=group_booking_id) | models.Q(group_code=group_booking_id)).first()
 
-        # 3. Khóa ca trực trong transaction để chống race condition rút âm két tiền mặt
+        # 3. Khóa ca trực và đơn liên quan trong transaction để chống race condition rút âm két hoặc hoàn vượt mức
         with transaction.atomic():
+            if voucher_type in ('REFUND_CANCEL', 'REFUND_DEPOSIT'):
+                if booking_obj is not None:
+                    booking_obj = Booking.objects.select_for_update().get(pk=booking_obj.pk)
+                    completed_paid = sum(
+                        (Decimal(str(p.amount or 0)) for p in booking_obj.payments.filter(payment_status='COMPLETED')),
+                        Decimal('0'),
+                    )
+                    if completed_paid <= Decimal('0'):
+                        inv = getattr(booking_obj, 'invoice', None)
+                        if str(booking_obj.status or '').lower() == 'paid' or (inv and inv.status == 'paid'):
+                            completed_paid = Decimal(str((inv.total_amount if inv and inv.total_amount else booking_obj.total_amount) or 0))
+                    already_refunded = sum(
+                        (
+                            Decimal(str(v.amount or 0))
+                            for v in CashOutVoucher.objects.filter(
+                                booking=booking_obj,
+                                voucher_type__in=['REFUND_CANCEL', 'REFUND_DEPOSIT'],
+                            )
+                        ),
+                        Decimal('0'),
+                    )
+                    max_refundable = max(Decimal('0'), completed_paid - already_refunded)
+                    if completed_paid <= Decimal('0'):
+                        return Response({
+                            'success': False,
+                            'message': f"Đơn phòng #{booking_obj.booking_code} chưa ghi nhận khoản thanh toán nào nên không thể lập phiếu chi hoàn tiền."
+                        }, status=status.HTTP_400_BAD_REQUEST)
+                    if amount > max_refundable:
+                        return Response({
+                            'success': False,
+                            'message': (
+                                f"Số tiền hoàn ({amount:,.0f} đ) vượt quá hạn mức còn có thể hoàn của đơn #{booking_obj.booking_code} "
+                                f"(Đã thu: {completed_paid:,.0f} đ, Đã hoàn trước đó: {already_refunded:,.0f} đ, Tối đa còn lại: {max_refundable:,.0f} đ)."
+                            )
+                        }, status=status.HTTP_400_BAD_REQUEST)
+
+                elif group_booking_obj is not None:
+                    group_booking_obj = GroupBooking.objects.select_for_update().get(pk=group_booking_obj.pk)
+                    completed_paid = sum(
+                        (Decimal(str(p.amount or 0)) for p in group_booking_obj.payments.filter(payment_status='COMPLETED')),
+                        Decimal('0'),
+                    )
+                    if completed_paid <= Decimal('0') and group_booking_obj.is_deposit_paid:
+                        completed_paid = Decimal(str(group_booking_obj.deposit_amount or 0))
+                    already_refunded = sum(
+                        (
+                            Decimal(str(v.amount or 0))
+                            for v in CashOutVoucher.objects.filter(
+                                group_booking=group_booking_obj,
+                                voucher_type__in=['REFUND_CANCEL', 'REFUND_DEPOSIT'],
+                            )
+                        ),
+                        Decimal('0'),
+                    )
+                    max_refundable = max(Decimal('0'), completed_paid - already_refunded)
+                    if completed_paid <= Decimal('0'):
+                        return Response({
+                            'success': False,
+                            'message': f"Đơn đoàn #{group_booking_obj.group_code} chưa ghi nhận khoản đặt cọc/thanh toán nào nên không thể lập phiếu chi hoàn tiền."
+                        }, status=status.HTTP_400_BAD_REQUEST)
+                    if amount > max_refundable:
+                        return Response({
+                            'success': False,
+                            'message': (
+                                f"Số tiền hoàn ({amount:,.0f} đ) vượt quá hạn mức còn có thể hoàn của đoàn #{group_booking_obj.group_code} "
+                                f"(Đã thu: {completed_paid:,.0f} đ, Đã hoàn trước đó: {already_refunded:,.0f} đ, Tối đa còn lại: {max_refundable:,.0f} đ)."
+                            )
+                        }, status=status.HTTP_400_BAD_REQUEST)
+
             active_shift = CashierShift.objects.select_for_update().filter(user=user, status='OPEN').first()
             if not active_shift:
                 active_shift = CashierShift.objects.select_for_update().filter(status='OPEN').order_by('-opened_at').first()

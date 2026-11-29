@@ -1097,10 +1097,12 @@ class GroupBookingViewSet(GroupBookingStayMixin, viewsets.ModelViewSet):
                     sub.save(update_fields=['status', 'note', 'updated_at'])
                     cancelled_rooms_count += 1
 
-            # Hủy các ServiceRequest đang chờ của các phòng con
+            # Hủy các ServiceRequest đang chờ/đang chạy của các phòng con và báo khẩn tài xế/nhân viên
             sub_booking_ids = [s.id for s in sub_bookings]
-            ServiceRequest.objects.filter(booking_id__in=sub_booking_ids, status__in=['pending', 'in_progress']).update(
-                status='cancelled'
+            from ...services.transport_utils import cancel_booking_service_requests
+            cancel_booking_service_requests(
+                sub_booking_ids,
+                reason_label=f"Đoàn #{group.group_code} đã bị hủy",
             )
 
             # Hủy Master Invoice nếu chưa thanh toán hoặc đánh dấu hủy

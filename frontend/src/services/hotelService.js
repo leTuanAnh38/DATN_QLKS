@@ -66,13 +66,15 @@ export const hotelService = {
             const res = await api.get('/services/my-active-bookings/');
             return {
                 success: true,
-                bookings: res.data?.bookings || res.data?.data || []
+                bookings: res.data?.bookings || res.data?.data || [],
+                transportBookings: res.data?.transport_bookings || res.data?.bookings || []
             };
         } catch (error) {
             console.error('Lỗi khi tải đơn phòng lưu trú:', error);
             return {
                 success: false,
                 bookings: [],
+                transportBookings: [],
                 message: error.response?.data?.message || 'Không thể tải thông tin phòng lưu trú.'
             };
         }
@@ -214,9 +216,10 @@ export const hotelService = {
      * @param {string} status ('pending' | 'in_progress' | 'completed' | 'cancelled')
      * @param {string} note 
      */
-    async updateServiceRequestStatus(id, status, note = '') {
+    async updateServiceRequestStatus(id, status, note = '', extraPayload = {}) {
         try {
-            const payload = { status };
+            const payload = { ...extraPayload };
+            if (status) payload.status = status;
             if (note) payload.note = note;
             const res = await api.patch(`/services/requests/${id}/`, payload);
             

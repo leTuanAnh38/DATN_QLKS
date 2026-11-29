@@ -39,7 +39,9 @@ import {
     CalendarPlus,
     Layers,
     MessageSquareQuote,
-    ArrowUpDown
+    ArrowUpDown,
+    Banknote,
+    Landmark
 } from 'lucide-react';
 import Navbar from '../../components/layout/Navbar';
 import Footer from '../../components/layout/Footer';
@@ -1699,6 +1701,97 @@ export default function BookingHistory() {
                                                     )}
                                                 </div>
                                             )}
+
+                                            {/* BANNER TRẠNG THÁI HOÀN TIỀN CHO ĐƠN LẺ ĐÃ HỦY CÓ THANH TOÁN */}
+                                            {isCancelled && !groupInfo.isGroup && paidAmountNum > 0 && (() => {
+                                                const refundedVal = Number(booking.refunded_amount || 0);
+                                                const remainingRefund = Math.max(0, paidAmountNum - refundedVal);
+                                                const isFullyRefunded = refundedVal > 0 && remainingRefund <= 1000;
+                                                const bankSummary = booking.refund_bank_info?.summary;
+                                                return (
+                                                    <div className={`px-4 sm:px-7 py-3 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                                                        isFullyRefunded
+                                                            ? 'bg-emerald-50/90 border-emerald-200/80 text-emerald-900'
+                                                            : 'bg-amber-50/90 border-amber-200/80 text-amber-950'
+                                                    }`}>
+                                                        <div className="flex items-start gap-2 min-w-0">
+                                                            {isFullyRefunded ? (
+                                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                                            ) : (
+                                                                <Banknote className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                                            )}
+                                                            <div className="min-w-0">
+                                                                <div className="font-bold leading-snug">
+                                                                    {isFullyRefunded
+                                                                        ? `Đã hoàn tiền ${refundedVal.toLocaleString('vi-VN')} VND`
+                                                                        : refundedVal > 0
+                                                                        ? `Đã hoàn ${refundedVal.toLocaleString('vi-VN')} VND • Đang chờ hoàn tiếp ${remainingRefund.toLocaleString('vi-VN')} VND`
+                                                                        : `Đang chờ Thu ngân hoàn tiền ${paidAmountNum.toLocaleString('vi-VN')} VND`}
+                                                                </div>
+                                                                {bankSummary && (
+                                                                    <div className="text-[11px] opacity-85 mt-0.5 flex items-start gap-1">
+                                                                        <Landmark className="w-3 h-3 shrink-0 mt-0.5" />
+                                                                        <span className="font-mono break-words leading-snug">TK nhận: {bankSummary}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <span className={`self-start sm:self-center ml-6 sm:ml-0 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap shrink-0 ${
+                                                            isFullyRefunded
+                                                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                                                : 'bg-amber-100 text-amber-900 border-amber-300'
+                                                        }`}>
+                                                            {isFullyRefunded ? 'Hoàn tiền thành công' : 'Đang xử lý hoàn tiền'}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })()}
+
+                                            {/* BANNER TRẠNG THÁI HOÀN CỌC CHO ĐƠN ĐOÀN ĐÃ HỦY CÓ CỌC */}
+                                            {isCancelled && groupInfo.isGroup && booking.is_group_deposit_paid && Number(booking.group_deposit_amount || 0) > 0 && (() => {
+                                                const grpDeposited = Number(booking.group_deposit_amount || 0);
+                                                const grpRefunded = Number(booking.group_refunded_amount || 0);
+                                                const grpRemaining = Math.max(0, grpDeposited - grpRefunded);
+                                                const isGrpFullyRefunded = grpRefunded > 0 && grpRemaining <= 1000;
+                                                const grpBankInfo = booking.group_cancel_request?.refund_info;
+                                                return (
+                                                    <div className={`px-4 sm:px-7 py-3 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                                                        isGrpFullyRefunded
+                                                            ? 'bg-emerald-50/90 border-emerald-200/80 text-emerald-900'
+                                                            : 'bg-amber-50/90 border-amber-200/80 text-amber-950'
+                                                    }`}>
+                                                        <div className="flex items-start gap-2 min-w-0">
+                                                            {isGrpFullyRefunded ? (
+                                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                                            ) : (
+                                                                <Banknote className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                                            )}
+                                                            <div className="min-w-0">
+                                                                <div className="font-bold leading-snug">
+                                                                    {isGrpFullyRefunded
+                                                                        ? `Đã hoàn cọc đoàn ${grpRefunded.toLocaleString('vi-VN')} VND`
+                                                                        : grpRefunded > 0
+                                                                        ? `Đã hoàn cọc đoàn ${grpRefunded.toLocaleString('vi-VN')} / ${grpDeposited.toLocaleString('vi-VN')} VND`
+                                                                        : `Đoàn đã hủy — Đang đối soát hoàn cọc ${grpDeposited.toLocaleString('vi-VN')} VND`}
+                                                                </div>
+                                                                {grpBankInfo && (
+                                                                    <div className="text-[11px] opacity-85 mt-0.5 flex items-start gap-1">
+                                                                        <Landmark className="w-3 h-3 shrink-0 mt-0.5" />
+                                                                        <span className="font-mono break-words leading-snug">TK nhận: {grpBankInfo}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <span className={`self-start sm:self-center ml-6 sm:ml-0 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap shrink-0 ${
+                                                            isGrpFullyRefunded
+                                                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                                                : 'bg-amber-100 text-amber-900 border-amber-300'
+                                                        }`}>
+                                                            {isGrpFullyRefunded ? 'Đã hoàn cọc' : 'Đang đối soát cọc'}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })()}
 
                                             {/* Ghi chú đính kèm nếu có (Ẩn tiền tố đoàn trùng lặp) */}
                                             {booking.note && !booking.note.includes('Đoàn thuộc Đoàn #') && (

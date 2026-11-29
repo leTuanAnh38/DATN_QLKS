@@ -99,6 +99,263 @@ class ServiceRequestTests(APITestCase):
         sr.refresh_from_db()
         self.assertEqual(sr.status, 'in_progress')
 
+    # Kiểm tra đặt xe đưa đón sân bay cho đơn đã thanh toán CHƯA check-in (chưa gán phòng), đồng thời vẫn chặn F&B
+    def test_pre_checkin_transport_booking_allowed_and_driver_dispatch_notifies_guest(self):
+        from ..notifications.models import Notification
+
+        today = timezone.localdate()
+        paid_upcoming = Booking.objects.create(
+            guest=self.guest_a,
+            category=self.booking.category,
+            room=None,
+            check_in_date=today + timedelta(days=3),
+            check_out_date=today + timedelta(days=5),
+            total_amount=Decimal('2000000'),
+            status='paid',
+        )
+        cat_transport = ServiceCategory.objects.create(name='Vận chuyển & Đưa đón')
+        shuttle_item = ServiceItem.objects.create(
+            category=cat_transport,
+            name='Xe đưa đón sân bay 7 chỗ',
+            price=Decimal('450000'),
+            is_active=True,
+        )
+
+        self.client.force_authenticate(user=self.guest_a)
+
+        # 1. API my-active-bookings trả đơn paid chưa check-in trong transport_bookings (không lẫn vào bookings phòng đang ở)
+        res_active = self.client.get('/api/services/my-active-bookings/')
+        self.assertEqual(res_active.status_code, 200)
+        transport_ids = [b['id'] for b in res_active.data['transport_bookings']]
+        self.assertIn(paid_upcoming.id, transport_ids)
+
+        # 2. Gọi đồ ăn (F&B) cho đơn chưa check-in -> vẫn bị chặn 400
+        res_fnb = self.client.post('/api/service-requests/', {
+            'booking_id': paid_upcoming.id,
+            'service_id': self.service_item.id,
+            'quantity': 1,
+        }, format='json')
+        self.assertEqual(res_fnb.status_code, 400)
+
+        # 3. Đặt xe đón sân bay cho đơn paid chưa check-in kèm mã chuyến bay + điểm đón -> thành công 201
+        res_shuttle = self.client.post('/api/service-requests/', {
+            'booking_id': paid_upcoming.id,
+            'service_id': shuttle_item.id,
+            'quantity': 1,
+            'is_scheduled': True,
+            'request_time': (timezone.now() + timedelta(days=3)).isoformat(),
+            'note': 'Cần bảng đón tên khách',
+            'transport_info': {
+                'trip_type': 'pickup',
+                'flight_code': 'vn123',
+                'pickup_location': 'Cổng đến Quốc nội - Sân bay Đà Nẵng',
+                'passengers': 3,
+                'luggage': '2 vali lớn',
+            },
+        }, format='json')
+        self.assertEqual(res_shuttle.status_code, 201)
+        req_data = res_shuttle.data['data']
+        self.assertEqual(req_data['note'], 'Cần bảng đón tên khách')
+        self.assertEqual(req_data['transport_info']['flight_code'], 'VN123')
+        self.assertEqual(req_data['transport_info']['trip_type'], 'pickup')
+        self.assertEqual(req_data['transport_info']['passengers'], 3)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.service_staff,
+                title__icontains='Yêu cầu đặt xe mới',
+                message__icontains='VN123',
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.guest_a,
+                title__icontains='đặt xe đưa đón',
+            ).exists()
+        )
+
+        # 4. Tài xế bấm Tiếp nhận cuốc (/claim/) từ App Mobile -> tự động đồng bộ tên & SĐT tài xế vào transport_info
+        self.service_staff.first_name = 'Trần'
+        self.service_staff.last_name = 'Văn Lái'
+        self.service_staff.phone_number = '0911222333'
+        self.service_staff.save(update_fields=['first_name', 'last_name', 'phone_number'])
+
+        self.client.force_authenticate(user=self.service_staff)
+        res_claim = self.client.post(f"/api/services/requests/{req_data['id']}/claim/", {}, format='json')
+        self.assertEqual(res_claim.status_code, 200)
+        claimed = res_claim.data['data']
+        self.assertEqual(claimed['status'], 'in_progress')
+        self.assertEqual(claimed['transport_info']['flight_code'], 'VN123')
+        self.assertEqual(claimed['transport_info']['driver_name'], 'Trần Văn Lái')
+        self.assertEqual(claimed['transport_info']['driver_phone'], '0911222333')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.guest_a,
+                message__icontains='0911222333',
+            ).exists()
+        )
+
+        # 5. Điều vận/Tài xế nhập biển số xe và chuyển sang delivering -> bảo toàn chuyến bay & báo khách có biển số xe
+        res_dispatch = self.client.patch(
+            f"/api/service-requests/{req_data['id']}/",
+            {
+                'status': 'delivering',
+                'transport_info': {
+                    'driver_name': 'Nguyễn Văn Tài',
+                    'driver_phone': '0905123456',
+                    'vehicle_plate': '43a-567.89',
+                    'vehicle_type': 'Kia Carnival 7 chỗ',
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(res_dispatch.status_code, 200)
+        dispatched = res_dispatch.data['data']
+        self.assertEqual(dispatched['transport_info']['flight_code'], 'VN123')
+        self.assertEqual(dispatched['transport_info']['vehicle_plate'], '43A-567.89')
+        self.assertEqual(dispatched['transport_info']['driver_name'], 'Nguyễn Văn Tài')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.guest_a,
+                message__icontains='43A-567.89',
+            ).exists()
+        )
+
+        # 6. Nếu khách hủy đơn phòng khi chuyến xe đang ở trạng thái 'delivering' -> tự hủy chuyến xe, bảo toàn mã chuyến bay & báo KHẨN cho tài xế
+        self.client.force_authenticate(user=self.guest_a)
+        res_cancel_bk = self.client.patch(
+            f'/api/bookings/{paid_upcoming.id}/',
+            {'status': 'cancelled', 'reason': 'Khách thay đổi lịch trình bay'},
+            format='json',
+        )
+        self.assertEqual(res_cancel_bk.status_code, 200)
+        sr_cancelled = ServiceRequest.objects.get(pk=req_data['id'])
+        self.assertEqual(sr_cancelled.status, 'cancelled')
+        from .transport_utils import parse_transport_info
+        self.assertEqual(parse_transport_info(sr_cancelled.note)['flight_code'], 'VN123')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.service_staff,
+                title__icontains='[KHẨN] Hủy chuyến xe',
+                priority='high',
+            ).exists()
+        )
+
+    # Kiểm tra AI Chatbot cho phép đặt xe đưa đón cho đơn confirmed/paid chưa check-in (không cần room), nhưng vẫn chặn F&B
+    def test_chatbot_confirm_action_allows_pre_checkin_transport_and_blocks_fnb(self):
+        today = timezone.localdate()
+        upcoming_bk = Booking.objects.create(
+            guest=self.guest_a,
+            category=self.booking.category,
+            room=None,
+            check_in_date=today + timedelta(days=2),
+            check_out_date=today + timedelta(days=4),
+            total_amount=Decimal('2000000'),
+            status='confirmed',
+        )
+        cat_transport = ServiceCategory.objects.create(name='Đưa đón sân bay')
+        shuttle_item = ServiceItem.objects.create(
+            category=cat_transport,
+            name='Xe 4 chỗ đón sân bay',
+            price=Decimal('350000'),
+            is_active=True,
+        )
+
+        self.client.force_authenticate(user=self.guest_a)
+
+        # F&B qua Chatbot cho đơn chưa check-in -> bị chặn 400
+        res_fnb = self.client.post('/api/chatbot/confirm-action/', {
+            'action_type': 'create_service_request',
+            'booking_id': upcoming_bk.id,
+            'service_id': self.service_item.id,
+            'quantity': 1,
+        }, format='json')
+        self.assertEqual(res_fnb.status_code, 400)
+
+        # Xe đưa đón qua Chatbot cho đơn confirmed chưa gán phòng -> thành công 201 và lưu transport_info
+        res_car = self.client.post('/api/chatbot/confirm-action/', {
+            'action_type': 'create_service_request',
+            'booking_id': upcoming_bk.id,
+            'service_id': shuttle_item.id,
+            'quantity': 1,
+            'note': 'Đón chuyến VJ512',
+            'transport_info': {'trip_type': 'pickup', 'flight_code': 'vj512'},
+        }, format='json')
+        self.assertEqual(res_car.status_code, 201)
+        sr = ServiceRequest.objects.get(pk=res_car.data['request_id'])
+        from .transport_utils import parse_transport_info
+        t_info = parse_transport_info(sr.note)
+        self.assertEqual(t_info['flight_code'], 'VJ512')
+        self.assertEqual(t_info['trip_type'], 'pickup')
+
+    # Kiểm tra đánh dấu No-Show (POST /api/bookings/{id}/no-show/) hủy chuyến xe đang chạy, báo khẩn tài xế và đóng Payment/Invoice pending
+    def test_mark_no_show_cancels_active_transport_alerts_driver_and_closes_pending_invoice(self):
+        from ..notifications.models import Notification
+        from ..payments.models import Invoice, Payment
+
+        today = timezone.localdate()
+        today_bk = Booking.objects.create(
+            guest=self.guest_a,
+            category=self.booking.category,
+            room=None,
+            check_in_date=today,
+            check_out_date=today + timedelta(days=2),
+            total_amount=Decimal('2000000'),
+            status='confirmed',
+        )
+        pending_inv = Invoice.objects.create(
+            booking=today_bk,
+            total_amount=Decimal('2000000'),
+            status='pending',
+        )
+        pending_pay = Payment.objects.create(
+            booking=today_bk,
+            amount=Decimal('2000000'),
+            payment_method='BANK_TRANSFER',
+            payment_status='PENDING',
+            transaction_id='NS-PEND-001',
+        )
+        cat_transport = ServiceCategory.objects.create(name='Vận chuyển sân bay')
+        shuttle_item = ServiceItem.objects.create(
+            category=cat_transport,
+            name='Xe đón sân bay No-Show test',
+            price=Decimal('400000'),
+            is_active=True,
+        )
+        sr = ServiceRequest.objects.create(
+            booking=today_bk,
+            service=shuttle_item,
+            quantity=1,
+            unit_price=shuttle_item.price,
+            total_price=shuttle_item.price,
+            status='delivering',
+            assigned_staff=self.service_staff,
+        )
+
+        receptionist = User.objects.create_user(
+            username='ns_receptionist',
+            email='ns_rec@example.com',
+            password='Password123!',
+            role='receptionist',
+            is_staff=True,
+        )
+        self.client.force_authenticate(user=receptionist)
+        res = self.client.post(f'/api/bookings/{today_bk.id}/no-show/', {'reason': 'Quá giờ check-in'}, format='json')
+        self.assertEqual(res.status_code, 200)
+
+        sr.refresh_from_db()
+        pending_inv.refresh_from_db()
+        pending_pay.refresh_from_db()
+        self.assertEqual(sr.status, 'cancelled')
+        self.assertEqual(pending_inv.status, 'cancelled')
+        self.assertEqual(pending_pay.payment_status, 'FAILED')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.service_staff,
+                title__icontains='[KHẨN] Hủy chuyến xe',
+                priority='high',
+            ).exists()
+        )
+
 
 # Kiểm thử quản lý danh mục dịch vụ và cơ chế bảo vệ xóa an toàn (Safe Delete)
 class ServiceCategoryManagementTests(APITestCase):

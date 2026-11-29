@@ -109,9 +109,58 @@ class SepayWebhookView(APIView):
             with transaction.atomic():
                 group_booking = GroupBooking.objects.select_for_update().get(pk=group_booking.pk)
                 if group_booking.status in ['cancelled', 'no_show']:
+                    # Ghi nhận giao dịch chuyển khoản muộn để đối soát hoàn tiền, KHÔNG khôi phục trạng thái phòng/đoàn (tránh overbooking)
+                    late_txn = f"SEPAY-{sepay_id}" if sepay_id else (f"SEPAY-{reference_code}" if reference_code else None)
+                    late_defaults = {
+                        'group_booking': group_booking,
+                        'amount': transfer_amount,
+                        'payment_method': 'TRANSFER',
+                        'payment_status': 'COMPLETED',
+                    }
+                    if late_txn:
+                        Payment.objects.update_or_create(transaction_id=late_txn, defaults=late_defaults)
+                    else:
+                        Payment.objects.create(**late_defaults)
+                    now_str = timezone.now().strftime('%d/%m/%Y %H:%M')
+                    late_note = f"[CẢNH BÁO CHUYỂN KHOẢN MUỘN {now_str}]: SePay nhận {transfer_amount:,.0f} VND khi đoàn đã {group_booking.get_status_display()} — Cần đối soát hoàn tiền."
+                    group_booking.note = f"{group_booking.note or ''}\n{late_note}".strip()
+                    group_booking.save(update_fields=['note'])
+                    try:
+                        from ...notifications.models import Notification
+                        from ...notifications.signals import get_finance_and_cashier_users
+                        staff_users = get_finance_and_cashier_users()
+                        Notification.objects.bulk_create([
+                            Notification(
+                                recipient=st,
+                                title=f"[CHUYỂN KHOẢN MUỘN] Đoàn #{group_booking.group_code} đã hủy",
+                                message=(
+                                    f"Hệ thống vừa nhận {transfer_amount:,.0f} VND qua SePay cho đơn đoàn #{group_booking.group_code} "
+                                    f"({group_booking.leader_name} - {group_booking.leader_phone}) dù đoàn đã ở trạng thái '{group_booking.get_status_display()}'. "
+                                    f"Phòng KHÔNG được tự giữ lại để tránh overbooking — vui lòng liên hệ trưởng đoàn và lập Phiếu chi hoàn tiền."
+                                ),
+                                notification_type='payment',
+                                action_url='/admin/groups',
+                                priority='high',
+                            )
+                            for st in staff_users
+                        ])
+                    except Exception:
+                        pass
+                    log_action(
+                        user=None,
+                        action='UPDATE',
+                        module='PAYMENT',
+                        description=f"[CHUYỂN KHOẢN MUỘN] SePay nhận {transfer_amount:,.0f} VND cho Đơn Đoàn #{group_booking.group_code} đã hủy/no-show — cần hoàn tiền.",
+                        request=request
+                    )
                     return Response(
-                        {"success": False, "message": f"Đơn đoàn {group_booking.group_code} đã bị hủy/không đến, không thể xác nhận thanh toán."},
-                        status=status.HTTP_400_BAD_REQUEST
+                        {
+                            "success": False,
+                            "code": "LATE_TRANSFER_ON_CANCELLED",
+                            "late_transfer_refund_required": True,
+                            "message": f"Đơn đoàn {group_booking.group_code} đã bị hủy/không đến. Đã ghi nhận giao dịch {transfer_amount:,.0f} VND và gửi cảnh báo cho Thu ngân xử lý hoàn tiền."
+                        },
+                        status=status.HTTP_200_OK
                     )
                 txn_id = f"SEPAY-{sepay_id}" if sepay_id else (f"SEPAY-{reference_code}" if reference_code else None)
                 defaults = {
@@ -229,9 +278,75 @@ class SepayWebhookView(APIView):
         with transaction.atomic():
             booking = Booking.objects.select_for_update().get(pk=booking.pk)
             if booking.status in ['cancelled', 'no_show']:
+                # Ghi nhận giao dịch chuyển khoản muộn để đối soát hoàn tiền, giữ nguyên trạng thái cancelled/no_show & Invoice cancelled
+                late_txn = f"SEPAY-{sepay_id}" if sepay_id else (f"SEPAY-{reference_code}" if reference_code else None)
+                late_defaults = {
+                    'booking': booking,
+                    'amount': transfer_amount,
+                    'payment_method': 'TRANSFER',
+                    'payment_status': 'COMPLETED',
+                }
+                if late_txn:
+                    Payment.objects.update_or_create(transaction_id=late_txn, defaults=late_defaults)
+                else:
+                    Payment.objects.create(**late_defaults)
+                now_str = timezone.now().strftime('%d/%m/%Y %H:%M')
+                late_note = f"[CẢNH BÁO CHUYỂN KHOẢN MUỘN {now_str}]: SePay nhận {transfer_amount:,.0f} VND khi đơn đã {booking.get_status_display()} — Cần đối soát hoàn tiền."
+                booking.note = f"{booking.note or ''}\n{late_note}".strip()
+                booking.save(update_fields=['note'])
+                try:
+                    from ...notifications.models import Notification
+                    from ...notifications.signals import get_finance_and_cashier_users
+                    guest_name = booking.guest.get_full_name() or booking.guest.username if booking.guest else "Khách hàng"
+                    guest_phone = getattr(booking.guest, 'phone_number', '') if booking.guest else ''
+                    phone_str = f" (SĐT: {guest_phone})" if guest_phone else ""
+                    if booking.guest:
+                        Notification.objects.create(
+                            recipient=booking.guest,
+                            title=f"Nhận chuyển khoản muộn cho đơn #{booking.booking_code} đã hủy",
+                            message=(
+                                f"Hệ thống vừa ghi nhận khoản chuyển khoản {transfer_amount:,.0f} VND cho đơn #{booking.booking_code}, "
+                                f"tuy nhiên đơn này đã hết hạn thanh toán/bị hủy trước đó nên phòng không thể tự giữ lại. "
+                                f"Bộ phận Thu ngân đã nhận cảnh báo và sẽ liên hệ hỗ trợ hoàn tiền cho quý khách."
+                            ),
+                            notification_type='payment',
+                            action_url='/booking-history',
+                            priority='high',
+                        )
+                    staff_users = get_finance_and_cashier_users(
+                        exclude_user_id=booking.guest_id if booking.guest else None
+                    )
+                    Notification.objects.bulk_create([
+                        Notification(
+                            recipient=st,
+                            title=f"[CHUYỂN KHOẢN MUỘN] Đơn #{booking.booking_code} đã hủy",
+                            message=(
+                                f"Khách {guest_name}{phone_str} vừa chuyển khoản {transfer_amount:,.0f} VND qua SePay cho đơn #{booking.booking_code} "
+                                f"dù đơn đã ở trạng thái '{booking.get_status_display()}'. Vui lòng liên hệ khách và lập Phiếu chi hoàn tiền (REFUND_CANCEL)."
+                            ),
+                            notification_type='payment',
+                            action_url='/admin/bookings',
+                            priority='high',
+                        )
+                        for st in staff_users
+                    ])
+                except Exception:
+                    pass
+                log_action(
+                    user=getattr(booking, 'guest', None),
+                    action='UPDATE',
+                    module='PAYMENT',
+                    description=f"[CHUYỂN KHOẢN MUỘN] SePay nhận {transfer_amount:,.0f} VND cho đơn #{booking.booking_code} đã hủy/no-show — cần hoàn tiền.",
+                    request=request
+                )
                 return Response(
-                    {"success": False, "message": f"Đơn đặt phòng {booking.booking_code} đã bị hủy/không đến, không thể xác nhận thanh toán."},
-                    status=status.HTTP_400_BAD_REQUEST
+                    {
+                        "success": False,
+                        "code": "LATE_TRANSFER_ON_CANCELLED",
+                        "late_transfer_refund_required": True,
+                        "message": f"Đơn đặt phòng {booking.booking_code} đã bị hủy/không đến. Đã ghi nhận giao dịch {transfer_amount:,.0f} VND và gửi cảnh báo tới Thu ngân để xử lý hoàn tiền."
+                    },
+                    status=status.HTTP_200_OK
                 )
 
             txn_id = f"SEPAY-{sepay_id}" if sepay_id else (f"SEPAY-{reference_code}" if reference_code else None)

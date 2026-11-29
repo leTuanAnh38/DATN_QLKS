@@ -110,6 +110,7 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
 
     category_type = serializers.SerializerMethodField()
     assigned_staff_name = serializers.SerializerMethodField()
+    transport_info = serializers.SerializerMethodField()
 
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     total_price = serializers.DecimalField(max_digits=12, decimal_places=0, read_only=True)
@@ -147,6 +148,7 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
             'is_scheduled',
             'assigned_staff',
             'assigned_staff_name',
+            'transport_info',
             'note',
             'created_at',
             'updated_at',
@@ -167,6 +169,17 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
             name = obj.assigned_staff.get_full_name().strip()
             return name if name else obj.assigned_staff.username
         return ''
+
+    def get_transport_info(self, obj):
+        from .transport_utils import parse_transport_info
+        return parse_transport_info(getattr(obj, 'note', ''))
+
+    def to_representation(self, instance):
+        ret = super().to_representation(instance)
+        from .transport_utils import strip_transport_tag
+        if ret.get('note'):
+            ret['note'] = strip_transport_tag(ret['note'])
+        return ret
 
     def get_room_number(self, obj):
         if obj.booking and obj.booking.room:

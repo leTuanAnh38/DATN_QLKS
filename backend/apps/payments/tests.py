@@ -180,6 +180,190 @@ class RevenueConsistencyTests(APITestCase):
             float(dash_rev['total_revenue']),
         )
 
+    # Kiểm tra hoàn cọc 50% của đơn đoàn chưa tất toán (Master Invoice chưa paid) không trừ nhầm vào doanh thu các đơn khác
+    def test_partial_deposit_group_refund_does_not_reduce_unrelated_revenue(self):
+        from ..bookings.models import GroupBooking
+
+        today = timezone.localdate()
+        grp = GroupBooking.objects.create(
+            group_name='Đoàn Test Cọc 50%',
+            leader_name='Tran Truong Doan',
+            leader_phone='0901234567',
+            check_in_date=today + timedelta(days=5),
+            check_out_date=today + timedelta(days=7),
+            total_amount=Decimal('6000000'),
+            deposit_amount=Decimal('3000000'),
+            is_deposit_paid=True,
+            status='cancelled',
+        )
+        Invoice.objects.create(
+            group_booking=grp,
+            room_charge=Decimal('6000000'),
+            total_amount=Decimal('6000000'),
+            status='cancelled',
+        )
+        Payment.objects.create(
+            group_booking=grp,
+            amount=Decimal('3000000'),
+            payment_method='TRANSFER',
+            payment_status='COMPLETED',
+        )
+        CashOutVoucher.objects.create(
+            voucher_type='REFUND_CANCEL',
+            payment_method='TRANSFER',
+            amount=Decimal('3000000'),
+            group_booking=grp,
+            recipient_name='Tran Truong Doan',
+            reason='Hoàn cọc hủy đoàn 50%',
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        dash_res = self.client.get('/api/bookings/dashboard-stats/?time_filter=year')
+        rep_res = self.client.get('/api/reports/?filter=year')
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertEqual(rep_res.status_code, 200)
+        # Doanh thu thuần của đơn lẻ vẫn giữ nguyên 2,000,000đ (không bị tụt về 0đ bởi khoản hoàn cọc 3tr chưa ghi doanh thu)
+        self.assertEqual(float(dash_res.data['revenue']['total_revenue']), 2000000.0)
+        self.assertEqual(float(rep_res.data['summary']['total_revenue']), 2000000.0)
+
+    # Kiểm tra chặn lập phiếu chi hoàn trùng / hoàn vượt quá số tiền khách đã thanh toán
+    def test_cash_out_blocks_over_refund_and_double_refund(self):
+        today = timezone.localdate()
+        bk = Booking.objects.create(
+            guest=self.guest,
+            category=self.cat,
+            check_in_date=today + timedelta(days=4),
+            check_out_date=today + timedelta(days=5),
+            total_amount=Decimal('1500000'),
+            status='cancelled',
+        )
+        Payment.objects.create(
+            booking=bk,
+            amount=Decimal('1500000'),
+            payment_method='TRANSFER',
+            payment_status='COMPLETED',
+        )
+        self.client.force_authenticate(user=self.admin)
+        # Hoàn lần 1: 1,000,000 đ -> hợp lệ
+        res1 = self.client.post('/api/payments/cash-outs/', {
+            'voucher_type': 'REFUND_CANCEL',
+            'payment_method': 'TRANSFER',
+            'amount': 1000000,
+            'recipient_name': 'Rev Guest',
+            'reason': 'Hoàn đợt 1',
+            'booking_id': bk.id,
+        }, format='json')
+        self.assertEqual(res1.status_code, 201)
+
+        # Hoàn lần 2: 600,000 đ (vượt hạn mức còn lại 500,000 đ) -> bị chặn 400
+        res2 = self.client.post('/api/payments/cash-outs/', {
+            'voucher_type': 'REFUND_CANCEL',
+            'payment_method': 'TRANSFER',
+            'amount': 600000,
+            'recipient_name': 'Rev Guest',
+            'reason': 'Hoàn vượt mức',
+            'booking_id': bk.id,
+        }, format='json')
+        self.assertEqual(res2.status_code, 400)
+
+        # Hoàn đúng phần còn lại 500,000 đ -> hợp lệ
+        res3 = self.client.post('/api/payments/cash-outs/', {
+            'voucher_type': 'REFUND_CANCEL',
+            'payment_method': 'TRANSFER',
+            'amount': 500000,
+            'recipient_name': 'Rev Guest',
+            'reason': 'Hoàn đủ đợt 2',
+            'booking_id': bk.id,
+        }, format='json')
+        self.assertEqual(res3.status_code, 201)
+
+        # Lập thêm lần nữa (đã hoàn 100%) -> bị chặn 400
+        res4 = self.client.post('/api/payments/cash-outs/', {
+            'voucher_type': 'REFUND_CANCEL',
+            'payment_method': 'TRANSFER',
+            'amount': 10000,
+            'recipient_name': 'Rev Guest',
+            'reason': 'Hoàn trùng',
+            'booking_id': bk.id,
+        }, format='json')
+        self.assertEqual(res4.status_code, 400)
+
+    # Kiểm tra SePay chuyển khoản muộn vào đơn đã hủy: giữ trạng thái cancelled, gửi cảnh báo Thu ngân & cho phép lập phiếu chi hoàn
+    def test_late_sepay_transfer_on_cancelled_booking_alerts_cashier_and_allows_refund(self):
+        from ..notifications.models import Notification
+
+        cashier = User.objects.create_user(
+            username='late_transfer_cashier',
+            email='late_cashier@example.com',
+            password='Password123!',
+            role='cashier',
+            is_staff=True,
+        )
+        today = timezone.localdate()
+        cancelled_bk = Booking.objects.create(
+            guest=self.guest,
+            category=self.cat,
+            check_in_date=today + timedelta(days=3),
+            check_out_date=today + timedelta(days=4),
+            total_amount=Decimal('1200000'),
+            status='cancelled',
+        )
+        Invoice.objects.create(
+            booking=cancelled_bk,
+            room_charge=Decimal('1200000'),
+            total_amount=Decimal('1200000'),
+            status='cancelled',
+        )
+
+        with patch.dict(os.environ, {'SEPAY_WEBHOOK_SECRET': 'late-secret'}):
+            res = self.client.post(
+                '/api/payments/webhook/sepay/',
+                {
+                    'transferType': 'in',
+                    'content': f'Thanh toan {cancelled_bk.booking_code}',
+                    'transferAmount': 1200000,
+                    'id': 888999,
+                },
+                format='json',
+                HTTP_AUTHORIZATION='Apikey late-secret',
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data.get('late_transfer_refund_required'))
+        cancelled_bk.refresh_from_db()
+        # Không tự khôi phục phòng để tránh overbooking
+        self.assertEqual(cancelled_bk.status, 'cancelled')
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=cashier,
+                title__icontains='CHUYỂN KHOẢN MUỘN',
+                message__icontains=cancelled_bk.booking_code,
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.guest,
+                title__icontains='chuyển khoản muộn',
+                message__icontains=cancelled_bk.booking_code,
+            ).exists()
+        )
+
+        # Thu ngân lập phiếu chi hoàn lại khoản chuyển muộn -> thành công và không trừ nhầm doanh thu thuần
+        self.client.force_authenticate(user=cashier)
+        res_refund = self.client.post('/api/payments/cash-outs/', {
+            'voucher_type': 'REFUND_CANCEL',
+            'payment_method': 'TRANSFER',
+            'amount': 1200000,
+            'recipient_name': 'Rev Guest',
+            'reason': f'Hoàn chuyển khoản muộn #{cancelled_bk.booking_code}',
+            'booking_id': cancelled_bk.id,
+        }, format='json')
+        self.assertEqual(res_refund.status_code, 201)
+
+        self.client.force_authenticate(user=self.admin)
+        rep_res = self.client.get('/api/reports/?filter=year')
+        self.assertEqual(rep_res.status_code, 200)
+        self.assertEqual(float(rep_res.data['summary']['total_revenue']), 2000000.0)
+
 
 # Kiểm thử thanh toán quẹt thẻ POS và thanh toán hỗn hợp khi Check-out
 class PosCardCheckoutTests(APITestCase):

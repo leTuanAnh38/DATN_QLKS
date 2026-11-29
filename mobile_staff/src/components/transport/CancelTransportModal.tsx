@@ -83,7 +83,7 @@ export const CancelTransportModal: React.FC<CancelTransportModalProps> = ({
                 <Text style={styles.title}>Hủy Cuốc Xe Đưa Đón</Text>
                 <Text style={[styles.subtitle, !isDark && { color: '#64748B' }]} numberOfLines={1}>
                   {item
-                    ? `${item.room_number ? `P.${item.room_number}` : 'Đón Sảnh'} • ${item.guest_name || 'Khách'} • ${item.service_name}`
+                    ? `${item.room_number ? `P.${item.room_number}` : item.transport_info?.trip_type === 'pickup' ? 'Đón Sân Bay' : 'Chờ nhận phòng'} • ${item.guest_name || 'Khách'} • ${item.service_name}`
                     : 'Xác nhận hủy chuyến xe'}
                 </Text>
               </View>

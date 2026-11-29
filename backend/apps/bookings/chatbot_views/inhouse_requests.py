@@ -305,10 +305,24 @@ def detect_inhouse_pending_action(message, request, hotel_context, lang='vi', hi
         if 1 <= parsed_q <= 20:
             quantity = parsed_q
 
-    active_bk, requested_room_num, is_authenticated, verified_phone = _resolve_verified_checked_in_booking(
-        message, request, history=history
-    )
-    if not active_bk or not active_bk.room:
+    from ...notifications.signals import get_service_category_type
+    svc_cat_name = matched_svc.get('category') or matched_svc.get('category_name') or ''
+    is_transport_svc = get_service_category_type(matched_svc.get('name', ''), svc_cat_name) == 'transport'
+
+    if is_transport_svc:
+        active_bk, requested_room_num, is_authenticated, verified_phone = _resolve_verified_checked_in_booking(
+            message,
+            request,
+            history=history,
+            allowed_statuses=('checked_in', 'confirmed', 'paid', 'PAID'),
+            require_room=False,
+        )
+    else:
+        active_bk, requested_room_num, is_authenticated, verified_phone = _resolve_verified_checked_in_booking(
+            message, request, history=history
+        )
+
+    if not active_bk or (not is_transport_svc and not active_bk.room):
         return {
             'requires_auth': True,
             'type': 'create_service_request_auth_required',
@@ -319,11 +333,12 @@ def detect_inhouse_pending_action(message, request, hotel_context, lang='vi', hi
 
     unit_price = int(matched_svc.get('price') or 0)
     total_price = unit_price * quantity
+    room_display = active_bk.room.room_number if active_bk.room else f"Đơn #{active_bk.booking_code}"
     result = {
         'type': 'create_service_request',
         'booking_id': active_bk.id,
         'booking_code': active_bk.booking_code,
-        'room_number': active_bk.room.room_number,
+        'room_number': room_display,
         'service_id': matched_svc['id'],
         'service_name': matched_svc['name'],
         'quantity': quantity,
@@ -333,6 +348,13 @@ def detect_inhouse_pending_action(message, request, hotel_context, lang='vi', hi
         'total_formatted': format_currency_multilingual(total_price, lang=lang),
         'note': msg[:200],
     }
+    if is_transport_svc:
+        trip_type = 'dropoff' if any(k in msg_low for k in ['tiễn', 'ra sân bay', 'đi sân bay', 'dropoff', 'drop off']) else 'pickup'
+        t_info = {'trip_type': trip_type}
+        flight_match = re.search(r'\b((?:vn|vj|qh|vu|bl|sq|ke|oz|tg|cx|ak)\s*\d{2,4})\b', msg, re.IGNORECASE)
+        if flight_match:
+            t_info['flight_code'] = re.sub(r'\s+', '', flight_match.group(1)).upper()
+        result['transport_info'] = t_info
     if verified_phone:
         result['verified_phone'] = verified_phone
     return result

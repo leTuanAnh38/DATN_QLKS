@@ -202,6 +202,7 @@ export default function ServicesMenu() {
     const [categories, setCategories] = useState([]);
     const [serviceItems, setServiceItems] = useState([]);
     const [activeBookings, setActiveBookings] = useState([]);
+    const [transportBookings, setTransportBookings] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
 
     // 2. Filter & Search States
@@ -221,6 +222,11 @@ export default function ServicesMenu() {
     const [note, setNote] = useState('');
     const [deliveryMode, setDeliveryMode] = useState('now'); // 'now' | 'scheduled'
     const [scheduledDateTime, setScheduledDateTime] = useState('');
+    const [tripType, setTripType] = useState('pickup'); // 'pickup' | 'dropoff' | 'round_trip'
+    const [flightCode, setFlightCode] = useState('');
+    const [pickupLocation, setPickupLocation] = useState('Sân bay Quốc tế Đà Nẵng');
+    const [passengers, setPassengers] = useState(2);
+    const [luggage, setLuggage] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     // 3b. Giỏ dịch vụ đặt nhiều món cùng lúc (Multi-item Cart)
@@ -330,14 +336,19 @@ export default function ServicesMenu() {
 
             if (isAuthenticated && bkRes && bkRes.success) {
                 const bks = bkRes.bookings || [];
+                const tBks = bkRes.transportBookings || bks;
                 setActiveBookings(bks);
+                setTransportBookings(tBks);
                 if (bks.length > 0) {
                     setSelectedBookingId(String(bks[0].id));
+                } else if (tBks.length > 0) {
+                    setSelectedBookingId(String(tBks[0].id));
                 } else {
                     setSelectedBookingId('');
                 }
             } else if (!isAuthenticated) {
                 setActiveBookings([]);
+                setTransportBookings([]);
                 const savedCode = sessionStorage.getItem('pms_guest_booking_code');
                 if (savedCode) setSelectedBookingId(savedCode);
             }
@@ -492,16 +503,53 @@ export default function ServicesMenu() {
         return pages;
     }, [totalPages, safePage]);
 
+    const isTransportItem = (item) => {
+        if (!item) return false;
+        return item.category_type === 'transport' || getServiceLabels(item.name, item.category_name).type === 'transport';
+    };
+
+    const isSelectedTransport = isTransportItem(selectedItem);
+
     // Mở modal đặt dịch vụ
     const handleOpenOrderModal = (item, initialQty = 1) => {
+        const transportMode = isTransportItem(item);
         setSelectedItem(item);
         setQuantity(Math.max(1, Number(initialQty) || 1));
         setNote('');
-        if (activeBookings.length > 0 && !selectedBookingId) {
-            setSelectedBookingId(String(activeBookings[0].id));
+
+        const pool = transportMode ? transportBookings : activeBookings;
+        const currentValid = pool.some((b) => String(b.id) === String(selectedBookingId));
+        const chosenBooking = currentValid
+            ? pool.find((b) => String(b.id) === String(selectedBookingId))
+            : (pool[0] || null);
+
+        if (chosenBooking) {
+            setSelectedBookingId(String(chosenBooking.id));
         } else if (!selectedBookingId) {
             const savedCode = sessionStorage.getItem('pms_guest_booking_code');
             if (savedCode) setSelectedBookingId(savedCode);
+        }
+
+        if (transportMode) {
+            const isUpcoming = Boolean(chosenBooking?.is_upcoming);
+            setTripType(isUpcoming ? 'pickup' : 'dropoff');
+            setFlightCode('');
+            setPickupLocation(isUpcoming ? 'Sân bay Quốc tế Đà Nẵng' : 'Sảnh Khách sạn TA Đà Nẵng');
+            setPassengers(2);
+            setLuggage('');
+            setDeliveryMode('scheduled');
+            // Gợi ý giờ đón mặc định theo ngày check-in (nếu đón) hoặc +1 giờ từ hiện tại
+            const targetDate = isUpcoming ? chosenBooking?.check_in_date : chosenBooking?.check_out_date;
+            if (targetDate) {
+                const candidate = new Date(`${String(targetDate).slice(0, 10)}T${isUpcoming ? '13:00' : '11:00'}`);
+                const minFuture = new Date(Date.now() + 60 * 60 * 1000);
+                setScheduledDateTime(formatToLocalDateTimeString(candidate > minFuture ? candidate : minFuture));
+            } else {
+                setScheduledDateTime(formatToLocalDateTimeString(new Date(Date.now() + 60 * 60 * 1000)));
+            }
+        } else {
+            setDeliveryMode('now');
+            setScheduledDateTime('');
         }
     };
 
@@ -513,6 +561,8 @@ export default function ServicesMenu() {
         setNote('');
         setDeliveryMode('now');
         setScheduledDateTime('');
+        setFlightCode('');
+        setLuggage('');
     };
 
     // Gửi yêu cầu đặt dịch vụ
@@ -523,12 +573,17 @@ export default function ServicesMenu() {
 
         const bookingKey = (selectedBookingId || '').trim().toUpperCase();
         if (!bookingKey) {
-            showToast('error', 'Vui lòng nhập Mã Đặt phòng (VD: BK-02DE4E) in trên thẻ phòng của bạn.');
+            showToast('error', 'Vui lòng nhập Mã Đặt phòng (VD: BK-02DE4E) của quý khách.');
+            return;
+        }
+
+        if (isSelectedTransport && !pickupLocation.trim()) {
+            showToast('error', 'Vui lòng nhập điểm đón / cổng đón cho chuyến xe.');
             return;
         }
 
         if (deliveryMode === 'scheduled' && !scheduledDateTime) {
-            showToast('error', 'Vui lòng chọn ngày và giờ hẹn giao món / dịch vụ.');
+            showToast('error', isSelectedTransport ? 'Vui lòng chọn ngày và giờ đón xe dự kiến.' : 'Vui lòng chọn ngày và giờ hẹn giao món / dịch vụ.');
             return;
         }
 
@@ -541,7 +596,18 @@ export default function ServicesMenu() {
                 quantity: Number(quantity) || 1,
                 note: note.trim(),
                 is_scheduled: isScheduled,
-                ...(isScheduled && scheduledDateTime ? { request_time: new Date(scheduledDateTime).toISOString() } : {})
+                ...(isScheduled && scheduledDateTime ? { request_time: new Date(scheduledDateTime).toISOString() } : {}),
+                ...(isSelectedTransport
+                    ? {
+                        transport_info: {
+                            trip_type: tripType,
+                            flight_code: flightCode.trim().toUpperCase(),
+                            pickup_location: pickupLocation.trim(),
+                            passengers: Math.max(1, Number(passengers) || 1),
+                            luggage: luggage.trim()
+                        }
+                    }
+                    : {})
             };
 
             const res = await hotelService.createServiceRequest(payload);
@@ -549,10 +615,11 @@ export default function ServicesMenu() {
             if (res && res.success) {
                 sessionStorage.setItem('pms_guest_booking_code', bookingKey);
 
-                const targetBooking = activeBookings.find(
+                const bookingPool = isSelectedTransport ? transportBookings : activeBookings;
+                const targetBooking = bookingPool.find(
                     (b) => String(b.id) === String(selectedBookingId) || b.booking_code === bookingKey
                 );
-                const roomNum = res.data?.room_number || targetBooking?.room_number || 'phòng lưu trú';
+                const roomNum = res.data?.room_number || targetBooking?.room_number || `Đơn #${targetBooking?.booking_code || bookingKey}`;
 
                 setSuccessOrderInfo({
                     serviceName: selectedItem.name,
@@ -1281,13 +1348,15 @@ export default function ServicesMenu() {
                     hotelName={settings?.hotel_name || 'Khách Sạn TA Đà Nẵng'}
                 />
 
-                {/* MODAL FORM ĐẶT DỊCH VỤ TẠI PHÒNG */}
+                {/* MODAL FORM ĐẶT DỊCH VỤ TẠI PHÒNG / ĐẶT XE ĐƯA ĐÓN */}
                 <ServiceOrderModal
                     selectedItem={selectedItem}
                     onClose={handleCloseOrderModal}
                     onSubmit={handleConfirmOrder}
                     isSubmitting={isSubmitting}
                     activeBookings={activeBookings}
+                    transportBookings={transportBookings}
+                    isTransport={isSelectedTransport}
                     selectedBookingId={selectedBookingId}
                     setSelectedBookingId={setSelectedBookingId}
                     quantity={quantity}
@@ -1296,6 +1365,16 @@ export default function ServicesMenu() {
                     setDeliveryMode={setDeliveryMode}
                     scheduledDateTime={scheduledDateTime}
                     setScheduledDateTime={setScheduledDateTime}
+                    tripType={tripType}
+                    setTripType={setTripType}
+                    flightCode={flightCode}
+                    setFlightCode={setFlightCode}
+                    pickupLocation={pickupLocation}
+                    setPickupLocation={setPickupLocation}
+                    passengers={passengers}
+                    setPassengers={setPassengers}
+                    luggage={luggage}
+                    setLuggage={setLuggage}
                     note={note}
                     setNote={setNote}
                     formatToLocalDateTimeString={formatToLocalDateTimeString}

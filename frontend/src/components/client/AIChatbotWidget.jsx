@@ -1412,7 +1412,8 @@ export default function AIChatbotWidget() {
                     phone_number: pendingAction.verified_phone || '',
                     service_id: pendingAction.service_id,
                     quantity: qty,
-                    note: String(noteVal).trim()
+                    note: String(noteVal).trim(),
+                    ...(pendingAction.transport_info ? { transport_info: pendingAction.transport_info } : {})
                 };
             } else {
                 const form = handoffForms[msgId] || {};

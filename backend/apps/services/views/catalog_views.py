@@ -399,24 +399,27 @@ class ActiveGuestBookingsView(APIView):
                 'success': True,
                 'count': 0,
                 'bookings': [],
+                'transport_bookings': [],
                 'data': []
             }, status=status.HTTP_200_OK)
 
+        transport_qs = Booking.objects.select_related(
+            'room', 'category', 'guest'
+        ).prefetch_related('guests').filter(
+            status__in=['checked_in', 'confirmed', 'paid', 'PAID']
+        ).order_by('-created_at')
+
         if not is_staff_or_admin:
             user_email = user.email.strip() if user.email else ''
-            if user_email:
-                base_qs = base_qs.filter(Q(guest=user) | Q(guest__email=user_email))
-            else:
-                base_qs = base_qs.filter(guest=user)
+            owner_q = (Q(guest=user) | Q(guest__email=user_email)) if user_email else Q(guest=user)
+            base_qs = base_qs.filter(owner_q)
+            transport_qs = transport_qs.filter(owner_q)
 
-        results = []
-        for b in base_qs:
-            if not b.room or not b.room.room_number:
-                continue
-            room_num = b.room.room_number
+        def _serialize_opt(b, allow_unassigned=False):
+            room_num = b.room.room_number if (b.room and b.room.room_number) else None
+            if not allow_unassigned and not room_num:
+                return None
             cat_name = b.category.name if b.category else (b.room.category.name if b.room and b.room.category else 'Tiêu chuẩn')
-
-            # 1. Ưu tiên lấy tên người đại diện lưu trú của từng phòng (rất quan trọng cho đơn đặt theo đoàn công ty)
             guest_name = ''
             try:
                 primary_guest = b.guests.filter(is_primary=True).first() or b.guests.first()
@@ -424,28 +427,42 @@ class ActiveGuestBookingsView(APIView):
                     guest_name = primary_guest.full_name.strip()
             except Exception:
                 pass
-
-            # 2. Nếu phòng chưa có khai báo lưu trú chi tiết, lấy từ tài khoản đặt phòng
             if not guest_name and b.guest:
                 guest_name = (b.guest.get_full_name().strip() or f"{b.guest.first_name or ''} {b.guest.last_name or ''}".strip()) or b.guest.username
-
             if not guest_name:
                 guest_name = 'Khách lưu trú'
 
-            results.append({
+            ci_str = b.check_in_date.strftime('%d/%m') if b.check_in_date else ''
+            co_str = b.check_out_date.strftime('%d/%m') if b.check_out_date else ''
+            if b.status == 'checked_in' and room_num:
+                display_lbl = f"Phòng {room_num} • Mã #{b.booking_code} ({guest_name})"
+            else:
+                st_lbl = 'Đã thanh toán' if str(b.status).lower() == 'paid' else 'Đã xác nhận'
+                date_lbl = f" • {ci_str}→{co_str}" if ci_str and co_str else ''
+                room_lbl = f"P.{room_num} • " if room_num else ''
+                display_lbl = f"Mã #{b.booking_code} • {room_lbl}{cat_name} ({st_lbl}{date_lbl})"
+
+            return {
                 'id': b.id,
                 'booking_code': b.booking_code,
-                'room_number': room_num,
+                'room_number': room_num or '',
                 'room_name': cat_name,
                 'guest_name': guest_name,
                 'status': b.status,
                 'status_display': b.get_status_display(),
-                'display_label': f"Phòng {room_num} • Mã #{b.booking_code} ({guest_name})"
-            })
+                'check_in_date': b.check_in_date.isoformat() if b.check_in_date else None,
+                'check_out_date': b.check_out_date.isoformat() if b.check_out_date else None,
+                'is_upcoming': b.status != 'checked_in',
+                'display_label': display_lbl
+            }
+
+        results = [item for item in (_serialize_opt(b, allow_unassigned=False) for b in base_qs) if item]
+        transport_results = [item for item in (_serialize_opt(b, allow_unassigned=True) for b in transport_qs) if item]
 
         return Response({
             'success': True,
             'count': len(results),
             'bookings': results,
+            'transport_bookings': transport_results,
             'data': results
         }, status=status.HTTP_200_OK)

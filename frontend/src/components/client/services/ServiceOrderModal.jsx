@@ -8,7 +8,11 @@ import {
     Plus,
     Zap,
     Clock,
-    Loader2
+    Loader2,
+    Car,
+    Plane,
+    MapPin,
+    Users
 } from 'lucide-react';
 import { formatDateTimeToInput } from '../../../utils/formatters';
 
@@ -18,6 +22,8 @@ export default function ServiceOrderModal({
     onSubmit,
     isSubmitting = false,
     activeBookings = [],
+    transportBookings = [],
+    isTransport = false,
     selectedBookingId,
     setSelectedBookingId,
     quantity = 1,
@@ -26,11 +32,27 @@ export default function ServiceOrderModal({
     setDeliveryMode,
     scheduledDateTime = '',
     setScheduledDateTime,
+    tripType = 'pickup',
+    setTripType,
+    flightCode = '',
+    setFlightCode,
+    pickupLocation = '',
+    setPickupLocation,
+    passengers = 2,
+    setPassengers,
+    luggage = '',
+    setLuggage,
     note = '',
     setNote,
     formatToLocalDateTimeString = formatDateTimeToInput
 }) {
     if (!selectedItem) return null;
+
+    const selectableBookings = isTransport ? transportBookings : activeBookings;
+    const selectedBookingObj = selectableBookings.find(
+        (b) => String(b.id) === String(selectedBookingId) || b.booking_code === selectedBookingId
+    );
+    const isUpcomingSelected = Boolean(selectedBookingObj?.is_upcoming);
 
     return (
         <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in">
@@ -44,13 +66,25 @@ export default function ServiceOrderModal({
                 {/* Modal Header */}
                 <div className="px-3.5 py-2.5 sm:px-6 sm:py-4.5 bg-white text-slate-900 flex items-center justify-between border-b border-slate-100 shrink-0">
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                        <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center border border-amber-200/60 shadow-xs shrink-0">
-                            <BellRing className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
+                        <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl flex items-center justify-center border shadow-xs shrink-0 ${
+                            isTransport
+                                ? 'bg-sky-500/10 text-sky-600 border-sky-200/70'
+                                : 'bg-amber-500/10 text-amber-600 border-amber-200/60'
+                        }`}>
+                            {isTransport ? (
+                                <Car className="w-4 h-4 sm:w-5 sm:h-5 text-sky-600" />
+                            ) : (
+                                <BellRing className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
+                            )}
                         </div>
                         <div className="min-w-0">
-                            <h3 className="font-bold text-xs sm:text-sm text-slate-900 truncate">Yêu Cầu Dịch Vụ Tại Phòng</h3>
-                            <span className="hidden sm:block text-[10px] text-amber-700 font-medium tracking-wide">
-                                In-Room Dining & Concierge Service
+                            <h3 className="font-bold text-xs sm:text-sm text-slate-900 truncate">
+                                {isTransport ? 'Đặt Xe Đưa Đón Sân Bay / Ga' : 'Yêu Cầu Dịch Vụ Tại Phòng'}
+                            </h3>
+                            <span className={`hidden sm:block text-[10px] font-medium tracking-wide ${
+                                isTransport ? 'text-sky-700' : 'text-amber-700'
+                            }`}>
+                                {isTransport ? 'Airport Shuttle & Private Transfer' : 'In-Room Dining & Concierge Service'}
                             </span>
                         </div>
                     </div>
@@ -67,7 +101,7 @@ export default function ServiceOrderModal({
                 {/* Form wrapping Tier 2 & Tier 3 */}
                 <form onSubmit={onSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
                     {/* Modal Body (Scrollable Tier 2) */}
-                    <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-3.5 sm:space-y-5">
+                    <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-6 space-y-3.5 sm:space-y-5">
                         {/* Preview Item đã chọn */}
                         <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 flex items-center gap-3.5 shadow-2xs">
                             <img
@@ -80,7 +114,7 @@ export default function ServiceOrderModal({
                                 className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
                             />
                             <div className="flex-1 min-w-0">
-                                <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">
+                                <span className={`text-[10px] font-bold uppercase tracking-wider block ${isTransport ? 'text-sky-700' : 'text-amber-700'}`}>
                                     {selectedItem.category_name}
                                 </span>
                                 <h4 className="font-bold text-slate-900 text-xs truncate">
@@ -93,7 +127,9 @@ export default function ServiceOrderModal({
                                 )}
                                 <div className="text-xs font-black text-rose-600 mt-1">
                                     {Number(selectedItem.price).toLocaleString('vi-VN')} VND
-                                    <span className="text-[10px] font-normal text-slate-400 ml-1">/ lần</span>
+                                    <span className="text-[10px] font-normal text-slate-400 ml-1">
+                                        {isTransport ? '/ chuyến' : '/ lần'}
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -101,9 +137,10 @@ export default function ServiceOrderModal({
                         {/* HÀNG 1: CHỌN PHÒNG / MÃ BOOKING */}
                         <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                                Giao đến Phòng / Mã Đặt phòng <span className="text-rose-500">*</span>
+                                {isTransport ? 'Áp dụng cho Đơn đặt phòng' : 'Giao đến Phòng / Mã Đặt phòng'}{' '}
+                                <span className="text-rose-500">*</span>
                             </label>
-                            {activeBookings.length > 0 ? (
+                            {selectableBookings.length > 0 ? (
                                 <>
                                     <select
                                         value={selectedBookingId}
@@ -111,29 +148,45 @@ export default function ServiceOrderModal({
                                         required
                                         className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 shadow-2xs"
                                     >
-                                        {activeBookings.map((b) => (
+                                        {selectableBookings.map((b) => (
                                             <option key={b.id} value={b.id}>
                                                 {b.display_label}
                                             </option>
                                         ))}
                                     </select>
                                     <span className="text-[10px] text-emerald-600 mt-1 flex items-center gap-1 font-medium">
-                                        <Check className="w-3 h-3 text-emerald-600" />
-                                        Đang phục vụ tận phòng cho đơn lưu trú của quý khách.
+                                        <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                                        {isTransport
+                                            ? isUpcomingSelected
+                                                ? 'Hỗ trợ đặt xe đón sân bay trước khi nhận phòng (Check-in).'
+                                                : 'Đã sẵn sàng điều phối xe đưa đón cho đơn lưu trú của quý khách.'
+                                            : 'Đang phục vụ tận phòng cho đơn lưu trú của quý khách.'}
                                     </span>
                                 </>
                             ) : (
                                 <div className="space-y-2.5">
-                                    <div className="p-3.5 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-950 flex items-start gap-2.5">
-                                        <BedDouble className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                                    <div className={`p-3.5 rounded-2xl text-xs flex items-start gap-2.5 border ${
+                                        isTransport
+                                            ? 'bg-sky-50/80 border-sky-200/80 text-sky-950'
+                                            : 'bg-amber-50/70 border-amber-200/80 text-amber-950'
+                                    }`}>
+                                        {isTransport ? (
+                                            <Car className="w-5 h-5 text-sky-600 shrink-0 mt-0.5" />
+                                        ) : (
+                                            <BedDouble className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                                        )}
                                         <div className="space-y-0.5">
-                                            <p className="font-bold text-amber-900">
-                                                Dành cho Khách lưu trú & Khách theo đoàn
+                                            <p className={`font-bold ${isTransport ? 'text-sky-900' : 'text-amber-900'}`}>
+                                                {isTransport
+                                                    ? 'Nhập Mã đặt phòng đã xác nhận / đã thanh toán'
+                                                    : 'Dành cho Khách lưu trú & Khách theo đoàn'}
                                             </p>
-                                            <p className="text-[11px] text-amber-800 leading-relaxed">
-                                                Quý khách vui lòng nhập <strong>Mã Đặt phòng (Mã Booking)</strong> in
-                                                trên bìa thẻ phòng (Keycard) hoặc phiếu nhận phòng của bạn để hệ thống
-                                                phục vụ trực tiếp tới phòng.
+                                            <p className={`text-[11px] leading-relaxed ${isTransport ? 'text-sky-800' : 'text-amber-800'}`}>
+                                                {isTransport ? (
+                                                    <>Quý khách có thể đặt xe đón sân bay <strong>trước khi nhận phòng</strong> bằng cách nhập <strong>Mã Đặt phòng (VD: BK-02DE4E)</strong> đã thanh toán hoặc đã được xác nhận.</>
+                                                ) : (
+                                                    <>Quý khách vui lòng nhập <strong>Mã Đặt phòng (Mã Booking)</strong> in trên bìa thẻ phòng (Keycard) hoặc phiếu nhận phòng của bạn để hệ thống phục vụ trực tiếp tới phòng.</>
+                                                )}
                                             </p>
                                         </div>
                                     </div>
@@ -152,11 +205,113 @@ export default function ServiceOrderModal({
                             </span>
                         </div>
 
+                        {/* KHỐI CHUYÊN BIỆT CHO XE ĐƯA ĐÓN: CHIỀU ĐI, CHUYẾN BAY, ĐIỂM ĐÓN, SỐ KHÁCH */}
+                        {isTransport && (
+                            <div className="p-3.5 sm:p-4 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-3">
+                                <div className="flex items-center gap-1.5 text-xs font-bold text-sky-950">
+                                    <Plane className="w-4 h-4 text-sky-600 shrink-0" />
+                                    <span>Thông tin Lịch trình Chuyến xe</span>
+                                </div>
+
+                                {/* Chiều di chuyển */}
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-700 mb-1.5">
+                                        Chiều đưa đón <span className="text-rose-500">*</span>
+                                    </label>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                        {[
+                                            { key: 'pickup', shortLabel: 'Đón về KS', label: 'Đón Sân bay → KS', loc: 'Sân bay Quốc tế Đà Nẵng' },
+                                            { key: 'dropoff', shortLabel: 'Tiễn ra SB', label: 'Tiễn KS → Sân bay', loc: 'Sảnh Khách sạn TA Đà Nẵng' },
+                                            { key: 'round_trip', shortLabel: 'Khứ hồi', label: 'Khứ hồi 2 chiều', loc: 'Sân bay Quốc tế Đà Nẵng' }
+                                        ].map((opt) => (
+                                            <button
+                                                key={opt.key}
+                                                type="button"
+                                                onClick={() => {
+                                                    setTripType && setTripType(opt.key);
+                                                    if (setPickupLocation && (!pickupLocation || pickupLocation === 'Sân bay Quốc tế Đà Nẵng' || pickupLocation === 'Sảnh Khách sạn TA Đà Nẵng')) {
+                                                        setPickupLocation(opt.loc);
+                                                    }
+                                                }}
+                                                className={`min-h-[40px] sm:min-h-0 px-2 sm:px-2.5 py-2 rounded-xl border text-[11px] font-bold transition cursor-pointer text-center leading-tight ${
+                                                    tripType === opt.key
+                                                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                                                        : 'bg-white text-slate-700 border-sky-200 hover:bg-sky-100/60'
+                                                }`}
+                                            >
+                                                <span className="sm:hidden">{opt.shortLabel}</span>
+                                                <span className="hidden sm:inline">{opt.label}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                            Mã chuyến bay / Mã tàu
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={flightCode}
+                                            onChange={(e) => setFlightCode && setFlightCode(e.target.value.toUpperCase())}
+                                            placeholder="VD: VN123, VJ620..."
+                                            className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-mono font-bold text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                            Số hành khách &amp; Hành lý
+                                        </label>
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                            <div className="relative">
+                                                <Users className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                                <input
+                                                    type="number"
+                                                    inputMode="numeric"
+                                                    min="1"
+                                                    max="45"
+                                                    value={passengers}
+                                                    onChange={(e) => setPassengers && setPassengers(Math.max(1, Number(e.target.value) || 1))}
+                                                    className="w-full min-h-[42px] sm:min-h-0 pl-8 pr-2 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-bold text-slate-800 focus:outline-none focus:border-sky-500"
+                                                    title="Số hành khách"
+                                                />
+                                            </div>
+                                            <input
+                                                type="text"
+                                                value={luggage}
+                                                onChange={(e) => setLuggage && setLuggage(e.target.value)}
+                                                placeholder="VD: 2 vali"
+                                                className="w-full min-h-[42px] sm:min-h-0 px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                        Điểm đón / Cổng đón <span className="text-rose-500">*</span>
+                                    </label>
+                                    <div className="relative">
+                                        <MapPin className="w-3.5 h-3.5 text-sky-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        <input
+                                            type="text"
+                                            value={pickupLocation}
+                                            onChange={(e) => setPickupLocation && setPickupLocation(e.target.value)}
+                                            placeholder="VD: Cổng đến Quốc nội - Sân bay Đà Nẵng"
+                                            required
+                                            className="w-full min-h-[42px] sm:min-h-0 pl-8 pr-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
                         {/* HÀNG 2: CHỌN SỐ LƯỢNG (QUANTITY) & TẠM TÍNH */}
                         <div className="flex items-center justify-between gap-2 bg-slate-50 p-3 sm:p-4 rounded-2xl border border-slate-200/80">
                             <div className="shrink-0">
                                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                                    Số lượng:
+                                    {isTransport ? 'Số chuyến / xe:' : 'Số lượng:'}
                                 </label>
                                 <div className="inline-flex items-center border border-slate-200 rounded-xl bg-white overflow-hidden shadow-2xs">
                                     <button
@@ -190,13 +345,13 @@ export default function ServiceOrderModal({
                             </div>
                         </div>
 
-                        {/* HÀNG 3: THỜI GIAN PHỤC VỤ (GIAO NGAY HOẶC HẸN GIỜ) */}
+                        {/* HÀNG 3: THỜI GIAN PHỤC VỤ / GIỜ ĐÓN XE */}
                         <div>
                             <label className="text-xs font-bold text-slate-700 mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
-                                <span>Thời gian phục vụ</span>
+                                <span>{isTransport ? 'Thời điểm xe đón dự kiến' : 'Thời gian phục vụ'}</span>
                                 {deliveryMode === 'scheduled' && scheduledDateTime && (
                                     <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-lg border border-amber-200 whitespace-nowrap shrink-0">
-                                        Hẹn giao:{' '}
+                                        {isTransport ? 'Giờ đón:' : 'Hẹn giao:'}{' '}
                                         {new Date(scheduledDateTime).toLocaleTimeString('vi-VN', {
                                             hour: '2-digit',
                                             minute: '2-digit'
@@ -229,9 +384,11 @@ export default function ServiceOrderModal({
                                         <Zap className="w-3.5 h-3.5" />
                                     </div>
                                     <div className="min-w-0">
-                                        <div className="text-xs font-bold leading-tight">Giao ngay</div>
+                                        <div className="text-xs font-bold leading-tight">
+                                            {isTransport ? 'Cần xe ngay' : 'Giao ngay'}
+                                        </div>
                                         <div className="hidden sm:block text-[10px] text-slate-400 font-normal">
-                                            Bếp làm luôn khi nhận đơn
+                                            {isTransport ? 'Điều phối xe xuất phát sớm nhất' : 'Bếp làm luôn khi nhận đơn'}
                                         </div>
                                     </div>
                                 </button>
@@ -241,7 +398,7 @@ export default function ServiceOrderModal({
                                     onClick={() => {
                                         setDeliveryMode('scheduled');
                                         if (!scheduledDateTime) {
-                                            const d = new Date(Date.now() + 30 * 60 * 1000);
+                                            const d = new Date(Date.now() + (isTransport ? 60 : 30) * 60 * 1000);
                                             setScheduledDateTime(formatToLocalDateTimeString(d));
                                         }
                                     }}
@@ -261,9 +418,11 @@ export default function ServiceOrderModal({
                                         <Clock className="w-3.5 h-3.5" />
                                     </div>
                                     <div className="min-w-0">
-                                        <div className="text-xs font-bold leading-tight">Hẹn giờ giao</div>
+                                        <div className="text-xs font-bold leading-tight">
+                                            {isTransport ? 'Hẹn giờ đón' : 'Hẹn giờ giao'}
+                                        </div>
                                         <div className="hidden sm:block text-[10px] text-slate-400 font-normal">
-                                            Đặt trước theo giờ ăn của bạn
+                                            {isTransport ? 'Theo giờ hạ cánh / khởi hành' : 'Đặt trước theo giờ ăn của bạn'}
                                         </div>
                                     </div>
                                 </button>
@@ -273,13 +432,20 @@ export default function ServiceOrderModal({
                                 <div className="mt-2.5 p-3 bg-amber-50/60 rounded-2xl border border-amber-200/80 space-y-2.5">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         <span className="text-[10px] text-slate-500 font-semibold">Chọn nhanh:</span>
-                                        {[
-                                            { label: '+15 phút', mins: 15 },
-                                            { label: '+30 phút', mins: 30 },
-                                            { label: '+45 phút', mins: 45 },
-                                            { label: '+1 giờ', mins: 60 },
-                                            { label: '+2 giờ', mins: 120 }
-                                        ].map((item) => (
+                                        {(isTransport
+                                            ? [
+                                                { label: '+1 giờ', mins: 60 },
+                                                { label: '+2 giờ', mins: 120 },
+                                                { label: '+4 giờ', mins: 240 }
+                                            ]
+                                            : [
+                                                { label: '+15 phút', mins: 15 },
+                                                { label: '+30 phút', mins: 30 },
+                                                { label: '+45 phút', mins: 45 },
+                                                { label: '+1 giờ', mins: 60 },
+                                                { label: '+2 giờ', mins: 120 }
+                                            ]
+                                        ).map((item) => (
                                             <button
                                                 key={item.label}
                                                 type="button"
@@ -296,19 +462,21 @@ export default function ServiceOrderModal({
 
                                     <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
                                         <label className="text-[11px] font-bold text-slate-700 shrink-0">
-                                            Thời điểm hẹn giao:
+                                            {isTransport ? 'Ngày giờ đón xe:' : 'Thời điểm hẹn giao:'}
                                         </label>
                                         <input
                                             type="datetime-local"
                                             value={scheduledDateTime}
                                             min={formatToLocalDateTimeString(new Date())}
                                             onChange={(e) => setScheduledDateTime(e.target.value)}
-                                            className="w-full sm:flex-1 px-3 py-2 sm:py-1.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                                            className="w-full min-w-0 max-w-full appearance-none sm:flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                         />
                                     </div>
 
                                     <p className="text-[10px] text-amber-800/80 italic">
-                                        * Nhân viên sẽ chuẩn bị và giao món tận phòng đúng theo khung giờ quý khách đã chọn.
+                                        {isTransport
+                                            ? '* Tài xế sẽ có mặt sớm 15 phút tại điểm đón và gửi thông tin biển số xe về tài khoản của bạn.'
+                                            : '* Nhân viên sẽ chuẩn bị và giao món tận phòng đúng theo khung giờ quý khách đã chọn.'}
                                     </p>
                                 </div>
                             )}
@@ -317,13 +485,17 @@ export default function ServiceOrderModal({
                         {/* HÀNG 4: GHI CHÚ YÊU CẦU RIÊNG */}
                         <div>
                             <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                                Ghi chú phục vụ riêng (Tùy chọn)
+                                {isTransport ? 'Ghi chú cho tài xế / điều vận (Tùy chọn)' : 'Ghi chú phục vụ riêng (Tùy chọn)'}
                             </label>
                             <textarea
                                 rows={3}
                                 value={note}
                                 onChange={(e) => setNote(e.target.value)}
-                                placeholder="Ví dụ: Mang lên lúc 19:30, ít đường, nhiều đá, khăn tắm thêm, sốt để riêng..."
+                                placeholder={
+                                    isTransport
+                                        ? 'Ví dụ: Cần bảng đón ghi tên NGUYEN VAN A, có trẻ em cần ghế phụ, hành lý cồng kềnh...'
+                                        : 'Ví dụ: Mang lên lúc 19:30, ít đường, nhiều đá, khăn tắm thêm, sốt để riêng...'
+                                }
                                 className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs text-slate-800 placeholder:text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 shadow-2xs resize-none"
                             ></textarea>
                         </div>
@@ -351,9 +523,9 @@ export default function ServiceOrderModal({
                                 </>
                             ) : (
                                 <>
-                                    <BellRing className="w-4 h-4 shrink-0" />
-                                    <span className="sm:hidden">Gửi yêu cầu</span>
-                                    <span className="hidden sm:inline">Xác nhận gửi yêu cầu</span>
+                                    {isTransport ? <Car className="w-4 h-4 shrink-0" /> : <BellRing className="w-4 h-4 shrink-0" />}
+                                    <span className="sm:hidden">{isTransport ? 'Đặt xe ngay' : 'Gửi yêu cầu'}</span>
+                                    <span className="hidden sm:inline">{isTransport ? 'Xác nhận Đặt Xe' : 'Xác nhận gửi yêu cầu'}</span>
                                 </>
                             )}
                         </button>

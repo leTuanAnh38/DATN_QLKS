@@ -350,6 +350,24 @@ class ServiceRequestWorkflowMixin:
         service_req.assigned_staff = user
         update_fields = ['assigned_staff', 'updated_at']
 
+        # Nếu là cuốc xe đưa đón: tự động đồng bộ tên + SĐT tài xế (và biển số nếu gửi kèm) vào transport_info
+        from ..transport_utils import (
+            is_transport_service_item,
+            extract_transport_payload,
+            embed_transport_info,
+        )
+        if is_transport_service_item(service_req.service):
+            claim_transport = extract_transport_payload(request.data)
+            staff_display = (user.get_full_name() or '').strip() or user.username
+            if not claim_transport.get('driver_name') and staff_display:
+                claim_transport['driver_name'] = staff_display
+            staff_phone = (getattr(user, 'phone_number', None) or '').strip()
+            if not claim_transport.get('driver_phone') and staff_phone:
+                claim_transport['driver_phone'] = staff_phone
+            if claim_transport:
+                service_req.note = embed_transport_info(service_req.note, claim_transport, merge_existing=True)
+                update_fields.append('note')
+
         # Nếu đang ở pending -> tự động chuyển sang in_progress
         if service_req.status == 'pending':
             service_req.status = 'in_progress'
@@ -415,6 +433,28 @@ class ServiceRequestWorkflowMixin:
 
         service_req.assigned_staff = target_staff
         update_fields = ['assigned_staff', 'updated_at']
+
+        # Nếu là cuốc xe đưa đón: tự động đồng bộ tên + SĐT tài xế được phân công vào transport_info
+        from ..transport_utils import (
+            is_transport_service_item,
+            extract_transport_payload,
+            embed_transport_info,
+            parse_transport_info,
+            format_transport_summary,
+        )
+        is_transport = is_transport_service_item(service_req.service)
+        if is_transport:
+            assign_transport = extract_transport_payload(request.data)
+            target_display = (target_staff.get_full_name() or '').strip() or target_staff.username
+            if not assign_transport.get('driver_name') and target_display:
+                assign_transport['driver_name'] = target_display
+            target_phone = (getattr(target_staff, 'phone_number', None) or '').strip()
+            if not assign_transport.get('driver_phone') and target_phone:
+                assign_transport['driver_phone'] = target_phone
+            if assign_transport:
+                service_req.note = embed_transport_info(service_req.note, assign_transport, merge_existing=True)
+                update_fields.append('note')
+
         if service_req.status == 'pending':
             service_req.status = 'in_progress'
             update_fields.append('status')
@@ -428,7 +468,7 @@ class ServiceRequestWorkflowMixin:
         room_label = (
             service_req.booking.room.room_number
             if service_req.booking and service_req.booking.room
-            else "Sảnh / Chưa gán phòng"
+            else "Chờ nhận phòng"
         )
         log_action(
             user=request.user if request.user.is_authenticated else None,
@@ -442,10 +482,13 @@ class ServiceRequestWorkflowMixin:
         if target_staff.id != request.user.id:
             try:
                 from ...notifications.models import Notification
+                t_summary = format_transport_summary(parse_transport_info(service_req.note)) if is_transport else ''
+                extra_trip = f" Lịch trình: {t_summary}." if t_summary else ''
+                target_label = f"Phòng {room_label}" if (service_req.booking and service_req.booking.room) else room_label
                 Notification.objects.create(
                     recipient=target_staff,
-                    title=f"Được phân công: {service_name} (Phòng {room_label})",
-                    message=f"{assigner_name} đã giao yêu cầu #{service_req.id} ({service_name}, SL: {service_req.quantity}) tại Phòng {room_label} cho bạn phụ trách.",
+                    title=f"Được phân công: {service_name} ({target_label})",
+                    message=f"{assigner_name} đã giao yêu cầu #{service_req.id} ({service_name}, SL: {service_req.quantity}) ({target_label}) cho bạn phụ trách.{extra_trip}",
                     notification_type='service',
                     priority='high',
                     action_url='/admin/services',

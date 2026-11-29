@@ -33,6 +33,7 @@ def optimize_booking_queryset(qs):
         'category__images',
         'room__category__images',
         'group_booking__payments',
+        'group_booking__cash_outs',
         Prefetch('minibar_checks', queryset=minibar_qs),
         Prefetch('room__minibar_checks', queryset=minibar_qs),
     )
@@ -154,6 +155,7 @@ class BookingSerializer(serializers.ModelSerializer):
     group_payment_method_display = serializers.SerializerMethodField()
     group_cancel_request = serializers.SerializerMethodField()
     group_cancel_policy = serializers.SerializerMethodField()
+    group_refunded_amount = serializers.SerializerMethodField()
     latest_inspection = serializers.SerializerMethodField()
     refunded_amount = serializers.SerializerMethodField()
     refund_bank_info = serializers.SerializerMethodField()
@@ -184,6 +186,7 @@ class BookingSerializer(serializers.ModelSerializer):
             'group_payment_method_display',
             'group_cancel_request',
             'group_cancel_policy',
+            'group_refunded_amount',
             'latest_inspection',
             'review',
             'category',
@@ -524,6 +527,18 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_refund_bank_info(self, obj):
         return parse_booking_refund_bank_info(obj)
+
+    def get_group_refunded_amount(self, obj):
+        if not obj.group_booking:
+            return 0.0
+        try:
+            vouchers = [
+                v for v in obj.group_booking.cash_outs.all()
+                if getattr(v, 'voucher_type', '') in ('REFUND_CANCEL', 'REFUND_DEPOSIT')
+            ]
+            return float(sum(v.amount for v in vouchers))
+        except Exception:
+            return 0.0
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

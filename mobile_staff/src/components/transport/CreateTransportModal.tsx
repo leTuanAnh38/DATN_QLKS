@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import apiClient from '../../api/client';
 import { useAppTheme } from '../../contexts/ThemeContext';
 import { isTransportService } from '../services/serviceHelpers';
@@ -25,8 +26,23 @@ interface SelectableBooking {
   bookingCode: string;
   guestName: string;
   roomLabel: string;
-  statusTag: 'occupied' | 'confirmed';
+  statusTag: 'occupied' | 'confirmed' | 'paid';
+  checkInDate?: string;
+  checkOutDate?: string;
 }
+
+const formatIsoDateLocal = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const normalizeDatePrefix = (raw?: string | null): string => {
+  if (!raw) return '';
+  const m = String(raw).match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+};
 
 export interface CreateTransportModalProps {
   visible: boolean;
@@ -43,17 +59,21 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
   onClose,
   onSuccess,
 }) => {
+  const insets = useSafeAreaInsets();
   const { hotelName } = useAppTheme();
   const defaultLobby = `Sảnh ${hotelName || 'TA Luxury Hotel'}`;
   const [selectableBookings, setSelectableBookings] = useState<SelectableBooking[]>([]);
   const [selectedBooking, setSelectedBooking] = useState<SelectableBooking | null>(null);
   const [transportServices, setTransportServices] = useState<any[]>([]);
   const [selectedService, setSelectedService] = useState<any | null>(null);
+  const [tripType, setTripType] = useState<'pickup' | 'dropoff' | 'round_trip'>('pickup');
   const [pickupLocation, setPickupLocation] = useState('Sân bay quốc tế Đà Nẵng');
   const [dropoffLocation, setDropoffLocation] = useState(defaultLobby);
   const [flightCode, setFlightCode] = useState('');
-  const [pickupTime, setPickupTime] = useState('14:30');
+  const [pickupDate, setPickupDate] = useState(() => formatIsoDateLocal(new Date()));
+  const [pickupTime, setPickupTime] = useState('14:00');
   const [passengerCount, setPassengerCount] = useState(2);
+  const [luggage, setLuggage] = useState('');
   const [note, setNote] = useState('');
   const [loadingModalData, setLoadingModalData] = useState(false);
   const [submittingBooking, setSubmittingBooking] = useState(false);
@@ -61,9 +81,10 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
   const fetchModalData = async () => {
     setLoadingModalData(true);
     try {
-      const [resRooms, resConfirmed, resServices] = await Promise.all([
+      const [resRooms, resConfirmed, resPaid, resServices] = await Promise.all([
         apiClient.get('/rooms/admin/rooms/'),
         apiClient.get('/bookings/?status=confirmed&no_page=true').catch(() => ({ data: [] })),
+        apiClient.get('/bookings/?status=paid&no_page=true').catch(() => ({ data: [] })),
         apiClient.get('/services/items/?all=true'),
       ]);
 
@@ -79,24 +100,31 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
             guestName: r.current_booking.guest_name || 'Khách lưu trú',
             roomLabel: `P.${r.room_number}`,
             statusTag: 'occupied',
+            checkInDate: normalizeDatePrefix(r.current_booking.check_in_date),
+            checkOutDate: normalizeDatePrefix(r.current_booking.check_out_date),
           });
         });
 
-      const cList =
-        resConfirmed.data?.results ||
-        resConfirmed.data?.bookings ||
-        resConfirmed.data?.data ||
-        resConfirmed.data ||
-        [];
-      (Array.isArray(cList) ? cList : [])
-        .filter((b: any) => b?.id && b.status === 'confirmed' && !bMap.has(b.id))
+      const extractBookings = (res: any) =>
+        res?.data?.results || res?.data?.bookings || res?.data?.data || res?.data || [];
+
+      const upcomingList = [
+        ...(Array.isArray(extractBookings(resConfirmed)) ? extractBookings(resConfirmed) : []),
+        ...(Array.isArray(extractBookings(resPaid)) ? extractBookings(resPaid) : []),
+      ];
+
+      upcomingList
+        .filter((b: any) => b?.id && ['confirmed', 'paid', 'PAID'].includes(b.status) && !bMap.has(b.id))
         .forEach((b: any) => {
+          const isPaid = String(b.status).toLowerCase() === 'paid';
           bMap.set(b.id, {
             bookingId: b.id,
             bookingCode: b.booking_code || '',
             guestName: b.guest_name || b.guest_full_name || 'Khách sắp đến',
-            roomLabel: b.room_number ? `P.${b.room_number}` : 'Sắp đến',
-            statusTag: 'confirmed',
+            roomLabel: b.room_number ? `P.${b.room_number}` : isPaid ? 'Đã TT' : 'Sắp đến',
+            statusTag: isPaid ? 'paid' : 'confirmed',
+            checkInDate: normalizeDatePrefix(b.check_in_date),
+            checkOutDate: normalizeDatePrefix(b.check_out_date),
           });
         });
 
@@ -105,7 +133,11 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
       const preselected = initialBookingId
         ? combined.find((b) => Number(b.bookingId) === Number(initialBookingId))
         : null;
-      setSelectedBooking(preselected || (combined.length > 0 ? combined[0] : null));
+      const chosen = preselected || (combined.length > 0 ? combined[0] : null);
+      setSelectedBooking(chosen);
+      if (chosen?.checkInDate && chosen.statusTag !== 'occupied') {
+        setPickupDate(chosen.checkInDate);
+      }
 
       const sList = resServices.data.results || resServices.data.items || resServices.data.data || resServices.data || [];
       const activeList = (Array.isArray(sList) ? sList : []).filter((s: any) => s.is_active !== false);
@@ -126,15 +158,36 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
 
   useEffect(() => {
     if (visible) {
+      setTripType('pickup');
       setPickupLocation('Sân bay quốc tế Đà Nẵng');
       setDropoffLocation(defaultLobby);
       setFlightCode('');
-      setPickupTime('14:30');
+      setPickupDate(formatIsoDateLocal(new Date()));
+      setPickupTime('14:00');
       setPassengerCount(2);
+      setLuggage('');
       setNote('');
       fetchModalData();
     }
   }, [visible, defaultLobby, initialBookingId]);
+
+  const handleSelectTripType = (nextType: 'pickup' | 'dropoff' | 'round_trip') => {
+    setTripType(nextType);
+    Haptics.selectionAsync();
+    if (nextType === 'dropoff') {
+      setPickupLocation(defaultLobby);
+      setDropoffLocation('Sân bay quốc tế Đà Nẵng');
+      if (selectedBooking?.checkOutDate) setPickupDate(selectedBooking.checkOutDate);
+      setPickupTime('11:00');
+    } else {
+      setPickupLocation('Sân bay quốc tế Đà Nẵng');
+      setDropoffLocation(defaultLobby);
+      if (selectedBooking?.checkInDate && selectedBooking.statusTag !== 'occupied') {
+        setPickupDate(selectedBooking.checkInDate);
+      }
+      setPickupTime('14:00');
+    }
+  };
 
   const submitTransportBooking = async () => {
     if (!selectedBooking) {
@@ -158,23 +211,30 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     const bookingId = selectedBooking.bookingId;
-    const fullNote = [
-      pickupLocation ? `Đón: ${pickupLocation}` : '',
-      dropoffLocation ? `Đến: ${dropoffLocation}` : '',
-      flightCode.trim() ? `Chuyến bay: ${flightCode.trim()}` : '',
-      pickupTime.trim() ? `Giờ hẹn: ${pickupTime.trim()}` : '',
-      passengerCount ? `Số khách: ${passengerCount}` : '',
-      note.trim() ? `Ghi chú: ${note.trim()}` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
+    const pickupCombined =
+      dropoffLocation.trim() && dropoffLocation.trim() !== pickupLocation.trim()
+        ? `${pickupLocation.trim()} → ${dropoffLocation.trim()}`
+        : pickupLocation.trim();
+
+    const transportInfoPayload: Record<string, any> = {
+      trip_type: tripType,
+      pickup_location: pickupCombined,
+      passengers: passengerCount,
+    };
+    if (flightCode.trim()) {
+      transportInfoPayload.flight_code = flightCode.trim().toUpperCase();
+    }
+    if (luggage.trim()) {
+      transportInfoPayload.luggage = luggage.trim();
+    }
 
     try {
       const payload: any = {
         booking: bookingId,
         service_id: selectedService.id,
         quantity: 1,
-        note: fullNote,
+        note: note.trim(),
+        transport_info: transportInfoPayload,
       };
 
       if (pickupTime.trim()) {
@@ -183,10 +243,23 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
           const hours = parseInt(timeMatch[1], 10);
           const minutes = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
           if (hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59) {
-            const target = new Date();
-            target.setHours(hours, minutes, 0, 0);
-            if (target.getTime() < Date.now() - 30 * 60 * 1000) {
-              target.setDate(target.getDate() + 1);
+            const dateMatch = pickupDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            const target = dateMatch
+              ? new Date(
+                  parseInt(dateMatch[1], 10),
+                  parseInt(dateMatch[2], 10) - 1,
+                  parseInt(dateMatch[3], 10),
+                  hours,
+                  minutes,
+                  0,
+                  0
+                )
+              : new Date();
+            if (!dateMatch) {
+              target.setHours(hours, minutes, 0, 0);
+              if (target.getTime() < Date.now() - 30 * 60 * 1000) {
+                target.setDate(target.getDate() + 1);
+              }
             }
             payload.is_scheduled = true;
             payload.request_time = target.toISOString();
@@ -257,7 +330,7 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
             <ScrollView
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ paddingBottom: 24 }}
+              contentContainerStyle={{ paddingBottom: Math.max(24, insets.bottom + 14) }}
             >
               {/* BƯỚC 1: CHỌN KHÁCH ĐANG Ở HOẶC SẮP ĐẾN */}
               <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>
@@ -287,6 +360,11 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
                         ]}
                         onPress={() => {
                           setSelectedBooking(bk);
+                          if (tripType === 'dropoff' && bk.checkOutDate) {
+                            setPickupDate(bk.checkOutDate);
+                          } else if (bk.checkInDate && bk.statusTag !== 'occupied') {
+                            setPickupDate(bk.checkInDate);
+                          }
                           Haptics.selectionAsync();
                         }}
                         activeOpacity={0.7}
@@ -320,7 +398,7 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
                           ]}
                           numberOfLines={1}
                         >
-                          {bk.statusTag === 'confirmed' ? '✈ ' : ''}
+                          {bk.statusTag !== 'occupied' ? '✈ ' : ''}
                           {bk.guestName}
                         </Text>
                       </TouchableOpacity>
@@ -377,8 +455,47 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
                 })}
               </View>
 
-              {/* BƯỚC 3: ĐIỂM ĐÓN & ĐIỂM ĐẾN */}
-              <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>3. LỘ TRÌNH ĐÓN TRẢ (*)</Text>
+              {/* BƯỚC 3: CHIỀU ĐƯA ĐÓN & LỘ TRÌNH */}
+              <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>3. CHIỀU ĐI & LỘ TRÌNH ĐÓN TRẢ (*)</Text>
+              <View style={styles.tripTypeRow}>
+                {[
+                  { key: 'pickup' as const, label: 'Đón về KS', icon: 'airplane-outline' as const },
+                  { key: 'dropoff' as const, label: 'Tiễn đi', icon: 'paper-plane-outline' as const },
+                  { key: 'round_trip' as const, label: 'Khứ hồi', icon: 'swap-horizontal-outline' as const },
+                ].map((opt) => {
+                  const active = tripType === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[
+                        styles.tripTypeBtn,
+                        !isDark && !active && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
+                        active && styles.tripTypeBtnActive,
+                      ]}
+                      onPress={() => handleSelectTripType(opt.key)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons
+                        name={opt.icon}
+                        size={13}
+                        color={active ? '#0A0F1D' : isDark ? '#94A3B8' : '#475569'}
+                        style={{ marginRight: 4 }}
+                      />
+                      <Text
+                        style={[
+                          styles.tripTypeText,
+                          !isDark && !active && { color: '#334155' },
+                          active && { color: '#0A0F1D', fontWeight: '900' },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
               <View style={styles.inputGroup}>
                 <Text style={[styles.inputLabel, !isDark && { color: '#475569' }]}>Điểm đón khách:</Text>
                 <TextInput
@@ -462,8 +579,64 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
                 </View>
               </View>
 
-              {/* BƯỚC 4: THỜI GIAN HẸN & CHUYẾN BAY */}
-              <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>4. THỜI GIAN & CHUYẾN BAY</Text>
+              {/* BƯỚC 4: NGÀY GIỜ HẸN & CHUYẾN BAY */}
+              <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>4. NGÀY GIỜ ĐÓN & CHUYẾN BAY</Text>
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, !isDark && { color: '#475569' }]}>Ngày đón (YYYY-MM-DD):</Text>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    !isDark && { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', color: '#0F172A' },
+                  ]}
+                  value={pickupDate}
+                  onChangeText={setPickupDate}
+                  placeholder="VD: 2026-12-01"
+                  placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                />
+                <View style={styles.quickTagsRow}>
+                  {(() => {
+                    const today = formatIsoDateLocal(new Date());
+                    const tomorrowDate = new Date();
+                    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+                    const tomorrow = formatIsoDateLocal(tomorrowDate);
+                    const chips: Array<{ label: string; value: string }> = [
+                      { label: 'Hôm nay', value: today },
+                      { label: 'Ngày mai', value: tomorrow },
+                    ];
+                    if (selectedBooking?.checkInDate && selectedBooking.checkInDate !== today && selectedBooking.checkInDate !== tomorrow) {
+                      chips.push({ label: `Check-in (${selectedBooking.checkInDate})`, value: selectedBooking.checkInDate });
+                    }
+                    if (selectedBooking?.checkOutDate && selectedBooking.checkOutDate !== today && selectedBooking.checkOutDate !== tomorrow) {
+                      chips.push({ label: `Check-out (${selectedBooking.checkOutDate})`, value: selectedBooking.checkOutDate });
+                    }
+                    return chips.map((c) => (
+                      <TouchableOpacity
+                        key={c.label}
+                        style={[
+                          styles.quickTag,
+                          !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' },
+                          pickupDate === c.value && { borderColor: '#F59E0B', backgroundColor: 'rgba(245, 158, 11, 0.14)' },
+                        ]}
+                        onPress={() => {
+                          setPickupDate(c.value);
+                          Haptics.selectionAsync();
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.quickTagText,
+                            !isDark && { color: '#475569' },
+                            pickupDate === c.value && { color: '#F59E0B', fontWeight: '800' },
+                          ]}
+                        >
+                          {c.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ));
+                  })()}
+                </View>
+              </View>
+
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <View style={[styles.inputGroup, { flex: 1 }]}>
                   <Text style={[styles.inputLabel, !isDark && { color: '#475569' }]}>Giờ hẹn đón:</Text>
@@ -494,8 +667,8 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
                 </View>
               </View>
 
-              {/* BƯỚC 5: SỐ LƯỢNG KHÁCH & GHI CHÚ */}
-              <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>5. SỐ LƯỢNG KHÁCH & GHI CHÚ</Text>
+              {/* BƯỚC 5: SỐ LƯỢNG KHÁCH, HÀNH LÝ & GHI CHÚ */}
+              <Text style={[styles.formSectionLabel, !isDark && { color: '#B45309' }]}>5. SỐ KHÁCH, HÀNH LÝ & GHI CHÚ</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                 <Text style={[styles.inputLabel, { flex: 1, marginBottom: 0 }, !isDark && { color: '#475569' }]}>
                   Số lượng hành khách:
@@ -526,6 +699,20 @@ export const CreateTransportModal: React.FC<CreateTransportModalProps> = ({
                     <Ionicons name="add" size={16} color={isDark ? '#F8FAFC' : '#0F172A'} />
                   </TouchableOpacity>
                 </View>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={[styles.inputLabel, !isDark && { color: '#475569' }]}>Hành lý (nếu có):</Text>
+                <TextInput
+                  style={[
+                    styles.textInput,
+                    !isDark && { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', color: '#0F172A' },
+                  ]}
+                  value={luggage}
+                  onChangeText={setLuggage}
+                  placeholder="VD: 2 vali lớn, 1 túi golf..."
+                  placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                />
               </View>
 
               <View style={styles.inputGroup}>
@@ -662,6 +849,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
     marginBottom: 4,
   },
   roomSelectNum: {
@@ -723,6 +911,32 @@ const styles = StyleSheet.create({
   },
   inputGroup: {
     marginBottom: 12,
+  },
+  tripTypeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  tripTypeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: '#0A0F1D',
+    borderWidth: 1.5,
+    borderColor: '#1F2937',
+    paddingHorizontal: 6,
+  },
+  tripTypeBtnActive: {
+    backgroundColor: '#F59E0B',
+    borderColor: '#F59E0B',
+  },
+  tripTypeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#CBD5E1',
   },
   inputLabel: {
     fontSize: 12,

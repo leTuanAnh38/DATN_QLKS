@@ -265,31 +265,68 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                         'message': 'Quý khách không thể gọi dịch vụ cho đơn đặt phòng của khách hàng khác.'
                     }, status=status.HTTP_403_FORBIDDEN)
 
-        # 2.2. Kiểm tra trạng thái đơn: Phải là đang lưu trú (checked_in)
-        if booking.status != 'checked_in':
-            if booking.status == 'confirmed':
-                status_desc = "chưa làm thủ tục nhận phòng (Check-in). Quý khách vui lòng nhận phòng tại quầy lễ tân trước khi gọi dịch vụ lên phòng."
-            elif booking.status == 'pending':
-                status_desc = "đang ở trạng thái chờ duyệt. Quý khách vui lòng hoàn tất đặt phòng và nhận phòng trước khi gọi dịch vụ."
-            elif booking.status == 'checked_out':
-                status_desc = "đã hoàn tất trả phòng (Check-out). Không thể đặt thêm dịch vụ phòng."
-            elif booking.status == 'cancelled':
-                status_desc = "đã bị hủy. Không thể đặt dịch vụ phòng."
-            else:
-                status_desc = "chưa ở trạng thái đang lưu trú. Quý khách chỉ có thể gọi dịch vụ khi đã nhận phòng tại khách sạn."
-            return Response({
-                'success': False,
-                'message': f'Đơn đặt phòng {booking.booking_code} {status_desc}'
-            }, status=status.HTTP_400_BAD_REQUEST)
+        # 2.2. Kiểm tra dịch vụ yêu cầu có phải hoàn toàn là Xe đưa đón (transport) hay không
+        # Nghiệp vụ thực tế: Khách đặt xe ĐÓN sân bay là TRƯỚC KHI check-in (đơn confirmed / paid, chưa cần gán số phòng).
+        # Các dịch vụ phòng khác (F&B, Spa, Giặt ủi, Tiện ích) vẫn bắt buộc đơn đã checked_in và có số phòng thực tế.
+        from ..transport_utils import is_transport_service_item, extract_transport_payload, embed_transport_info
 
-        # 2.3. Kiểm tra xếp phòng: Bắt buộc phải có số phòng thực tế
-        if not booking.room or not booking.room.room_number:
-            return Response({
-                'success': False,
-                'message': f'Đơn đặt phòng {booking.booking_code} hiện chưa được xếp phòng cụ thể. Quý khách vui lòng liên hệ lễ tân để được xếp phòng trước khi gọi dịch vụ.'
-            }, status=status.HTTP_400_BAD_REQUEST)
+        precheck_service_ids = []
+        if items and isinstance(items, list):
+            for raw_item in items:
+                if isinstance(raw_item, dict):
+                    sid = raw_item.get('service') or raw_item.get('service_id')
+                    if sid:
+                        precheck_service_ids.append(sid)
+        else:
+            single_sid = data.get('service') or data.get('service_id')
+            if single_sid:
+                precheck_service_ids.append(single_sid)
 
-        room_display = booking.room.room_number if booking.room else 'phòng'
+        precheck_services = list(
+            ServiceItem.objects.select_related('category').filter(pk__in=precheck_service_ids, is_active=True)
+        ) if precheck_service_ids else []
+        is_all_transport = bool(precheck_services) and all(is_transport_service_item(s) for s in precheck_services)
+
+        if is_all_transport:
+            if booking.status not in ['checked_in', 'confirmed', 'paid', 'PAID']:
+                if booking.status == 'pending':
+                    status_desc = "đang chờ thanh toán / xác nhận. Quý khách vui lòng hoàn tất thanh toán hoặc đợi xác nhận đơn trước khi đặt xe đưa đón."
+                elif booking.status in ['checked_out', 'completed']:
+                    status_desc = "đã hoàn tất trả phòng (Check-out). Không thể đặt thêm xe đưa đón cho đơn này."
+                elif booking.status == 'cancelled':
+                    status_desc = "đã bị hủy. Không thể đặt xe đưa đón cho đơn này."
+                else:
+                    status_desc = "không ở trạng thái hợp lệ để đặt xe đưa đón."
+                return Response({
+                    'success': False,
+                    'message': f'Đơn đặt phòng {booking.booking_code} {status_desc}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            if booking.status != 'checked_in':
+                if booking.status in ['confirmed', 'paid', 'PAID']:
+                    status_desc = "chưa làm thủ tục nhận phòng (Check-in). Quý khách vui lòng nhận phòng tại quầy lễ tân trước khi gọi dịch vụ lên phòng (riêng dịch vụ Xe đưa đón sân bay có thể đặt trước khi nhận phòng)."
+                elif booking.status == 'pending':
+                    status_desc = "đang ở trạng thái chờ duyệt. Quý khách vui lòng hoàn tất đặt phòng và nhận phòng trước khi gọi dịch vụ."
+                elif booking.status in ['checked_out', 'completed']:
+                    status_desc = "đã hoàn tất trả phòng (Check-out). Không thể đặt thêm dịch vụ phòng."
+                elif booking.status == 'cancelled':
+                    status_desc = "đã bị hủy. Không thể đặt dịch vụ phòng."
+                else:
+                    status_desc = "chưa ở trạng thái đang lưu trú. Quý khách chỉ có thể gọi dịch vụ khi đã nhận phòng tại khách sạn."
+                return Response({
+                    'success': False,
+                    'message': f'Đơn đặt phòng {booking.booking_code} {status_desc}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # 2.3. Kiểm tra xếp phòng: Bắt buộc phải có số phòng thực tế với dịch vụ tại phòng
+            if not booking.room or not booking.room.room_number:
+                return Response({
+                    'success': False,
+                    'message': f'Đơn đặt phòng {booking.booking_code} hiện chưa được xếp phòng cụ thể. Quý khách vui lòng liên hệ lễ tân để được xếp phòng trước khi gọi dịch vụ.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+        room_display = booking.room.room_number if (booking.room and booking.room.room_number) else f"Đơn #{booking.booking_code}"
+        transport_payload = extract_transport_payload(data)
 
         # Xử lý thời gian hẹn giờ phục vụ / giao món (Scheduled delivery)
         req_time_str = data.get('request_time')
@@ -383,6 +420,10 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                     qty = item_info['quantity']
                     item_note = item_info['note']
                     combined_note = f"{item_note} ({general_note})" if item_note and general_note else (item_note or general_note)
+                    if is_transport_service_item(srv):
+                        item_tp = extract_transport_payload(raw_item if isinstance(raw_item, dict) else {}) or transport_payload
+                        if item_tp:
+                            combined_note = embed_transport_info(combined_note, item_tp, merge_existing=False)
                     total_p = srv.price * qty
 
                     sr = ServiceRequest.objects.create(
@@ -444,6 +485,9 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             }, status=status.HTTP_404_NOT_FOUND)
 
         total_price = service_item.price * quantity
+        final_single_note = note
+        if is_transport_service_item(service_item) and transport_payload:
+            final_single_note = embed_transport_info(final_single_note, transport_payload, merge_existing=False)
         service_request = ServiceRequest.objects.create(
             booking=booking,
             service=service_item,
@@ -452,16 +496,21 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             total_price=total_price,
             status='pending',
             assigned_staff=assigned_to,
-            note=note,
+            note=final_single_note,
             is_scheduled=is_scheduled_param,
             request_time=final_request_time
         )
 
         serializer = ServiceRequestSerializer(service_request, context={'request': request})
+        success_msg = (
+            f'Đã tiếp nhận yêu cầu đặt xe "{service_item.name}" cho {room_display}! Bộ phận Điều vận sẽ sắp xếp tài xế và gửi thông tin xe cho quý khách.'
+            if is_transport_service_item(service_item)
+            else f'Đã gửi yêu cầu "{service_item.name}" cho Phòng {room_display} thành công! Nhân viên sẽ phục vụ trong ít phút.'
+        )
 
         return Response({
             'success': True,
-            'message': f'Đã gửi yêu cầu "{service_item.name}" cho Phòng {room_display} thành công! Nhân viên sẽ phục vụ trong ít phút.',
+            'message': success_msg,
             'request': serializer.data,
             'requests': [serializer.data],
             'data': serializer.data,
@@ -727,8 +776,13 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             service_req.is_paid = bool(request.data.get('is_paid'))
             update_fields.append('is_paid')
 
-        # Xử lý lý do hủy đơn dịch vụ nếu có
+        # Xử lý lý do hủy đơn dịch vụ, ghi chú & thông tin điều phối xe đưa đón (tài xế, SĐT, biển số)
+        from ..transport_utils import extract_transport_payload, embed_transport_info, parse_transport_info, format_driver_summary
+
+        prev_transport_info = parse_transport_info(service_req.note)
+        incoming_transport = extract_transport_payload(request.data)
         cancel_reason = request.data.get('reason') or request.data.get('cancellation_reason')
+
         if new_status == 'cancelled' and cancel_reason:
             import re
             reason_clean = str(cancel_reason).strip()
@@ -738,11 +792,53 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             service_req.note = f"[ĐÃ HỦY: {reason_clean}] {curr_note}".strip()
             update_fields.append('note')
         elif 'note' in request.data:
-            service_req.note = request.data.get('note', '').strip()
+            new_note_raw = request.data.get('note', '').strip()
+            if prev_transport_info:
+                service_req.note = embed_transport_info(new_note_raw, prev_transport_info, merge_existing=False)
+            else:
+                service_req.note = new_note_raw
             update_fields.append('note')
+
+        if incoming_transport:
+            service_req.note = embed_transport_info(service_req.note, incoming_transport, merge_existing=True)
+            update_fields.append('note')
+
+        if 'request_time' in request.data and request.data.get('request_time'):
+            try:
+                from django.utils.dateparse import parse_datetime
+                parsed_rt = parse_datetime(str(request.data.get('request_time')))
+                if parsed_rt:
+                    if timezone.is_naive(parsed_rt):
+                        parsed_rt = timezone.make_aware(parsed_rt)
+                    service_req.request_time = parsed_rt
+                    service_req.is_scheduled = True
+                    update_fields.extend(['request_time', 'is_scheduled'])
+            except Exception:
+                pass
 
         service_req.save(update_fields=list(set(update_fields)))
         service_req.refresh_from_db()
+
+        # Nếu điều vận vừa cập nhật thông tin tài xế/biển số (mà không đổi trạng thái để signal gửi), gửi thông báo trực tiếp cho khách
+        if incoming_transport and not new_status and service_req.booking and service_req.booking.guest:
+            new_t_info = parse_transport_info(service_req.note)
+            driver_text = format_driver_summary(new_t_info)
+            if driver_text and driver_text != format_driver_summary(prev_transport_info):
+                try:
+                    from ...notifications.models import Notification
+                    Notification.objects.create(
+                        recipient=service_req.booking.guest,
+                        title=f"Thông tin tài xế & xe đón (#SRQ-{service_req.id})",
+                        message=(
+                            f"Bộ phận Điều vận đã phân công xe cho yêu cầu \"{service_req.service.name if service_req.service else 'Xe đưa đón'}\": "
+                            f"{driver_text}."
+                        ),
+                        notification_type='service',
+                        action_url='/services?history=true',
+                        priority='high',
+                    )
+                except Exception:
+                    pass
 
         # Ghi nhận Nhật ký thao tác hệ thống (Audit Log)
         svc_label = service_req.service.name if service_req.service else 'Dịch vụ'

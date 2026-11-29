@@ -1223,6 +1223,26 @@ class BookingFrontDeskMixin:
 
             booking.save(update_fields=['status', 'internal_note', 'updated_at'])
 
+            # 4. Hủy đồng bộ các ServiceRequest đang chờ/đang chạy (VD: xe đưa đón) & báo khẩn tài xế/nhân viên
+            try:
+                from ...services.transport_utils import cancel_booking_service_requests
+                cancel_booking_service_requests(
+                    booking.id,
+                    reason_label=f"Khách không đến (No-Show) đơn #{booking.booking_code}",
+                )
+            except Exception:
+                pass
+
+            # 5. Đóng các Payment PENDING và Invoice chưa thanh toán (giữ nguyên Invoice đã paid cho kế toán)
+            try:
+                booking.payments.filter(payment_status='PENDING').update(payment_status='FAILED')
+                inv = getattr(booking, 'invoice', None)
+                if inv and inv.status == 'pending':
+                    inv.status = 'cancelled'
+                    inv.save(update_fields=['status'])
+            except Exception:
+                pass
+
         serializer = self.get_serializer(booking, context={'request': request})
         from ...rooms.serializers import RoomSerializer
         room_data = RoomSerializer(released_room).data if released_room else None

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     BellRing,
     X,
@@ -9,7 +9,12 @@ import {
     CheckCircle2,
     ChefHat,
     XCircle,
-    RotateCcw
+    Car,
+    Plane,
+    MapPin,
+    Phone,
+    Save,
+    Loader2
 } from 'lucide-react';
 import { formatTimeAgo, formatCurrency } from '../../../utils/formatters';
 
@@ -21,17 +26,80 @@ const STATUS_META = {
     cancelled: { label: 'Đã hủy', pill: 'bg-rose-100 text-rose-800 border-rose-300', icon: XCircle }
 };
 
+const TRANSPORT_STATUS_LABEL = {
+    pending: 'Chờ điều vận',
+    in_progress: 'Đang điều phối xe',
+    delivering: 'Xe đang đón / di chuyển',
+    completed: 'Hoàn tất chuyến xe',
+    cancelled: 'Đã hủy'
+};
+
+const isTransportItem = (item) => {
+    if (!item) return false;
+    if (item.category_type === 'transport') return true;
+    const text = `${item.service_name || ''} ${item.category_name || ''}`.toLowerCase();
+    return ['sân bay', 'xe', 'đưa đón', 'transfer', 'airport', 'taxi', 'shuttle', 'đón tiễn'].some((k) => text.includes(k));
+};
+
 export default function ServiceOrderDetailModal({
     item,
     onClose,
     onUpdateStatus,
+    onSaveTransportDispatch,
     onPrintSlip,
     getSlaStatus,
 }) {
+    const [driverName, setDriverName] = useState('');
+    const [driverPhone, setDriverPhone] = useState('');
+    const [vehiclePlate, setVehiclePlate] = useState('');
+    const [vehicleType, setVehicleType] = useState('');
+    const [isSavingDispatch, setIsSavingDispatch] = useState(false);
+
+    useEffect(() => {
+        if (!item) return;
+        const ti = item.transport_info || {};
+        setDriverName(ti.driver_name || '');
+        setDriverPhone(ti.driver_phone || '');
+        setVehiclePlate(ti.vehicle_plate || '');
+        setVehicleType(ti.vehicle_type || '');
+    }, [item]);
+
     if (!item) return null;
 
-    const StatusIcon = STATUS_META[item.status]?.icon || Clock;
+    const isTransport = isTransportItem(item);
+    const transportInfo = item.transport_info || null;
+    const StatusIcon = isTransport && item.status === 'in_progress'
+        ? Car
+        : (STATUS_META[item.status]?.icon || Clock);
+    const statusLabel = isTransport
+        ? (TRANSPORT_STATUS_LABEL[item.status] || item.status)
+        : (STATUS_META[item.status]?.label || item.status);
     const sla = getSlaStatus ? getSlaStatus(item) : null;
+
+    const buildDispatchPayload = () => ({
+        transport_info: {
+            driver_name: driverName.trim(),
+            driver_phone: driverPhone.trim(),
+            vehicle_plate: vehiclePlate.trim().toUpperCase(),
+            vehicle_type: vehicleType.trim()
+        }
+    });
+
+    const handleSaveDispatch = async () => {
+        if (!onSaveTransportDispatch) return;
+        setIsSavingDispatch(true);
+        try {
+            await onSaveTransportDispatch(item.id, buildDispatchPayload());
+        } finally {
+            setIsSavingDispatch(false);
+        }
+    };
+
+    const handleActionWithDispatch = async (targetStatus) => {
+        if (!onUpdateStatus) return;
+        const hasDriverFields = Boolean(isTransport && (driverName.trim() || driverPhone.trim() || vehiclePlate.trim() || vehicleType.trim()));
+        await onUpdateStatus(item.id, targetStatus, hasDriverFields ? buildDispatchPayload() : {});
+    };
 
     return (
         <div
@@ -39,26 +107,35 @@ export default function ServiceOrderDetailModal({
             onClick={onClose}
         >
             <div
-                className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[88vh]"
+                className={`bg-white rounded-2xl w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[88vh] ${
+                    isTransport ? 'max-w-xl' : 'max-w-lg'
+                }`}
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Modal Header */}
                 <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-                            <BellRing className="w-4.5 h-4.5" />
+                        <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                            isTransport
+                                ? 'bg-sky-50 border-sky-200 text-sky-600'
+                                : 'bg-blue-50 border-blue-100 text-blue-600'
+                        }`}>
+                            {isTransport ? <Car className="w-4.5 h-4.5" /> : <BellRing className="w-4.5 h-4.5" />}
                         </div>
                         <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <h3 className="font-bold text-slate-900 text-base">
-                                    Yêu Cầu Phục Vụ #{item.id}
+                                    {isTransport ? `Điều Phối Xe #${item.id}` : `Yêu Cầu Phục Vụ #${item.id}`}
                                 </h3>
                                 <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[11px] font-bold">
-                                    Phòng {item.room_number || 'Chờ xếp'}
+                                    {item.room_number && item.room_number !== 'Chưa gán phòng'
+                                        ? `Phòng ${item.room_number}`
+                                        : 'Chờ nhận phòng'}
                                 </span>
                             </div>
                             <p className="text-xs text-slate-400 mt-0.5">
                                 Đơn đặt #{item.booking_code} • Khách: {item.guest_name || 'Khách lưu trú'}
+                                {item.guest_phone ? ` (${item.guest_phone})` : ''}
                             </p>
                         </div>
                     </div>
@@ -100,14 +177,16 @@ export default function ServiceOrderDetailModal({
                                 }`}
                             >
                                 <StatusIcon className="w-3.5 h-3.5" />
-                                <span>{STATUS_META[item.status]?.label || item.status}</span>
+                                <span>{statusLabel}</span>
                             </span>
                         </div>
 
                         <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-200/60 text-center">
                             <div className="bg-white p-2 rounded-xl border border-slate-100">
                                 <span className="text-[10px] text-slate-400 block">Số lượng</span>
-                                <strong className="text-xs text-slate-800 font-bold">x{item.quantity || 1}</strong>
+                                <strong className="text-xs text-slate-800 font-bold">
+                                    x{item.quantity || 1} {isTransport ? 'chuyến' : 'suất'}
+                                </strong>
                             </div>
                             <div className="bg-white p-2 rounded-xl border border-slate-100">
                                 <span className="text-[10px] text-slate-400 block">Đơn giá</span>
@@ -143,7 +222,7 @@ export default function ServiceOrderDetailModal({
                         </div>
                     </div>
 
-                    {/* Scheduled Delivery Banner */}
+                    {/* Scheduled Delivery / Pickup Banner */}
                     {item.is_scheduled && item.request_time && (
                         <div className="p-3 bg-blue-50/80 rounded-2xl border border-blue-200 flex items-center justify-between">
                             <div className="flex items-center gap-2.5">
@@ -152,7 +231,7 @@ export default function ServiceOrderDetailModal({
                                 </div>
                                 <div>
                                     <span className="text-[10px] text-blue-700 font-bold uppercase tracking-wider block">
-                                        Lịch hẹn phục vụ khách
+                                        {isTransport ? 'Giờ đón khách dự kiến' : 'Lịch hẹn phục vụ khách'}
                                     </span>
                                     <strong className="text-xs font-black text-blue-950">
                                         {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • {new Date(item.request_time).toLocaleDateString('vi-VN')}
@@ -160,8 +239,149 @@ export default function ServiceOrderDetailModal({
                                 </div>
                             </div>
                             <span className="text-[10px] font-bold text-blue-700 bg-white px-2 py-0.5 rounded-lg border border-blue-200">
-                                Hẹn giờ giao
+                                {isTransport ? 'Lịch đón xe' : 'Hẹn giờ giao'}
                             </span>
+                        </div>
+                    )}
+
+                    {/* THÔNG TIN CHUYẾN XE CỦA KHÁCH & FORM ĐIỀU PHỐI TÀI XẾ */}
+                    {isTransport && (
+                        <div className="space-y-3">
+                            {transportInfo && (transportInfo.trip_type_display || transportInfo.flight_code || transportInfo.pickup_location) && (
+                                <div className="p-3.5 bg-sky-50/80 rounded-2xl border border-sky-200 space-y-2">
+                                    <div className="flex items-center gap-1.5 text-sky-900 font-bold text-[11px] uppercase tracking-wider">
+                                        <Plane className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                        <span>Lịch trình chuyến xe khách cung cấp</span>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-800">
+                                        {transportInfo.trip_type_display && (
+                                            <div>
+                                                <span className="text-slate-500 text-[10px] block">Chiều di chuyển</span>
+                                                <strong className="text-sky-950">{transportInfo.trip_type_display}</strong>
+                                            </div>
+                                        )}
+                                        {transportInfo.flight_code && (
+                                            <div>
+                                                <span className="text-slate-500 text-[10px] block">Mã chuyến bay / tàu</span>
+                                                <strong className="font-mono text-indigo-800 bg-white px-2 py-0.5 rounded border border-sky-200 inline-block mt-0.5">
+                                                    {transportInfo.flight_code}
+                                                </strong>
+                                            </div>
+                                        )}
+                                        {transportInfo.pickup_location && (
+                                            <div className="sm:col-span-2">
+                                                <span className="text-slate-500 text-[10px] block">Điểm đón / Cổng đón</span>
+                                                <strong className="text-slate-900 flex items-center gap-1 mt-0.5">
+                                                    <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                                    <span>{transportInfo.pickup_location}</span>
+                                                </strong>
+                                            </div>
+                                        )}
+                                        {(transportInfo.passengers || transportInfo.luggage) && (
+                                            <div className="sm:col-span-2 text-[11px] text-slate-700">
+                                                Hành khách: <strong>{transportInfo.passengers || '—'} người</strong>
+                                                {transportInfo.luggage ? <> • Hành lý: <strong>{transportInfo.luggage}</strong></> : null}
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
+                            {item.status !== 'cancelled' && (
+                                <div className="p-3.5 bg-emerald-50/70 rounded-2xl border border-emerald-200 space-y-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-1.5 text-emerald-950 font-bold text-[11px] uppercase tracking-wider">
+                                            <Car className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                            <span>Điều phối Tài xế &amp; Biển số xe (Gửi về máy khách)</span>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Tên tài xế</label>
+                                            <input
+                                                type="text"
+                                                value={driverName}
+                                                onChange={(e) => setDriverName(e.target.value)}
+                                                disabled={item.status === 'completed'}
+                                                placeholder="VD: Nguyễn Văn Tài"
+                                                className="w-full px-2.5 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">SĐT tài xế</label>
+                                            <div className="relative">
+                                                <Phone className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                                                <input
+                                                    type="text"
+                                                    value={driverPhone}
+                                                    onChange={(e) => setDriverPhone(e.target.value)}
+                                                    disabled={item.status === 'completed'}
+                                                    placeholder="0905..."
+                                                    className="w-full pl-7 pr-2.5 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Biển số xe</label>
+                                            <input
+                                                type="text"
+                                                value={vehiclePlate}
+                                                onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
+                                                disabled={item.status === 'completed'}
+                                                placeholder="VD: 43A-567.89"
+                                                className="w-full px-2.5 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs font-mono font-bold uppercase text-emerald-950 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Loại xe / Màu xe</label>
+                                            <input
+                                                type="text"
+                                                value={vehicleType}
+                                                onChange={(e) => setVehicleType(e.target.value)}
+                                                disabled={item.status === 'completed'}
+                                                placeholder="VD: Kia Carnival 7 chỗ Đen"
+                                                className="w-full px-2.5 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                                            />
+                                        </div>
+                                        {item.status !== 'completed' && (
+                                            <div className="sm:col-span-2 flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                <span className="text-[10px] font-semibold text-emerald-800/80">Chọn nhanh xe:</span>
+                                                {['Sedan 4 chỗ', 'SUV 7 chỗ', 'Limousine 9 chỗ', 'Xe 16 chỗ'].map((preset) => (
+                                                    <button
+                                                        key={preset}
+                                                        type="button"
+                                                        onClick={() => setVehicleType(preset)}
+                                                        className={`px-2 py-0.5 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${
+                                                            vehicleType === preset
+                                                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                                                : 'bg-white text-emerald-900 border-emerald-200 hover:bg-emerald-100'
+                                                        }`}
+                                                    >
+                                                        {preset}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                    {item.status !== 'completed' && onSaveTransportDispatch && (
+                                        <div className="flex justify-end pt-0.5">
+                                            <button
+                                                type="button"
+                                                disabled={isSavingDispatch}
+                                                onClick={handleSaveDispatch}
+                                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] inline-flex items-center gap-1.5 shadow-2xs transition cursor-pointer disabled:opacity-50"
+                                            >
+                                                {isSavingDispatch ? (
+                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                ) : (
+                                                    <Save className="w-3.5 h-3.5" />
+                                                )}
+                                                <span>Lưu thông tin xe &amp; Báo khách</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -183,41 +403,41 @@ export default function ServiceOrderDetailModal({
                         type="button"
                         onClick={() => onPrintSlip && onPrintSlip(item)}
                         className="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                        title="In phiếu phục vụ phòng cho bộ phận bếp / chạy món"
+                        title="In phiếu phục vụ phòng cho bộ phận bếp / điều vận"
                     >
                         <Printer className="w-3.5 h-3.5" />
-                        <span>In Phiếu Order</span>
+                        <span>{isTransport ? 'In Lệnh Điều Xe' : 'In Phiếu Order'}</span>
                     </button>
 
                     <div className="flex items-center gap-2">
                         {item.status === 'pending' && (
                             <button
                                 type="button"
-                                onClick={() => onUpdateStatus && onUpdateStatus(item.id, 'in_progress')}
+                                onClick={() => handleActionWithDispatch('in_progress')}
                                 className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs flex items-center gap-1.5"
                             >
-                                <span>Bắt đầu làm</span>
+                                <span>{isTransport ? 'Điều phối xe' : 'Bắt đầu làm'}</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
                             </button>
                         )}
                         {item.status === 'in_progress' && (
                             <button
                                 type="button"
-                                onClick={() => onUpdateStatus && onUpdateStatus(item.id, 'delivering')}
+                                onClick={() => handleActionWithDispatch('delivering')}
                                 className="px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs flex items-center gap-1.5"
                             >
-                                <BellRing className="w-3.5 h-3.5" />
-                                <span>Giao phòng</span>
+                                {isTransport ? <Car className="w-3.5 h-3.5" /> : <BellRing className="w-3.5 h-3.5" />}
+                                <span>{isTransport ? 'Xe xuất phát đón' : 'Giao phòng'}</span>
                             </button>
                         )}
                         {item.status === 'delivering' && (
                             <button
                                 type="button"
-                                onClick={() => onUpdateStatus && onUpdateStatus(item.id, 'completed')}
+                                onClick={() => handleActionWithDispatch('completed')}
                                 className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition cursor-pointer shadow-xs flex items-center gap-1.5"
                             >
                                 <CheckCircle2 className="w-3.5 h-3.5" />
-                                <span>Hoàn tất</span>
+                                <span>{isTransport ? 'Hoàn tất chuyến' : 'Hoàn tất'}</span>
                             </button>
                         )}
                         <button

@@ -584,15 +584,49 @@ class ChatbotActionConfirmView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        if booking.status != 'checked_in' or not booking.room:
-            return Response(
-                {'success': False, 'message': _confirm_msg(lang, 'not_checked_in')},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        service_item = ServiceItem.objects.filter(pk=service_id, is_active=True).first()
+        service_item = ServiceItem.objects.select_related('category').filter(pk=service_id, is_active=True).first()
         if not service_item:
             return Response({'success': False, 'message': _confirm_msg(lang, 'service_not_found')}, status=status.HTTP_404_NOT_FOUND)
+
+        from ...services.transport_utils import (
+            is_transport_service_item,
+            extract_transport_payload,
+            embed_transport_info,
+        )
+        is_transport = is_transport_service_item(service_item)
+
+        if is_transport:
+            if booking.status not in ('checked_in', 'confirmed', 'paid', 'PAID'):
+                return Response(
+                    {'success': False, 'message': _confirm_msg(lang, 'not_checked_in')},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+        else:
+            if booking.status != 'checked_in' or not booking.room:
+                return Response(
+                    {'success': False, 'message': _confirm_msg(lang, 'not_checked_in')},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        base_note = f"[AI Concierge] {note}" if note else "[AI Concierge] Đặt qua trợ lý ảo"
+        if is_transport:
+            t_payload = extract_transport_payload(data)
+            if t_payload:
+                base_note = embed_transport_info(base_note, t_payload, merge_existing=False)
+
+        req_time = timezone.now()
+        is_scheduled = False
+        if data.get('request_time'):
+            try:
+                from django.utils.dateparse import parse_datetime
+                parsed_rt = parse_datetime(str(data.get('request_time')))
+                if parsed_rt:
+                    if timezone.is_naive(parsed_rt):
+                        parsed_rt = timezone.make_aware(parsed_rt)
+                    req_time = parsed_rt
+                    is_scheduled = True
+            except Exception:
+                pass
 
         sr = ServiceRequest.objects.create(
             booking=booking,
@@ -601,9 +635,11 @@ class ChatbotActionConfirmView(APIView):
             unit_price=service_item.price,
             total_price=service_item.price * quantity,
             status='pending',
-            note=f"[AI Concierge] {note}" if note else "[AI Concierge] Đặt qua trợ lý ảo",
-            request_time=timezone.now(),
+            note=base_note,
+            is_scheduled=is_scheduled,
+            request_time=req_time,
         )
+        room_display = booking.room.room_number if booking.room else f"Đơn #{booking.booking_code}"
         _record_chatbot_log(
             request,
             detected_lang=lang,
@@ -619,7 +655,7 @@ class ChatbotActionConfirmView(APIView):
             'service_name': service_item.name,
             'quantity': quantity,
             'total_price': int(sr.total_price),
-            'room_number': booking.room.room_number,
+            'room_number': room_display,
             'booking_code': booking.booking_code,
             'detected_lang': lang,
             'message': _confirm_msg(
@@ -627,7 +663,7 @@ class ChatbotActionConfirmView(APIView):
                 'service_confirmed',
                 quantity=quantity,
                 service_name=service_item.name,
-                room_number=booking.room.room_number,
+                room_number=room_display,
             )
         }, status=status.HTTP_201_CREATED)
 

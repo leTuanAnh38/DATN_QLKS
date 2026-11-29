@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from ..bookings.models import Booking
 from ..services.models import ServiceRequest
@@ -620,11 +621,20 @@ def notify_on_service_request_events(sender, instance, created, **kwargs):
                     f"Bộ phận Bếp / F&B vui lòng tiếp nhận và chế biến."
                 )
             elif cat_type == 'transport':
-                staff_title = f"Yêu cầu đặt xe mới: Phòng {room_label}"
+                from ..services.transport_utils import parse_transport_info, format_transport_summary
+                t_info = parse_transport_info(getattr(instance, 'note', ''))
+                t_summary = format_transport_summary(t_info)
+                t_time = ''
+                if instance.is_scheduled and instance.request_time:
+                    t_time = f" | Giờ đón: {timezone.localtime(instance.request_time).strftime('%H:%M %d/%m/%Y')}"
+                t_detail = f" ({t_summary}{t_time})" if (t_summary or t_time) else ""
+                bk_code_str = booking.booking_code if booking else "N/A"
+                transport_target = f"Phòng {room_label}" if (booking and booking.room) else f"Đơn #{bk_code_str}"
+                staff_title = f"Yêu cầu đặt xe mới: {transport_target}"
                 staff_message = (
-                    f"Phòng {room_label} (Khách: {guest_name}) vừa đặt dịch vụ xe: \"{service_name}\" "
-                    f"(Số lượng: {instance.quantity}, Mã đơn: #{booking.booking_code if booking else 'N/A'}). "
-                    f"Bộ phận Điều vận vui lòng tiếp nhận và sắp xếp phương tiện."
+                    f"Khách {guest_name} (Đơn #{bk_code_str}) vừa đặt dịch vụ xe: \"{service_name}\" "
+                    f"(SL: {instance.quantity}){t_detail}. "
+                    f"Bộ phận Điều vận vui lòng tiếp nhận và phân công tài xế."
                 )
             elif cat_type == 'spa':
                 staff_title = f"Đặt lịch Spa mới: Phòng {room_label}"
@@ -664,15 +674,32 @@ def notify_on_service_request_events(sender, instance, created, **kwargs):
 
             # 2. Báo cho Khách hàng
             if guest:
-                Notification.objects.create(
-                    recipient=guest,
-                    title="Đã tiếp nhận yêu cầu dịch vụ",
-                    message=(
+                if cat_type == 'transport':
+                    from ..services.transport_utils import parse_transport_info, format_transport_summary
+                    t_summary = format_transport_summary(parse_transport_info(getattr(instance, 'note', '')))
+                    t_time = (
+                        f" lúc {timezone.localtime(instance.request_time).strftime('%H:%M %d/%m/%Y')}"
+                        if (instance.is_scheduled and instance.request_time)
+                        else ""
+                    )
+                    guest_created_title = "Đã tiếp nhận yêu cầu đặt xe đưa đón"
+                    guest_created_msg = (
+                        f"Yêu cầu \"{service_name}\"{t_time}"
+                        f"{f' ({t_summary})' if t_summary else ''} "
+                        f"đã được chuyển tới bộ phận Điều vận. Chúng tôi sẽ gửi thông tin tài xế & biển số xe ngay khi phân công!"
+                    )
+                else:
+                    guest_created_title = "Đã tiếp nhận yêu cầu dịch vụ"
+                    guest_created_msg = (
                         f"Yêu cầu dịch vụ \"{service_name}\" (Số lượng: {instance.quantity}) cho phòng {room_label} "
                         f"của quý khách đã được chuyển tới bộ phận phục vụ. Chúng tôi sẽ chuẩn bị ngay!"
-                    ),
+                    )
+                Notification.objects.create(
+                    recipient=guest,
+                    title=guest_created_title,
+                    message=guest_created_msg,
                     notification_type='service',
-                    action_url=guest_url,
+                    action_url='/services?history=true' if cat_type == 'transport' else guest_url,
                     priority='normal'
                 )
             return
@@ -693,16 +720,23 @@ def notify_on_service_request_events(sender, instance, created, **kwargs):
             guest_name=guest_name
         )
 
+        driver_extra = ''
+        if cat_type == 'transport' and instance.status in ('in_progress', 'delivering'):
+            from ..services.transport_utils import parse_transport_info, format_driver_summary
+            driver_str = format_driver_summary(parse_transport_info(getattr(instance, 'note', '')))
+            if driver_str:
+                driver_extra = f" Thông tin xe đón: {driver_str}."
+
         if instance.status == 'in_progress':
             # Thông báo cho khách hàng
             if guest and notif_data:
                 Notification.objects.create(
                     recipient=guest,
                     title=notif_data['guest_title'],
-                    message=notif_data['guest_msg'],
+                    message=f"{notif_data['guest_msg']}{driver_extra}",
                     notification_type='service',
-                    action_url=guest_url,
-                    priority='normal'
+                    action_url='/services?history=true' if cat_type == 'transport' else guest_url,
+                    priority='high' if driver_extra else 'normal'
                 )
 
         elif instance.status == 'delivering':
@@ -711,9 +745,9 @@ def notify_on_service_request_events(sender, instance, created, **kwargs):
                 Notification.objects.create(
                     recipient=guest,
                     title=notif_data['guest_title'],
-                    message=notif_data['guest_msg'],
+                    message=f"{notif_data['guest_msg']}{driver_extra}",
                     notification_type='service',
-                    action_url=guest_url,
+                    action_url='/services?history=true' if cat_type == 'transport' else guest_url,
                     priority='high'
                 )
 

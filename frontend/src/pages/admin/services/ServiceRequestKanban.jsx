@@ -33,7 +33,10 @@ import {
     Undo2,
     ArrowRight,
     Zap,
-    Inbox
+    Inbox,
+    Car,
+    Plane,
+    MapPin
 } from 'lucide-react';
 
 // Format ngày giờ phục vụ chuyên nghiệp (tách giờ và ngày)
@@ -233,11 +236,34 @@ const handlePrintSlip = (item, onBlocked) => {
     const createdStr = item.created_at
         ? `${new Date(item.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • ${new Date(item.created_at).toLocaleDateString('vi-VN')}`
         : '—';
+    const isTransportSlip = isTransportService(item.service_name, item.category_name);
+    const isHousekeepingSlip = (item.category_name || '').toLowerCase().includes('buồng') || (item.service_name || '').toLowerCase().includes('dọn');
+    const tInfo = item.transport_info || null;
+    const hasRoom = Boolean(item.room_number && item.room_number !== 'Chưa gán phòng');
+    const roomBadgeText = hasRoom
+        ? `PHÒNG ${item.room_number}`
+        : isTransportSlip
+            ? (tInfo?.trip_type === 'pickup' ? 'ĐÓN SÂN BAY • CHỜ CHECK-IN' : 'CHỜ NHẬN PHÒNG')
+            : 'PHÒNG Chưa gán';
+    const slipSubTitle = isTransportSlip
+        ? 'Bộ phận Điều vận & Đội xe (Airport Shuttle & Private Transfer)'
+        : isHousekeepingSlip
+            ? 'Bộ phận Buồng phòng & Tiện ích lưu trú (Housekeeping)'
+            : 'Dịch vụ Ẩm thực & Phục vụ phòng (In-Room Dining)';
+    const slipMainTitle = isTransportSlip
+        ? 'PHIẾU ĐIỀU PHỐI XE ĐƯA ĐÓN'
+        : isHousekeepingSlip
+            ? 'PHIẾU YÊU CẦU BUỒNG PHÒNG'
+            : 'PHIẾU PHỤC VỤ TẠI PHÒNG';
+    const scheduledStr = item.is_scheduled && item.request_time
+        ? `${new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} • ${new Date(item.request_time).toLocaleDateString('vi-VN')}`
+        : '';
+
     const htmlContent = `
         <!DOCTYPE html>
         <html>
         <head>
-            <title>Phiếu Dịch Vụ #${item.id} - Phòng ${item.room_number || ''}</title>
+            <title>${isTransportSlip ? 'Phiếu Điều Phối Xe' : 'Phiếu Dịch Vụ'} #${item.id} - ${roomBadgeText}</title>
             <meta charset="utf-8" />
             <link rel="preconnect" href="https://fonts.googleapis.com">
             <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -248,10 +274,14 @@ const handlePrintSlip = (item, onBlocked) => {
                 .hotel-name { font-size: 17px; font-weight: 800; letter-spacing: 0.5px; margin: 0; color: #0f172a; }
                 .hotel-sub { font-size: 11px; text-transform: uppercase; color: #64748b; letter-spacing: 1px; margin-top: 3px; }
                 .title { font-size: 15px; font-weight: 800; text-transform: uppercase; margin: 10px 0 6px 0; color: #2563eb; }
-                .room-badge { font-family: 'JetBrains Mono', monospace; display: inline-block; background: #eff6ff; color: #1d4ed8; padding: 5px 12px; border-radius: 8px; font-size: 17px; font-weight: 800; margin: 6px 0; border: 1.5px solid #bfdbfe; font-variant-numeric: tabular-nums; }
-                .meta-row { display: flex; justify-content: space-between; font-size: 12px; margin: 4px 0; }
+                .room-badge { font-family: 'JetBrains Mono', monospace; display: inline-block; background: #eff6ff; color: #1d4ed8; padding: 5px 12px; border-radius: 8px; font-size: 15px; font-weight: 800; margin: 6px 0; border: 1.5px solid #bfdbfe; font-variant-numeric: tabular-nums; }
+                .meta-row { display: flex; justify-content: space-between; font-size: 12px; margin: 4px 0; gap: 10px; }
                 .meta-label { color: #64748b; }
-                .meta-value { font-weight: 600; color: #0f172a; }
+                .meta-value { font-weight: 600; color: #0f172a; text-align: right; }
+                .trip-box { background: #f0f9ff; border: 1px solid #bae6fd; padding: 10px 12px; border-radius: 10px; margin: 12px 0; font-size: 12px; }
+                .trip-box-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #0369a1; margin-bottom: 6px; letter-spacing: 0.4px; }
+                .driver-box { background: #ecfdf5; border: 1px solid #a7f3d0; padding: 10px 12px; border-radius: 10px; margin: 10px 0; font-size: 12px; }
+                .driver-box-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #047857; margin-bottom: 6px; letter-spacing: 0.4px; }
                 .item-table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 13px; }
                 .item-table th { border-bottom: 1px solid #cbd5e1; text-align: left; padding: 6px 0; color: #475569; font-size: 11px; text-transform: uppercase; }
                 .item-table td { padding: 8px 0; border-bottom: 1px dashed #e2e8f0; }
@@ -268,9 +298,9 @@ const handlePrintSlip = (item, onBlocked) => {
         <body>
             <div class="header">
                 <h1 class="hotel-name">TA LUXURY HOTEL DA NANG</h1>
-                <div class="hotel-sub">${(item.category_name || '').toLowerCase().includes('buồng') || (item.service_name || '').toLowerCase().includes('dọn') ? 'Bộ phận Buồng phòng & Tiện ích lưu trú (Housekeeping)' : 'Dịch vụ Ẩm thực & Phục vụ phòng (In-Room Dining)'}</div>
-                <div class="title">${(item.category_name || '').toLowerCase().includes('buồng') || (item.service_name || '').toLowerCase().includes('dọn') ? 'PHIẾU YÊU CẦU BUỒNG PHÒNG' : 'PHIẾU PHỤC VỤ TẠI PHÒNG'}</div>
-                <div class="room-badge">PHÒNG ${item.room_number || 'Chưa gán'}</div>
+                <div class="hotel-sub">${slipSubTitle}</div>
+                <div class="title">${slipMainTitle}</div>
+                <div class="room-badge">${roomBadgeText}</div>
             </div>
 
             <div class="meta-row">
@@ -283,22 +313,40 @@ const handlePrintSlip = (item, onBlocked) => {
             </div>
             <div class="meta-row">
                 <span class="meta-label">Khách hàng:</span>
-                <span class="meta-value">${item.guest_name || 'Khách lưu trú'}</span>
+                <span class="meta-value">${item.guest_name || 'Khách lưu trú'}${item.guest_phone ? ` (${item.guest_phone})` : ''}</span>
             </div>
             <div class="meta-row">
                 <span class="meta-label">Thời gian đặt:</span>
                 <span class="meta-value">${createdStr}</span>
             </div>
-            ${item.is_scheduled && item.request_time ? `
+            ${scheduledStr ? `
             <div class="meta-row" style="color: #4338ca; font-weight: 700;">
-                <span class="meta-label">⏰ Giờ hẹn phục vụ:</span>
-                <span class="meta-value">${new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                <span class="meta-label">⏰ ${isTransportSlip ? 'Giờ đón khách dự kiến' : 'Giờ hẹn phục vụ'}:</span>
+                <span class="meta-value">${scheduledStr}</span>
+            </div>` : ''}
+
+            ${isTransportSlip && tInfo ? `
+            <div class="trip-box">
+                <div class="trip-box-title">✈ Lịch trình chuyến xe</div>
+                ${tInfo.trip_type_display ? `<div class="meta-row"><span class="meta-label">Chiều di chuyển:</span><span class="meta-value">${tInfo.trip_type_display}</span></div>` : ''}
+                ${tInfo.flight_code ? `<div class="meta-row"><span class="meta-label">Mã chuyến bay / tàu:</span><span class="meta-value" style="font-family: 'JetBrains Mono', monospace;">${tInfo.flight_code}</span></div>` : ''}
+                ${tInfo.pickup_location ? `<div class="meta-row"><span class="meta-label">Điểm đón / Cổng đón:</span><span class="meta-value">${tInfo.pickup_location}</span></div>` : ''}
+                ${(tInfo.passengers || tInfo.luggage) ? `<div class="meta-row"><span class="meta-label">Hành khách & Hành lý:</span><span class="meta-value">${tInfo.passengers ? `${tInfo.passengers} khách` : '—'}${tInfo.luggage ? ` • ${tInfo.luggage}` : ''}</span></div>` : ''}
+            </div>` : ''}
+
+            ${isTransportSlip && tInfo && (tInfo.driver_name || tInfo.driver_phone || tInfo.vehicle_plate || tInfo.vehicle_type) ? `
+            <div class="driver-box">
+                <div class="driver-box-title">🚗 Thông tin điều phối xe</div>
+                ${tInfo.driver_name ? `<div class="meta-row"><span class="meta-label">Tài xế phụ trách:</span><span class="meta-value">${tInfo.driver_name}</span></div>` : ''}
+                ${tInfo.driver_phone ? `<div class="meta-row"><span class="meta-label">SĐT tài xế:</span><span class="meta-value" style="font-family: 'JetBrains Mono', monospace;">${tInfo.driver_phone}</span></div>` : ''}
+                ${tInfo.vehicle_plate ? `<div class="meta-row"><span class="meta-label">Biển số xe:</span><span class="meta-value" style="font-family: 'JetBrains Mono', monospace; font-weight: 800;">${tInfo.vehicle_plate}</span></div>` : ''}
+                ${tInfo.vehicle_type ? `<div class="meta-row"><span class="meta-label">Loại xe / Màu xe:</span><span class="meta-value">${tInfo.vehicle_type}</span></div>` : ''}
             </div>` : ''}
 
             <table class="item-table">
                 <thead>
                     <tr>
-                        <th>Món / Dịch vụ</th>
+                        <th>${isTransportSlip ? 'Gói dịch vụ xe' : 'Món / Dịch vụ'}</th>
                         <th style="text-align: center;">SL</th>
                         <th style="text-align: right;">Đơn giá</th>
                         <th style="text-align: right;">Thành tiền</th>
@@ -336,7 +384,7 @@ const handlePrintSlip = (item, onBlocked) => {
 
             <div class="signature-section">
                 <div>
-                    <div>Nhân viên phục vụ</div>
+                    <div>${isTransportSlip ? 'Tài xế / Điều vận' : 'Nhân viên phục vụ'}</div>
                     <div class="sig-line"></div>
                 </div>
                 <div>
@@ -346,8 +394,8 @@ const handlePrintSlip = (item, onBlocked) => {
             </div>
 
             <div class="footer">
-                Khách Sạn TA Luxury Đà Nẵng • Hotline Room Service: Máy lẻ 101<br/>
-                Chúc quý khách có trải nghiệm ẩm thực ngon miệng & hài lòng!
+                Khách Sạn TA Luxury Đà Nẵng • Hotline ${isTransportSlip ? 'Điều vận & Lễ tân: Máy lẻ 100' : 'Room Service: Máy lẻ 101'}<br/>
+                ${isTransportSlip ? 'Chúc quý khách có hành trình an toàn & thoải mái!' : 'Chúc quý khách có trải nghiệm ẩm thực ngon miệng & hài lòng!'}
             </div>
 
             <script>
@@ -462,7 +510,7 @@ export default function ServiceRequestKanban() {
     }, []);
 
     // Xử lý cập nhật trạng thái thẻ (Dùng chung cho cả Drag & Drop và Nút bấm)
-    const handleUpdateStatus = async (itemId, newStatus) => {
+    const handleUpdateStatus = async (itemId, newStatus, extraPayload = {}) => {
         if (!itemId || !newStatus) return;
 
         // Tìm thẻ hiện tại trong state
@@ -521,22 +569,36 @@ export default function ServiceRequestKanban() {
 
         try {
             setIsUpdatingId(itemId);
-            const res = await hotelService.updateServiceRequestStatus(itemId, newStatus);
+            const res = await hotelService.updateServiceRequestStatus(itemId, newStatus, '', extraPayload);
 
             if (res && res.success) {
+                const isTransportItem = isTransportService(currentItem.service_name, currentItem.category_name);
                 if (newStatus === 'completed') {
-                    showToast('success', `Đã giao thành công cho khách hàng phòng ${currentItem.room_number || ''}! (Đã ghi nhận vào hóa đơn phòng)`);
+                    showToast(
+                        'success',
+                        isTransportItem
+                            ? `Đã hoàn tất chuyến xe đưa đón cho đơn #${currentItem.booking_code}!`
+                            : `Đã giao thành công cho khách hàng phòng ${currentItem.room_number || ''}! (Đã ghi nhận vào hóa đơn phòng)`
+                    );
                 } else if (newStatus === 'delivering') {
-                    showToast('success', `Đã chuyển yêu cầu phòng ${currentItem.room_number || ''} sang "Đang giao". Nhân viên đang đưa lên phòng!`);
+                    showToast(
+                        'success',
+                        isTransportItem
+                            ? `Xe đang xuất phát đón khách (Đơn #${currentItem.booking_code}) và đã gửi thông báo cho khách!`
+                            : `Đã chuyển yêu cầu phòng ${currentItem.room_number || ''} sang "Đang giao". Nhân viên đang đưa lên phòng!`
+                    );
                 } else {
                     const statusLabels = {
                         pending: 'Chờ xử lý',
-                        in_progress: 'Đang làm',
-                        delivering: 'Đang giao',
-                        completed: 'Hoàn thành (Đã ghi nhận vào hóa đơn phòng)',
+                        in_progress: isTransportItem ? 'Đang điều phối xe' : 'Đang làm',
+                        delivering: isTransportItem ? 'Xe đang đón' : 'Đang giao',
+                        completed: 'Hoàn thành',
                         cancelled: 'Đã hủy'
                     };
-                    showToast('success', `Đã chuyển yêu cầu phòng ${currentItem.room_number || ''} sang "${statusLabels[newStatus]}".`);
+                    showToast('success', `Đã chuyển yêu cầu #${currentItem.id} sang "${statusLabels[newStatus]}".`);
+                }
+                if (res.data && selectedItemForDetail && selectedItemForDetail.id === itemId) {
+                    setSelectedItemForDetail(res.data);
                 }
                 fetchKanbanData(true);
             } else {
@@ -608,13 +670,18 @@ export default function ServiceRequestKanban() {
             ? items.slice()
             : items.filter((item) => {
                 const q = searchKeyword.trim().toLowerCase();
+                const ti = item.transport_info || null;
                 const matchSearch =
                     !q ||
                     String(item.room_number).toLowerCase().includes(q) ||
                     item.service_name?.toLowerCase().includes(q) ||
                     item.guest_name?.toLowerCase().includes(q) ||
                     item.booking_code?.toLowerCase().includes(q) ||
-                    item.note?.toLowerCase().includes(q);
+                    item.note?.toLowerCase().includes(q) ||
+                    ti?.flight_code?.toLowerCase().includes(q) ||
+                    ti?.pickup_location?.toLowerCase().includes(q) ||
+                    ti?.vehicle_plate?.toLowerCase().includes(q) ||
+                    ti?.driver_name?.toLowerCase().includes(q);
 
                 const matchCat =
                     selectedCategoryFilter === 'all' ||
@@ -1071,10 +1138,43 @@ export default function ServiceRequestKanban() {
                                                             {item.is_scheduled && item.request_time && item.status !== 'completed' && item.status !== 'cancelled' && (
                                                                 <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
                                                                     <Clock className="w-2.5 h-2.5" />
-                                                                    <span>Hẹn {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                                                                    <span>
+                                                                        {isTransportService(item.service_name, item.category_name) ? 'Đón ' : 'Hẹn '}
+                                                                        {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                                                        {isTransportService(item.service_name, item.category_name)
+                                                                            ? ` (${new Date(item.request_time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })})`
+                                                                            : ''}
+                                                                    </span>
                                                                 </span>
                                                             )}
                                                         </div>
+                                                        {isTransportService(item.service_name, item.category_name) && (
+                                                            <div className="flex flex-wrap items-center gap-1 mt-1">
+                                                                {item.transport_info?.flight_code && (
+                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-mono font-bold">
+                                                                        <Plane className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                                        <span>{item.transport_info.flight_code}</span>
+                                                                    </span>
+                                                                )}
+                                                                {item.transport_info?.pickup_location && (
+                                                                    <span className="inline-flex items-center gap-0.5 text-[10.5px] text-slate-600 truncate max-w-[190px]" title={item.transport_info.pickup_location}>
+                                                                        <MapPin className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                                        <span className="truncate">{item.transport_info.pickup_location}</span>
+                                                                    </span>
+                                                                )}
+                                                                {item.transport_info?.vehicle_plate ? (
+                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-bold">
+                                                                        <Car className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                                                                        <span>{item.transport_info.vehicle_plate}{item.transport_info.driver_name ? ` • ${item.transport_info.driver_name}` : ''}</span>
+                                                                    </span>
+                                                                ) : (item.status === 'pending' || item.status === 'in_progress') ? (
+                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                                                        <Car className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                                                        <span>Chưa gán biển số</span>
+                                                                    </span>
+                                                                ) : null}
+                                                            </div>
+                                                        )}
                                                         {item.note && (
                                                             <div className="text-[11px] text-slate-500 italic truncate mt-0.5" title={item.note}>
                                                                 "{item.note}"
@@ -1090,7 +1190,7 @@ export default function ServiceRequestKanban() {
                                                     {totalAmt.toLocaleString('vi-VN')}₫
                                                 </div>
                                                 <span className="text-[10.5px] text-slate-500 font-semibold block">
-                                                    x{item.quantity || 1} suất
+                                                    x{item.quantity || 1} {isTransportService(item.service_name, item.category_name) ? 'chuyến' : 'suất'}
                                                 </span>
                                             </td>
 
@@ -1358,7 +1458,7 @@ export default function ServiceRequestKanban() {
                                                     {item.category_name || 'Dịch vụ'}
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[10px]">
-                                                    x{item.quantity || 1} suất
+                                                    x{item.quantity || 1} {isTransportService(item.service_name, item.category_name) ? 'chuyến' : 'suất'}
                                                 </span>
                                                 <span className="font-black text-rose-600 text-xs">
                                                     {totalAmt.toLocaleString('vi-VN')} đ
@@ -1386,7 +1486,30 @@ export default function ServiceRequestKanban() {
                                             {item.is_scheduled && item.request_time && item.status !== 'completed' && item.status !== 'cancelled' && (
                                                 <div className="mt-1 text-[10px] font-bold text-indigo-700 flex items-center gap-1">
                                                     <Clock className="w-2.5 h-2.5 text-indigo-600" />
-                                                    <span>Hẹn giờ: {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                                                    <span>
+                                                        {isTransportService(item.service_name, item.category_name) ? 'Giờ đón: ' : 'Hẹn giờ: '}
+                                                        {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                                        {isTransportService(item.service_name, item.category_name)
+                                                            ? ` • ${new Date(item.request_time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
+                                                            : ''}
+                                                    </span>
+                                                </div>
+                                            )}
+
+                                            {isTransportService(item.service_name, item.category_name) && item.transport_info && (
+                                                <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">
+                                                    {item.transport_info.flight_code && (
+                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold">
+                                                            <Plane className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                            <span>{item.transport_info.flight_code}</span>
+                                                        </span>
+                                                    )}
+                                                    {item.transport_info.vehicle_plate && (
+                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold">
+                                                            <Car className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                                                            <span>{item.transport_info.vehicle_plate}</span>
+                                                        </span>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -1796,7 +1919,7 @@ export default function ServiceRequestKanban() {
                                                             </h4>
                                                             <div className="flex items-center gap-2 mt-1">
                                                                 <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold font-mono">
-                                                                    x{item.quantity} suất
+                                                                    x{item.quantity} {isTransportService(item.service_name, item.category_name) ? 'chuyến' : 'suất'}
                                                                 </span>
                                                                 <span className="text-xs font-black text-rose-600">
                                                                     {totalAmt.toLocaleString('vi-VN')} đ
@@ -1805,11 +1928,59 @@ export default function ServiceRequestKanban() {
                                                         </div>
                                                     </div>
 
-                                                    {/* Thời gian hẹn phục vụ cụ thể (chỉ hiển thị khi lễ tân có hẹn giờ và đơn chưa hoàn thành) */}
+                                                    {/* Thời gian hẹn phục vụ / Giờ đón xe cụ thể */}
                                                     {item.is_scheduled && item.request_time && item.status !== 'completed' && item.status !== 'cancelled' && (
                                                         <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold my-2 shadow-2xs">
                                                             <Clock className="w-3 h-3 text-indigo-600 shrink-0" />
-                                                            <span>Hẹn phục vụ: {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                                                            <span>
+                                                                {isTransportService(item.service_name, item.category_name) ? 'Giờ đón xe: ' : 'Hẹn phục vụ: '}
+                                                                {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                                                {isTransportService(item.service_name, item.category_name)
+                                                                    ? ` • ${new Date(item.request_time).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
+                                                                    : ''}
+                                                            </span>
+                                                        </div>
+                                                    )}
+
+                                                    {/* Tóm tắt lịch trình chuyến bay & Biển số xe ngay trên thẻ Kanban */}
+                                                    {isTransportService(item.service_name, item.category_name) && (
+                                                        <div className="my-2 space-y-1.5">
+                                                            {item.transport_info && (item.transport_info.trip_type_display || item.transport_info.flight_code || item.transport_info.pickup_location) && (
+                                                                <div className="p-2 bg-sky-50/90 rounded-xl border border-sky-200/80 text-[10.5px] text-sky-950 space-y-1">
+                                                                    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
+                                                                        <span className="inline-flex items-center gap-1 text-sky-800 truncate">
+                                                                            <Plane className="w-3 h-3 text-sky-600 shrink-0" />
+                                                                            <span className="truncate">{item.transport_info.trip_type_display || 'Xe đưa đón'}</span>
+                                                                        </span>
+                                                                        {item.transport_info.flight_code && (
+                                                                            <span className="font-mono bg-white px-1.5 py-0.2 rounded border border-sky-200 text-indigo-800 shrink-0">
+                                                                                {item.transport_info.flight_code}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                    {item.transport_info.pickup_location && (
+                                                                        <div className="flex items-start gap-1 text-slate-700 leading-snug">
+                                                                            <MapPin className="w-3 h-3 text-sky-600 shrink-0 mt-0.5" />
+                                                                            <span className="line-clamp-2">{item.transport_info.pickup_location}</span>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                            {item.transport_info?.vehicle_plate || item.transport_info?.driver_name ? (
+                                                                <div className="px-2.5 py-1.5 bg-emerald-50/90 rounded-xl border border-emerald-200 text-[10.5px] text-emerald-950 flex items-center gap-1.5 font-semibold">
+                                                                    <Car className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                                    <span className="truncate">
+                                                                        {item.transport_info.vehicle_plate ? <strong className="font-mono">{item.transport_info.vehicle_plate}</strong> : null}
+                                                                        {item.transport_info.vehicle_plate && item.transport_info.driver_name ? ' • ' : ''}
+                                                                        {item.transport_info.driver_name || ''}
+                                                                    </span>
+                                                                </div>
+                                                            ) : (item.status === 'pending' || item.status === 'in_progress') ? (
+                                                                <div className="px-2.5 py-1 bg-amber-50/80 rounded-xl border border-amber-200 text-[10px] text-amber-800 font-bold flex items-center gap-1.5">
+                                                                    <Car className="w-3 h-3 text-amber-600 shrink-0" />
+                                                                    <span>Chưa gán biển số / tài xế (Bấm để điều phối)</span>
+                                                                </div>
+                                                            ) : null}
                                                         </div>
                                                     )}
 
@@ -1894,7 +2065,7 @@ export default function ServiceRequestKanban() {
                                                                     }`}
                                                                 >
                                                                     {needsCheckIn && <Lock className="w-2.5 h-2.5" />}
-                                                                    <span>Bắt đầu</span>
+                                                                    <span>{isTransportService(item.service_name, item.category_name) ? 'Điều phối' : 'Bắt đầu'}</span>
                                                                     <ArrowRight className="w-2.5 h-2.5" />
                                                                 </button>
                                                             </>
@@ -1914,11 +2085,13 @@ export default function ServiceRequestKanban() {
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleUpdateStatus(item.id, 'delivering')}
-                                                                    title="Bắt đầu phục vụ / mang lên phòng / đón khách"
+                                                                    title={isTransportService(item.service_name, item.category_name) ? 'Xe bắt đầu đi đón khách' : 'Bắt đầu phục vụ / mang lên phòng'}
                                                                     className="px-2.5 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-[10px] font-bold transition shadow-xs cursor-pointer flex items-center gap-1"
                                                                 >
-                                                                    <BellRing className="w-2.5 h-2.5" />
-                                                                    <span>Phục vụ</span>
+                                                                    {isTransportService(item.service_name, item.category_name)
+                                                                        ? <Car className="w-2.5 h-2.5" />
+                                                                        : <BellRing className="w-2.5 h-2.5" />}
+                                                                    <span>{isTransportService(item.service_name, item.category_name) ? 'Xuất phát' : 'Phục vụ'}</span>
                                                                     <ArrowRight className="w-2.5 h-2.5" />
                                                                 </button>
                                                             </>
@@ -2070,9 +2243,23 @@ export default function ServiceRequestKanban() {
             <ServiceOrderDetailModal
                 item={selectedItemForDetail}
                 onClose={() => setSelectedItemForDetail(null)}
-                onUpdateStatus={async (id, newStatus) => {
-                    await handleUpdateStatus(id, newStatus);
+                onUpdateStatus={async (id, newStatus, extraPayload = {}) => {
+                    await handleUpdateStatus(id, newStatus, extraPayload);
                     setSelectedItemForDetail((prev) => (prev ? { ...prev, status: newStatus } : null));
+                }}
+                onSaveTransportDispatch={async (id, payload) => {
+                    try {
+                        const res = await hotelService.updateServiceRequestStatus(id, '', '', payload);
+                        if (res && res.success) {
+                            showToast('success', 'Đã lưu thông tin tài xế & biển số xe và gửi thông báo về tài khoản khách!');
+                            if (res.data) setSelectedItemForDetail(res.data);
+                            fetchKanbanData(true);
+                        } else {
+                            showToast('error', res?.message || 'Không thể lưu thông tin điều phối xe.');
+                        }
+                    } catch (err) {
+                        showToast('error', err.message || 'Lỗi khi lưu thông tin điều phối xe.');
+                    }
                 }}
                 onPrintSlip={handlePrintSlip}
                 getSlaStatus={getSlaStatus}

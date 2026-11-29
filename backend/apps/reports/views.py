@@ -11,7 +11,7 @@ from rest_framework.permissions import IsAuthenticated, BasePermission
 
 from ..bookings.models import Booking, GroupBooking, CorporatePartner, ChatbotInteractionLog
 from ..payments.models import Invoice, Payment, CashOutVoucher
-from ..payments.revenue import get_net_revenue_summary
+from ..payments.revenue import get_net_revenue_summary, get_revenue_deductible_refunds_qs
 from ..rooms.models import Room, RoomCategory
 from ..users.models import User
 from ..users.views import check_role_permission
@@ -184,11 +184,7 @@ class ReportsAnalyticsView(APIView):
             period_invoices.values('paid_at', 'created_at', 'total_amount')
         )
         chart_refunds_data = list(
-            CashOutVoucher.objects.filter(
-                voucher_type__in=['REFUND_DEPOSIT', 'REFUND_CANCEL'],
-                created_at__gte=start_date,
-                created_at__lte=end_date,
-            ).values('created_at', 'amount')
+            get_revenue_deductible_refunds_qs(start_date, end_date).values('created_at', 'amount')
         )
 
         if filter_type == 'day':

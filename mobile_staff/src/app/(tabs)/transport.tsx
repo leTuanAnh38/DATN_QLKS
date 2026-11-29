@@ -27,8 +27,11 @@ import { enqueueOfflineAction } from '../../services/offlineQueue';
 import {
   TransportCard,
   ServiceRequestItem,
+  TransportInfo,
   CreateTransportModal,
   CancelTransportModal,
+  TransportDispatchModal,
+  DriverDispatchPayload,
 } from '../../components/transport';
 
 export default function TransportScreen() {
@@ -73,6 +76,10 @@ export default function TransportScreen() {
   // Modal Phân công / Điều phối tài xế
   const [assignTarget, setAssignTarget] = useState<ServiceRequestItem | null>(null);
   const [assigningDriver, setAssigningDriver] = useState(false);
+
+  // Modal Nhập / Cập nhật thông tin Xe, Biển số & SĐT tài xế
+  const [dispatchTarget, setDispatchTarget] = useState<ServiceRequestItem | null>(null);
+  const [savingDispatch, setSavingDispatch] = useState(false);
 
   const fetchTransportRequests = useCallback(async () => {
     try {
@@ -136,13 +143,18 @@ export default function TransportScreen() {
       }
 
       const q = searchQuery.trim().toLowerCase();
+      const tInfo = item.transport_info;
       const matchSearch =
         !q ||
         (item.guest_name && item.guest_name.toLowerCase().includes(q)) ||
         (item.room_number && item.room_number.toLowerCase().includes(q)) ||
         (item.service_name && item.service_name.toLowerCase().includes(q)) ||
         (item.note && item.note.toLowerCase().includes(q)) ||
-        (item.booking_code && item.booking_code.toLowerCase().includes(q));
+        (item.booking_code && item.booking_code.toLowerCase().includes(q)) ||
+        (tInfo?.flight_code && tInfo.flight_code.toLowerCase().includes(q)) ||
+        (tInfo?.pickup_location && tInfo.pickup_location.toLowerCase().includes(q)) ||
+        (tInfo?.vehicle_plate && tInfo.vehicle_plate.toLowerCase().includes(q)) ||
+        (tInfo?.driver_name && tInfo.driver_name.toLowerCase().includes(q));
 
       return matchFilter && matchSearch;
     });
@@ -343,16 +355,82 @@ export default function TransportScreen() {
     );
   };
 
-  const sendSmsToGuest = (phone: string, guestName: string) => {
+  const sendSmsToGuest = (phone: string, guestName: string, transportInfo?: TransportInfo | null) => {
     if (!phone) {
       Alert.alert('Thông báo', 'Khách hàng chưa có số điện thoại.');
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const vehicleParts: string[] = [];
+    if (transportInfo?.vehicle_plate) {
+      vehicleParts.push(`biển số ${transportInfo.vehicle_plate}`);
+    }
+    if (transportInfo?.vehicle_type) {
+      vehicleParts.push(transportInfo.vehicle_type);
+    }
+    const driverPart = transportInfo?.driver_name ? ` (Tài xế: ${transportInfo.driver_name})` : '';
+    const vehicleDetail = vehicleParts.length > 0 ? ` (${vehicleParts.join(' - ')})` : '';
     const msg = encodeURIComponent(
-      `Kính chào Quý khách ${guestName || ''}, xe đưa đón của ${hotelName || 'TA Luxury Hotel'} đã sẵn sàng phục vụ. Quý khách vui lòng liên hệ tài xế khi đến điểm hẹn.`
+      `Kính chào Quý khách ${guestName || ''}, xe đưa đón${vehicleDetail} của ${hotelName || 'TA Luxury Hotel'}${driverPart} đã sẵn sàng phục vụ. Quý khách vui lòng liên hệ tài xế khi đến điểm hẹn.`
     );
     safeOpenUrl(`sms:${phone}?body=${msg}`, 'Thiết bị không hỗ trợ nhắn tin SMS.');
+  };
+
+  const handleOpenDispatch = useCallback((item: ServiceRequestItem) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDispatchTarget(item);
+  }, []);
+
+  const handleSaveDispatch = async (driverPayload: DriverDispatchPayload) => {
+    if (!dispatchTarget) return;
+    setSavingDispatch(true);
+    const patchBody = {
+      transport_info: driverPayload,
+    };
+    try {
+      const res = await apiClient.patch(`/services/requests/${dispatchTarget.id}/`, patchBody);
+      if (res.data?.success || res.data?.id || res.data?.data) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(
+          'Đã cập nhật xe đón',
+          `Thông tin tài xế & biển số xe cho cuốc #${dispatchTarget.booking_code} đã được lưu và gửi tới khách hàng.`
+        );
+        setDispatchTarget(null);
+        fetchTransportRequests();
+      }
+    } catch (err: any) {
+      if (!err.response) {
+        await enqueueOfflineAction({
+          description: `Cuốc xe #${dispatchTarget.booking_code}: Cập nhật biển số/tài xế`,
+          url: `/services/requests/${dispatchTarget.id}/`,
+          method: 'PATCH',
+          data: patchBody,
+        });
+        setRequests((prev) =>
+          prev.map((r) =>
+            r.id === dispatchTarget.id
+              ? {
+                  ...r,
+                  transport_info: {
+                    ...(r.transport_info || {}),
+                    ...driverPayload,
+                  },
+                }
+              : r
+          )
+        );
+        setDispatchTarget(null);
+        Alert.alert(
+          'Đã lưu ngoại tuyến',
+          'Mất kết nối máy chủ! Thông tin xe đón đã được lưu vào hàng đợi và sẽ tự đồng bộ khi có mạng lại.'
+        );
+      } else {
+        const msg = err.response?.data?.message || 'Không thể cập nhật thông tin xe đón.';
+        Alert.alert('Lỗi', msg);
+      }
+    } finally {
+      setSavingDispatch(false);
+    }
   };
 
   const handleOpenCancelTrip = useCallback((item: ServiceRequestItem) => {
@@ -425,6 +503,7 @@ export default function TransportScreen() {
         canAssign={canAssignDriver}
         onClaim={handleClaim}
         onOpenAssign={handleOpenAssignDriver}
+        onOpenDispatch={handleOpenDispatch}
         onUpdateStatus={handleUpdateStatus}
         onOpenCancel={handleOpenCancelTrip}
         onCallGuest={callGuest}
@@ -432,7 +511,7 @@ export default function TransportScreen() {
         onOpenMap={openMapNavigation}
       />
     ),
-    [user?.id, actionLoadingId, canOperateTransport, canAssignDriver, handleClaim, handleOpenAssignDriver, handleUpdateStatus, handleOpenCancelTrip]
+    [user?.id, actionLoadingId, canOperateTransport, canAssignDriver, handleClaim, handleOpenAssignDriver, handleOpenDispatch, handleUpdateStatus, handleOpenCancelTrip]
   );
 
   return (
@@ -544,7 +623,7 @@ export default function TransportScreen() {
           <Ionicons name="search-outline" size={17} color={isDark ? '#64748B' : '#94A3B8'} style={{ marginLeft: 10 }} />
           <TextInput
             style={[styles.searchInput, !isDark && { color: '#0F172A' }]}
-            placeholder="Tìm tên khách, số phòng, lộ trình..."
+            placeholder="Tìm khách, phòng, chuyến bay, biển số..."
             placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -685,7 +764,7 @@ export default function TransportScreen() {
         title="Điều Phối Tài Xế"
         subtitle={
           assignTarget
-            ? `${assignTarget.room_number ? `Phòng ${assignTarget.room_number}` : 'Đón Sảnh'} • ${assignTarget.service_name} (${assignTarget.guest_name})`
+            ? `${assignTarget.room_number ? `Phòng ${assignTarget.room_number}` : assignTarget.transport_info?.trip_type === 'pickup' ? 'Đón Sân Bay' : 'Chờ nhận phòng'} • ${assignTarget.service_name} (${assignTarget.guest_name})`
             : undefined
         }
         recommendedRoles={['service_staff']}
@@ -695,6 +774,22 @@ export default function TransportScreen() {
         submitting={assigningDriver}
         onClose={() => setAssignTarget(null)}
         onAssign={handleAssignDriver}
+      />
+
+      {/* Modal Cập Nhật Biển Số Xe & Thông Tin Tài Xế */}
+      <TransportDispatchModal
+        visible={Boolean(dispatchTarget)}
+        isDark={isDark}
+        item={dispatchTarget}
+        defaultDriverName={
+          user
+            ? `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username
+            : ''
+        }
+        defaultDriverPhone={(user as any)?.phone_number || ''}
+        submitting={savingDispatch}
+        onClose={() => setDispatchTarget(null)}
+        onSave={handleSaveDispatch}
       />
     </SafeAreaView>
   );

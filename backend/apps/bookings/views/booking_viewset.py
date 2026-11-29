@@ -504,7 +504,10 @@ class BookingViewSet(
                         'service': svc_obj,
                         'quantity': qty,
                         'unit_price': unit_price,
-                        'total_price': item_total
+                        'total_price': item_total,
+                        'note': str(item.get('note') or '').strip(),
+                        'request_time': item.get('request_time'),
+                        'transport_info': item.get('transport_info') if isinstance(item.get('transport_info'), dict) else None,
                     })
 
             # 8. Tính tổng tiền thanh toán cuối cùng (Tiền phòng + Tiền dịch vụ - Giảm giá)
@@ -534,8 +537,28 @@ class BookingViewSet(
 
             # 10. Tạo các bản ghi ServiceRequest và BookingExtraService gắn vào Booking
             now_dt = timezone.now()
+            from ...services.transport_utils import embed_transport_info, is_transport_service_item
+            from django.utils.dateparse import parse_datetime
             for s_info in services_to_create:
                 svc = s_info['service']
+                req_dt = now_dt
+                is_sched = False
+                raw_rt = s_info.get('request_time')
+                if raw_rt:
+                    try:
+                        parsed_rt = parse_datetime(str(raw_rt))
+                        if parsed_rt:
+                            if timezone.is_naive(parsed_rt):
+                                parsed_rt = timezone.make_aware(parsed_rt)
+                            req_dt = parsed_rt
+                            is_sched = True
+                    except Exception:
+                        pass
+
+                base_svc_note = s_info.get('note') or 'Dịch vụ tiện ích đặt kèm khi đặt phòng (Add-on Upsell)'
+                if is_transport_service_item(svc) and s_info.get('transport_info'):
+                    base_svc_note = embed_transport_info(base_svc_note, s_info['transport_info'], merge_existing=False)
+
                 req = ServiceRequest.objects.create(
                     booking=booking,
                     service=svc,
@@ -543,8 +566,9 @@ class BookingViewSet(
                     unit_price=s_info['unit_price'],
                     total_price=s_info['total_price'],
                     status='pending',
-                    note='Dịch vụ tiện ích đặt kèm khi đặt phòng (Add-on Upsell)',
-                    request_time=now_dt
+                    is_scheduled=is_sched,
+                    note=base_svc_note,
+                    request_time=req_dt
                 )
                 # Đồng bộ vào BookingExtraService cho hệ thống kế toán / PMS
                 BookingExtraService.objects.create(
@@ -914,10 +938,13 @@ class BookingViewSet(
         if booking.applied_promotion_id:
             Promotion.objects.filter(id=booking.applied_promotion_id, used_count__gt=0).update(used_count=F('used_count') - 1)
 
-        # Hủy các ServiceRequest đang chờ của phòng này (nếu có)
+        # Hủy các ServiceRequest đang chờ/đang chạy của phòng này và báo khẩn tài xế/nhân viên (nếu có)
         try:
-            from ...services.models import ServiceRequest
-            ServiceRequest.objects.filter(booking=booking, status__in=['pending', 'in_progress']).update(status='cancelled')
+            from ...services.transport_utils import cancel_booking_service_requests
+            cancel_booking_service_requests(
+                booking.id,
+                reason_label=f"Đơn đặt phòng #{booking.booking_code} đã bị hủy",
+            )
         except Exception:
             pass
 
@@ -1039,8 +1066,11 @@ class BookingViewSet(
                     Promotion.objects.filter(id=booking.applied_promotion_id, used_count__gt=0).update(used_count=F('used_count') - 1)
 
                 try:
-                    from ...services.models import ServiceRequest
-                    ServiceRequest.objects.filter(booking=booking, status__in=['pending', 'in_progress']).update(status='cancelled')
+                    from ...services.transport_utils import cancel_booking_service_requests
+                    cancel_booking_service_requests(
+                        booking.id,
+                        reason_label=f"Khách hàng hủy đơn phòng #{booking.booking_code}",
+                    )
                 except Exception:
                     pass
 
@@ -1170,7 +1200,11 @@ class BookingViewSet(
                 if booking.applied_promotion_id:
                     Promotion.objects.filter(id=booking.applied_promotion_id, used_count__gt=0).update(used_count=F('used_count') - 1)
                 try:
-                    ServiceRequest.objects.filter(booking=booking, status__in=['pending', 'in_progress']).update(status='cancelled')
+                    from ...services.transport_utils import cancel_booking_service_requests
+                    cancel_booking_service_requests(
+                        booking.id,
+                        reason_label=f"Đơn đặt phòng #{booking.booking_code} chuyển sang Đã hủy",
+                    )
                 except Exception:
                     pass
                 try:
@@ -1188,7 +1222,11 @@ class BookingViewSet(
                     )
             elif booking.status == 'no_show':
                 try:
-                    ServiceRequest.objects.filter(booking=booking, status__in=['pending', 'in_progress']).update(status='cancelled')
+                    from ...services.transport_utils import cancel_booking_service_requests
+                    cancel_booking_service_requests(
+                        booking.id,
+                        reason_label=f"Khách không đến (No-Show) đơn #{booking.booking_code}",
+                    )
                     booking.payments.filter(payment_status='PENDING').update(payment_status='FAILED')
                     inv = getattr(booking, 'invoice', None)
                     if inv and inv.status == 'pending':
