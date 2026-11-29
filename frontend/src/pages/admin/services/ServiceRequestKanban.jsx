@@ -683,9 +683,25 @@ export default function ServiceRequestKanban() {
                     ti?.vehicle_plate?.toLowerCase().includes(q) ||
                     ti?.driver_name?.toLowerCase().includes(q);
 
-                const matchCat =
-                    selectedCategoryFilter === 'all' ||
-                    item.category_name?.toLowerCase().includes(selectedCategoryFilter.toLowerCase());
+                let matchCat = true;
+                if (selectedCategoryFilter !== 'all') {
+                    const catLow = (item.category_name || '').toLowerCase();
+                    if (selectedCategoryFilter === 'transport') {
+                        matchCat = isTransportService(item.service_name, item.category_name);
+                    } else if (selectedCategoryFilter === 'giặt') {
+                        matchCat =
+                            !isTransportService(item.service_name, item.category_name) &&
+                            (catLow.includes('giặt') || catLow.includes('tiện ích') || catLow.includes('buồng'));
+                    } else if (selectedCategoryFilter === 'ẩm thực') {
+                        matchCat =
+                            catLow.includes('ẩm thực') ||
+                            catLow.includes('đồ uống') ||
+                            catLow.includes('bar') ||
+                            catLow.includes('f&b');
+                    } else {
+                        matchCat = catLow.includes(selectedCategoryFilter.toLowerCase());
+                    }
+                }
 
                 return matchSearch && matchCat;
             });
@@ -924,7 +940,7 @@ export default function ServiceRequestKanban() {
                         type="text"
                         value={searchKeyword}
                         onChange={(e) => setSearchKeyword(e.target.value)}
-                        placeholder="Tìm số phòng, tên khách, món ăn, mã đơn..."
+                        placeholder="Tìm phòng, khách, dịch vụ, chuyến bay, biển số..."
                         className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -943,6 +959,7 @@ export default function ServiceRequestKanban() {
                 <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
                     {[
                         { key: 'all', label: 'Tất cả', icon: null },
+                        { key: 'transport', label: 'Đưa đón & Vận chuyển', icon: Car },
                         { key: 'ẩm thực', label: 'Ẩm thực (F&B)', icon: UtensilsCrossed },
                         { key: 'spa', label: 'Spa & Trị liệu', icon: Sparkles },
                         { key: 'giặt', label: 'Tiện ích & Giặt ủi', icon: Shirt },
