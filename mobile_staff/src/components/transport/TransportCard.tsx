@@ -180,7 +180,19 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
     : isPreCheckinPickup
       ? 'Đón Sân Bay'
       : 'Chờ nhận phòng';
-  const mapDestination = tInfo?.pickup_location || item.note || item.service_name;
+  // Tách điểm đón / điểm trả nếu pickup_location có dạng "Điểm đón → Điểm trả":
+  // - Khi đã đón khách ('delivering'): dẫn đường tới điểm trả (phần sau mũi tên)
+  // - Khi đang đi đón / chờ xe: dẫn đường tới điểm đón (phần trước mũi tên)
+  const rawLocation = tInfo?.pickup_location || '';
+  let mapDestination = item.note || item.service_name;
+  if (rawLocation.trim()) {
+    const parts = rawLocation.split(/\s*(?:→|->)\s*/).filter(Boolean);
+    if (parts.length >= 2) {
+      mapDestination = item.status === 'delivering' ? parts[parts.length - 1] : parts[0];
+    } else {
+      mapDestination = rawLocation.trim();
+    }
+  }
 
   return (
     <View

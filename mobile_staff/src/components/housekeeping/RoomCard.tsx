@@ -278,9 +278,24 @@ function RoomCard({
             ) : null}
           </View>
           {item.is_cleaning_requested && (
-            <View style={{ backgroundColor: 'rgba(56, 189, 248, 0.15)', borderColor: 'rgba(56, 189, 248, 0.5)', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, marginTop: 5, flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons name="sparkles" size={12} color="#38BDF8" style={{ marginRight: 4 }} />
-              <Text style={{ fontSize: 10, color: '#38BDF8', fontWeight: '700', flex: 1 }} numberOfLines={1}>
+            <View
+              style={{
+                backgroundColor: isDark ? 'rgba(56, 189, 248, 0.15)' : '#E0F2FE',
+                borderColor: isDark ? 'rgba(56, 189, 248, 0.5)' : '#7DD3FC',
+                borderWidth: 1,
+                borderRadius: 8,
+                paddingHorizontal: 8,
+                paddingVertical: 4,
+                marginTop: 5,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons name="sparkles" size={12} color={isDark ? '#38BDF8' : '#0284C7'} style={{ marginRight: 4 }} />
+              <Text
+                style={{ fontSize: 10, color: isDark ? '#38BDF8' : '#0369A1', fontWeight: '700', flex: 1 }}
+                numberOfLines={1}
+              >
                 Yêu cầu dọn: {item.cleaning_request_note || 'Dọn phòng lưu trú'}
               </Text>
             </View>

@@ -22,17 +22,22 @@ function notifyAuthExpired() {
 }
 
 // Single-flight mutex tránh gọi /token/refresh/ song song khi nhiều polling cùng dính 401
-let refreshPromise: Promise<string | null> | null = null;
+type RefreshResult =
+  | { status: 'ok'; accessToken: string }
+  | { status: 'expired' }
+  | { status: 'transient' };
 
-async function refreshAccessTokenOnce(): Promise<string | null> {
+let refreshPromise: Promise<RefreshResult> | null = null;
+
+async function refreshAccessTokenOnce(): Promise<RefreshResult> {
   if (refreshPromise) {
     return refreshPromise;
   }
 
-  refreshPromise = (async () => {
+  refreshPromise = (async (): Promise<RefreshResult> => {
     try {
       const refreshToken = await getRefreshToken();
-      if (!refreshToken) return null;
+      if (!refreshToken) return { status: 'expired' };
 
       const baseURL = await getApiBaseUrl();
       const refreshRes = await axios.post(
@@ -44,11 +49,17 @@ async function refreshAccessTokenOnce(): Promise<string | null> {
       const newRefresh = refreshRes.data?.refresh;
       if (newAccess) {
         await saveAuthTokens(newAccess, newRefresh);
-        return newAccess;
+        return { status: 'ok', accessToken: newAccess };
       }
-      return null;
-    } catch {
-      return null;
+      return { status: 'expired' };
+    } catch (err: any) {
+      const httpStatus = err?.response?.status;
+      // Chỉ đăng xuất khi máy chủ xác nhận refresh token không hợp lệ / đã hết hạn (401/403).
+      // Lỗi mất mạng tạm thời, timeout hoặc 5xx không được làm văng phiên đăng nhập nhân viên.
+      if (httpStatus === 401 || httpStatus === 403 || httpStatus === 400) {
+        return { status: 'expired' };
+      }
+      return { status: 'transient' };
     } finally {
       refreshPromise = null;
     }
@@ -107,17 +118,19 @@ apiClient.interceptors.response.use(
 
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
       originalRequest._retry = true;
-      const newAccess = await refreshAccessTokenOnce();
-      if (newAccess) {
-        originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+      const refreshResult = await refreshAccessTokenOnce();
+      if (refreshResult.status === 'ok') {
+        originalRequest.headers.Authorization = `Bearer ${refreshResult.accessToken}`;
         return apiClient(originalRequest);
       }
 
-      // Refresh thất bại -> Xóa phiên đăng nhập và thông báo AuthContext chuyển về màn hình Login
-      const hadToken = Boolean(await getAccessToken() || await getRefreshToken());
-      await clearAuthData();
-      if (hadToken) {
-        notifyAuthExpired();
+      if (refreshResult.status === 'expired') {
+        // Refresh token hết hạn thật -> Xóa phiên đăng nhập và thông báo AuthContext chuyển về màn hình Login
+        const hadToken = Boolean((await getAccessToken()) || (await getRefreshToken()));
+        await clearAuthData();
+        if (hadToken) {
+          notifyAuthExpired();
+        }
       }
     }
     return Promise.reject(error);

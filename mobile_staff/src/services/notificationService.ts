@@ -86,3 +86,112 @@ export async function unregisterPushNotification(token: string): Promise<void> {
     console.warn('[PUSH_SERVICE] Lỗi hủy đăng ký push token:', err);
   }
 }
+
+export type StaffTabRoute =
+  | '/(tabs)/housekeeping'
+  | '/(tabs)/services'
+  | '/(tabs)/transport'
+  | '/(tabs)/maintenance'
+  | '/(tabs)/lost_found'
+  | '/(tabs)/profile';
+
+/**
+ * Xác định tab đích khi nhân viên chạm thông báo (dùng chung cho cả OS Push lẫn NotificationBell),
+ * đồng thời tôn trọng phân quyền hiển thị tab theo RBAC.
+ */
+export function resolveNotificationRoute(
+  payload: {
+    title?: string | null;
+    message?: string | null;
+    body?: string | null;
+    notification_type?: string | null;
+    type?: string | null;
+    action_url?: string | null;
+    screen?: string | null;
+    tab?: string | null;
+  },
+  user?: { role?: string | null; is_superuser?: boolean } | null
+): StaffTabRoute {
+  const role = user?.role || '';
+  const isFullOps =
+    Boolean(user?.is_superuser) ||
+    ['admin', 'owner', 'manager', 'receptionist'].includes(role);
+  const canMaintenance = isFullOps || role === 'technician';
+  const canLostFound = isFullOps || ['housekeeper', 'service_staff'].includes(role);
+  const canTransport = isFullOps || role === 'service_staff';
+  const canServices = isFullOps || ['service_staff', 'housekeeper', 'cashier'].includes(role);
+
+  const fallbackRoute: StaffTabRoute =
+    role === 'service_staff'
+      ? '/(tabs)/services'
+      : role === 'technician'
+      ? '/(tabs)/maintenance'
+      : '/(tabs)/housekeeping';
+
+  const pick = (target: StaffTabRoute, allowed: boolean): StaffTabRoute =>
+    allowed ? target : fallbackRoute;
+
+  const combined = [
+    payload.title,
+    payload.message,
+    payload.body,
+    payload.action_url,
+    payload.screen,
+    payload.tab,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  const type = String(payload.notification_type || payload.type || '').toLowerCase();
+
+  // 1. Kỹ thuật & Bảo trì
+  if (
+    combined.includes('bảo trì') ||
+    combined.includes('hỏng') ||
+    combined.includes('sửa') ||
+    type === 'maintenance' ||
+    combined.includes('maintenance')
+  ) {
+    return pick('/(tabs)/maintenance', canMaintenance);
+  }
+
+  // 2. Đồ thất lạc / bỏ quên
+  if (
+    combined.includes('thất lạc') ||
+    combined.includes('bỏ quên') ||
+    combined.includes('tài sản') ||
+    type === 'lost_found' ||
+    combined.includes('lost-found') ||
+    combined.includes('lost_found')
+  ) {
+    return pick('/(tabs)/lost_found', canLostFound);
+  }
+
+  // 3. Đội xe / Đưa đón sân bay
+  if (
+    /(?:^|[\s\-\/(\[])xe(?=$|[\s\-\/)\],.!?])/i.test(combined) ||
+    combined.includes('đưa đón') ||
+    combined.includes('transfer') ||
+    combined.includes('sân bay') ||
+    type === 'transport' ||
+    combined.includes('transport')
+  ) {
+    return pick('/(tabs)/transport', canTransport);
+  }
+
+  // 4. Dịch vụ F&B, Spa, Giặt là
+  if (
+    combined.includes('f&b') ||
+    combined.includes('spa') ||
+    combined.includes('món') ||
+    combined.includes('giặt') ||
+    combined.includes('phục vụ') ||
+    type === 'service' ||
+    combined.includes('service')
+  ) {
+    return pick('/(tabs)/services', canServices);
+  }
+
+  // 5. Buồng phòng / Minibar / Check-in / Check-out
+  return fallbackRoute;
+}

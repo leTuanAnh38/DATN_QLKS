@@ -144,6 +144,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await clearPushToken();
       }
     } catch {}
+    try {
+      await apiClient.post('/users/logout/', {}, { timeout: 4000 });
+    } catch {}
     await clearAuthData();
     setUser(null);
     setToken(null);

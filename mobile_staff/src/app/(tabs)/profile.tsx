@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as SecureStore from 'expo-secure-store';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme, resolveMobileMediaUrl } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
 import apiClient from '../../api/client';
 import NotificationBell from '../../components/NotificationBell';
 import CustomerCrmModal from '../../components/CustomerCrmModal';
@@ -33,15 +34,19 @@ import {
   StaffDirectoryModal,
   createProfileStyles,
 } from '../../components/profile';
+import { getHandoverStorageKey } from '../../components/profile/HandoverNoteModal';
 import { useOfflineQueueCount, clearOfflineQueue } from '../../services/offlineQueue';
 import { hasStaffPermission } from '../../utils/permissions';
 
 export default function ProfileScreen() {
   const { user, logout, apiUrl, updateServerUrl, refreshProfile } = useAuth();
   const { isDark, colors, hotelStars, hotelName, refreshHotelSettings, setThemeMode } = useAppTheme();
+  const { showToast } = useToast();
   const userRole = user?.role || '';
   const isExecutive = Boolean(
-    user?.is_superuser || ['admin', 'owner', 'manager'].includes(userRole)
+    user?.is_superuser ||
+      ['admin', 'owner', 'manager'].includes(userRole) ||
+      hasStaffPermission(user, 'reports', 'read')
   );
   const canViewStaffDirectory = Boolean(
     user?.is_superuser || ['admin', 'owner', 'manager', 'receptionist'].includes(userRole)
@@ -202,16 +207,19 @@ export default function ProfileScreen() {
     }
   };
 
-  const loadHandoverNote = async () => {
+  const loadHandoverNote = async (targetUserId?: number | null) => {
     try {
+      const storageKey = getHandoverStorageKey(targetUserId);
       const saved =
         Platform.OS === 'web'
           ? typeof window !== 'undefined' && window.localStorage
-            ? window.localStorage.getItem('staff_shift_handover_note')
+            ? window.localStorage.getItem(storageKey)
             : null
-          : await SecureStore.getItemAsync('staff_shift_handover_note');
-      if (saved) setHandoverNote(saved);
-    } catch {}
+          : await SecureStore.getItemAsync(storageKey);
+      setHandoverNote(saved || '');
+    } catch {
+      setHandoverNote('');
+    }
   };
 
   // Modal Cấu Hình Máy Chủ API
@@ -289,10 +297,10 @@ export default function ProfileScreen() {
   useEffect(() => {
     refreshProfile();
     measureLatency();
-    loadHandoverNote();
   }, []);
 
   useEffect(() => {
+    loadHandoverNote(user?.id);
     if (user?.role) {
       fetchShiftKpi();
     }
@@ -464,7 +472,13 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#F59E0B" />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#F59E0B"
+            colors={['#F59E0B']}
+            progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+          />
         }
       >
         {/* 1. Thẻ Căn Cước Nhân Viên & Hiệu Suất Ca Trực (Master Staff Badge) */}
@@ -485,6 +499,7 @@ export default function ProfileScreen() {
                 onPress={handleChangeAvatar}
                 disabled={uploadingAvatar}
                 activeOpacity={0.8}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
                 {uploadingAvatar ? (
                   <ActivityIndicator size="small" color="#0A0F1D" />
@@ -870,7 +885,7 @@ export default function ProfileScreen() {
           await updateServerUrl(url);
           await Promise.all([refreshHotelSettings(), measureLatency()]);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          Alert.alert('Thành công', `Đã cập nhật máy chủ:\n${url}`);
+          showToast(`Đã kết nối máy chủ: ${url}`, 'success');
         }}
       />
 
@@ -878,6 +893,7 @@ export default function ProfileScreen() {
       <HandoverNoteModal
         visible={handoverModalVisible}
         onClose={() => setHandoverModalVisible(false)}
+        userId={user?.id}
         handoverNote={handoverNote}
         onSaveSuccess={(saved) => setHandoverNote(saved)}
       />

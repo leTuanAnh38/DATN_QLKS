@@ -20,6 +20,7 @@ import { safeOpenUrl } from '../../utils/linking';
 import { useFocusPolling } from '../../hooks/use-focus-polling';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
 import NotificationBell from '../../components/NotificationBell';
 import { LostFoundListSkeleton } from '../../components/SkeletonLoader';
 import { enqueueOfflineAction } from '../../services/offlineQueue';
@@ -35,6 +36,7 @@ import {
 export default function LostFoundScreen() {
   const { user } = useAuth();
   const { colors, isDark, hotelStars, hotelName } = useAppTheme();
+  const { showToast } = useToast();
   const userRole = user?.role || '';
   const canCreateLostItem = Boolean(user?.is_superuser || userRole !== 'cashier');
   // Khớp Backend lost_found_views.py: chỉ Lễ tân, Quản lý, Chủ, Admin được bàn giao trả khách
@@ -198,7 +200,7 @@ export default function LostFoundScreen() {
         status: 'contacted',
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('Đã cập nhật', `Đã đánh dấu đã liên hệ báo khách cho đồ #${item.tracking_code}!`);
+      showToast(`Đã đánh dấu liên hệ khách cho #${item.tracking_code}`, 'success');
       fetchLostItems();
     } catch (err: any) {
       if (!err?.response) {
@@ -353,7 +355,6 @@ export default function LostFoundScreen() {
             placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')} style={{ padding: 6 }}>
@@ -579,7 +580,13 @@ export default function LostFoundScreen() {
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderFooter}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#F59E0B"
+              colors={['#F59E0B']}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
           }
         />
       )}

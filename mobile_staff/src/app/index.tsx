@@ -7,7 +7,7 @@ import { useAppTheme } from '../contexts/ThemeContext';
 
 export default function IndexRedirect() {
   const { user, token, isLoading } = useAuth();
-  const { colors, hotelName, hotelLogoUrl } = useAppTheme();
+  const { colors, isDark, hotelName, hotelLogoUrl } = useAppTheme();
   const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {
@@ -35,7 +35,12 @@ export default function IndexRedirect() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.logoBadge, showDynamicLogo && styles.logoBadgeImage]}>
+      <View
+        style={[
+          styles.logoBadge,
+          (showDynamicLogo || !isDark) && styles.logoBadgeImage,
+        ]}
+      >
         {showDynamicLogo ? (
           <Image
             source={{ uri: hotelLogoUrl! }}

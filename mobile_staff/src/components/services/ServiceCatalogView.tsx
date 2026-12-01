@@ -293,7 +293,6 @@ export const ServiceCatalogView: React.FC<ServiceCatalogViewProps> = ({
           placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
           value={catalogSearchText}
           onChangeText={setCatalogSearchText}
-          clearButtonMode="while-editing"
         />
         {catalogSearchText ? (
           <TouchableOpacity onPress={() => setCatalogSearchText('')} style={{ padding: 8 }}>
@@ -328,7 +327,13 @@ export const ServiceCatalogView: React.FC<ServiceCatalogViewProps> = ({
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderCatalogFooter}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#F59E0B"
+              colors={['#F59E0B']}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
           }
         />
       )}

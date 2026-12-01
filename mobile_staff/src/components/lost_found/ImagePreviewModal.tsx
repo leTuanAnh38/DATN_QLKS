@@ -1,5 +1,6 @@
 import React from 'react';
 import { Modal, View, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 export interface ImagePreviewModalProps {
@@ -8,13 +9,19 @@ export interface ImagePreviewModalProps {
 }
 
 export const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({ imageUrl, onClose }) => {
+  const insets = useSafeAreaInsets();
   if (!imageUrl) return null;
 
   return (
     <Modal visible={Boolean(imageUrl)} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.fullImageOverlay}>
-        <TouchableOpacity style={styles.fullImageCloseBtn} onPress={onClose} activeOpacity={0.8}>
-          <Ionicons name="close-circle" size={32} color="#FFF" />
+        <TouchableOpacity
+          style={[styles.fullImageCloseBtn, { top: Math.max(insets.top + 12, 24) }]}
+          onPress={onClose}
+          activeOpacity={0.8}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Ionicons name="close-circle" size={34} color="#FFF" />
         </TouchableOpacity>
         <Image source={{ uri: imageUrl }} style={styles.fullImage} resizeMode="contain" />
       </View>
@@ -32,7 +39,6 @@ const styles = StyleSheet.create({
   },
   fullImageCloseBtn: {
     position: 'absolute',
-    top: 50,
     right: 20,
     zIndex: 10,
   },
@@ -41,4 +47,3 @@ const styles = StyleSheet.create({
     height: '80%',
   },
 });
-

@@ -20,6 +20,8 @@ import { safeOpenUrl } from '../../utils/linking';
 import { useFocusPolling } from '../../hooks/use-focus-polling';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { hasStaffPermission } from '../../utils/permissions';
 import NotificationBell from '../../components/NotificationBell';
 import CustomerCrmModal from '../../components/CustomerCrmModal';
@@ -50,6 +52,8 @@ import {
 export default function ServicesScreen() {
   const { user } = useAuth();
   const { colors, isDark, hotelStars, hotelName } = useAppTheme();
+  const { showToast } = useToast();
+  const { setTabBadge } = useNotifications();
   const routeParams = useLocalSearchParams<{ openCreate?: string; roomId?: string; reqTs?: string }>();
   const lastHandledReqTsRef = useRef<string | null>(null);
   const userRole = user?.role || '';
@@ -141,13 +145,17 @@ export default function ServicesScreen() {
         (it: any) => !isTransportService(it) && !isHousekeepingService(it)
       );
       setOrders(validOrders);
+      setTabBadge(
+        'services',
+        validOrders.filter((o: any) => o.status === 'pending').length
+      );
     } catch (err: any) {
       console.warn('Lỗi tải danh sách dịch vụ:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [setTabBadge]);
 
   useEffect(() => {
     setLoading(true);
@@ -435,10 +443,6 @@ export default function ServicesScreen() {
   const [visibleOrdersCount, setVisibleOrdersCount] = useState(15);
   const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
 
-  // Infinite Scroll cho Danh mục Thực đơn
-  const [visibleCatalogCount, setVisibleCatalogCount] = useState(16);
-  const [loadingMoreCatalog, setLoadingMoreCatalog] = useState(false);
-
   useEffect(() => {
     setVisibleOrdersCount(15);
   }, [activeTab, searchQuery, orderCategoryFilter, selectedFloor, scopeFilter]);
@@ -490,7 +494,7 @@ export default function ServicesScreen() {
       const res = await apiClient.post(`/services/requests/${item.id}/claim/`);
       if (res.data.success) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert('Tiếp nhận thành công', `Bạn đã nhận phụ trách yêu cầu cho Phòng ${item.room_number}!`);
+        showToast(`Đã tiếp nhận yêu cầu cho Phòng ${item.room_number}`, 'success');
         await fetchOrders();
       }
     } catch (err: any) {
@@ -1408,7 +1412,6 @@ export default function ServicesScreen() {
                 placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                clearButtonMode="while-editing"
               />
               {searchQuery ? (
                 <TouchableOpacity onPress={() => setSearchQuery('')} style={{ padding: 6 }}>
@@ -1801,7 +1804,13 @@ export default function ServicesScreen() {
               }
               ListFooterComponent={renderOrdersFooter}
               refreshControl={
-                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor="#F59E0B"
+                  colors={['#F59E0B']}
+                  progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+                />
               }
             />
           )}

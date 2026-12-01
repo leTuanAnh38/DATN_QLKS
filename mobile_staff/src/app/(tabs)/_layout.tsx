@@ -6,12 +6,26 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import ConnectionBanner from '../../components/ConnectionBanner';
 
 export default function TabLayout() {
   const { user, token, isLoading } = useAuth();
   const { colors, isDark } = useAppTheme();
+  const { tabBadges } = useNotifications();
   const insets = useSafeAreaInsets();
+
+  const formatBadge = (count: number) => (count > 0 ? (count > 99 ? '99+' : count) : undefined);
+  const badgeStyle = {
+    backgroundColor: '#EF4444',
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800' as const,
+    minWidth: 17,
+    height: 17,
+    lineHeight: 16,
+    borderRadius: 9,
+  };
 
   // Auth Guard: Nếu phiên đăng nhập hết hạn hoặc chưa đăng nhập -> tự động điều hướng về màn hình Login
   if (!isLoading && (!token || !user)) {
@@ -55,10 +69,14 @@ export default function TabLayout() {
             shadowOpacity: isDark ? 0.4 : 0.08,
             shadowRadius: 12,
           },
+          tabBarAllowFontScaling: false,
+          tabBarItemStyle: {
+            paddingHorizontal: 0,
+          },
           tabBarLabelStyle: {
-            fontSize: isFullOpsRole ? 10 : 11.5,
+            fontSize: isFullOpsRole ? 10 : 11,
             fontWeight: '700',
-            letterSpacing: isFullOpsRole ? 0 : 0.2,
+            letterSpacing: 0,
             marginTop: 2,
           },
         }}
@@ -74,6 +92,8 @@ export default function TabLayout() {
           options={{
             title: 'Phòng',
             href: canAccessHousekeeping ? undefined : null,
+            tabBarBadge: formatBadge(tabBadges.housekeeping),
+            tabBarBadgeStyle: badgeStyle,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'bed' : 'bed-outline'}
@@ -106,6 +126,8 @@ export default function TabLayout() {
           options={{
             title: 'Đội xe',
             href: canAccessTransport ? undefined : null,
+            tabBarBadge: formatBadge(tabBadges.transport),
+            tabBarBadgeStyle: badgeStyle,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'car-sport' : 'car-sport-outline'}
@@ -122,6 +144,8 @@ export default function TabLayout() {
           options={{
             title: 'Dịch vụ',
             href: canAccessServices ? undefined : null,
+            tabBarBadge: formatBadge(tabBadges.services),
+            tabBarBadgeStyle: badgeStyle,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'restaurant' : 'restaurant-outline'}
@@ -138,6 +162,8 @@ export default function TabLayout() {
           options={{
             title: 'Kỹ thuật',
             href: canAccessMaintenance ? undefined : null,
+            tabBarBadge: formatBadge(tabBadges.maintenance),
+            tabBarBadgeStyle: badgeStyle,
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'construct' : 'construct-outline'}

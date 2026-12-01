@@ -19,6 +19,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAuth } from '../contexts/AuthContext';
 import { useAppTheme } from '../contexts/ThemeContext';
+import { useToast } from '../contexts/ToastContext';
+import { DEFAULT_API_URL } from '../api/config';
+
+const VALID_URL_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
 
 interface DemoAccount {
   label: string;
@@ -36,9 +40,11 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
 export default function LoginScreen() {
   const { login, apiUrl, updateServerUrl } = useAuth();
   const { colors, isDark, hotelName, hotelLogoUrl, refreshHotelSettings } = useAppTheme();
+  const { showToast } = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showDemoAccounts, setShowDemoAccounts] = useState(__DEV__);
   const [loading, setLoading] = useState(false);
   const [logoError, setLogoError] = useState(false);
   const passwordInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -87,12 +93,20 @@ export default function LoginScreen() {
   };
 
   const handleSaveUrl = async () => {
-    if (!tempUrl.trim()) return;
-    await updateServerUrl(tempUrl.trim());
+    const clean = tempUrl.trim().replace(/\/+$/, '');
+    if (!clean) {
+      Alert.alert('Lỗi', 'URL máy chủ không được để trống.');
+      return;
+    }
+    if (!VALID_URL_REGEX.test(clean)) {
+      Alert.alert('URL không hợp lệ', 'Vui lòng nhập đường dẫn bắt đầu bằng https:// hoặc http://');
+      return;
+    }
+    await updateServerUrl(clean);
     await refreshHotelSettings();
     setModalVisible(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert('Thành công', `Đã cập nhật máy chủ:\n${tempUrl.trim()}`);
+    showToast(`Đã cập nhật máy chủ API`, 'success');
   };
 
   return (
@@ -247,42 +261,60 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
-            {/* Chọn nhanh tài khoản mẫu */}
+            {/* Chọn nhanh tài khoản mẫu (mặc định thu gọn ở bản phát hành cho giao diện chuyên nghiệp) */}
             <View style={[styles.demoSection, !isDark && { borderTopColor: '#F1F5F9' }]}>
-              <Text style={[styles.demoSectionTitle, !isDark && { color: '#64748B' }]}>Chọn nhanh ca trực thử nghiệm (1 chạm):</Text>
-              <View style={styles.demoChipsContainer}>
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <TouchableOpacity
-                    key={acc.username}
-                    style={[
-                      styles.demoChip,
-                      !isDark && {
-                        backgroundColor: username === acc.username ? 'rgba(245, 158, 11, 0.12)' : '#F8FAFC',
-                        borderColor: username === acc.username ? '#F59E0B' : '#E2E8F0',
-                      },
-                      username === acc.username && isDark && styles.demoChipActive,
-                    ]}
-                    onPress={() => selectDemoAccount(acc)}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={acc.icon}
-                      size={14}
-                      color={username === acc.username ? '#F59E0B' : (isDark ? '#94A3B8' : '#64748B')}
-                      style={{ marginRight: 6 }}
-                    />
-                    <Text
+              <TouchableOpacity
+                style={styles.demoToggleRow}
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setShowDemoAccounts((v) => !v);
+                }}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.demoSectionTitle, { marginBottom: 0 }, !isDark && { color: '#64748B' }]}>
+                  Tài khoản ca trực thử nghiệm (Demo)
+                </Text>
+                <Ionicons
+                  name={showDemoAccounts ? 'chevron-up' : 'chevron-down'}
+                  size={15}
+                  color={isDark ? '#94A3B8' : '#64748B'}
+                />
+              </TouchableOpacity>
+              {showDemoAccounts && (
+                <View style={[styles.demoChipsContainer, { marginTop: 10 }]}>
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <TouchableOpacity
+                      key={acc.username}
                       style={[
-                        styles.demoChipText,
-                        !isDark && { color: username === acc.username ? '#D97706' : '#334155' },
-                        username === acc.username && isDark && styles.demoChipTextActive,
+                        styles.demoChip,
+                        !isDark && {
+                          backgroundColor: username === acc.username ? 'rgba(245, 158, 11, 0.12)' : '#F8FAFC',
+                          borderColor: username === acc.username ? '#F59E0B' : '#E2E8F0',
+                        },
+                        username === acc.username && isDark && styles.demoChipActive,
                       ]}
+                      onPress={() => selectDemoAccount(acc)}
+                      activeOpacity={0.7}
                     >
-                      {acc.label}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
+                      <Ionicons
+                        name={acc.icon}
+                        size={14}
+                        color={username === acc.username ? '#F59E0B' : (isDark ? '#94A3B8' : '#64748B')}
+                        style={{ marginRight: 6 }}
+                      />
+                      <Text
+                        style={[
+                          styles.demoChipText,
+                          !isDark && { color: username === acc.username ? '#D97706' : '#334155' },
+                          username === acc.username && isDark && styles.demoChipTextActive,
+                        ]}
+                      >
+                        {acc.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
             </View>
 
             <Text style={[styles.apiUrlNote, !isDark && { color: '#64748B' }]} numberOfLines={1}>
@@ -299,7 +331,10 @@ export default function LoginScreen() {
         animationType="fade"
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={[styles.modalOverlay, !isDark && { backgroundColor: 'rgba(15, 23, 42, 0.45)' }]}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={[styles.modalOverlay, !isDark && { backgroundColor: 'rgba(15, 23, 42, 0.45)' }]}
+        >
           <View style={[styles.modalContent, !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0', shadowColor: '#64748B' }]}>
             <View style={styles.modalHeader}>
               <Ionicons name="cloud-done-outline" size={24} color="#F59E0B" />
@@ -313,13 +348,22 @@ export default function LoginScreen() {
               style={[styles.modalInput, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', color: '#0F172A' }]}
               value={tempUrl}
               onChangeText={setTempUrl}
-              placeholder="https://backend-production-59387ae6.up.railway.app/api"
+              placeholder={DEFAULT_API_URL}
               placeholderTextColor={isDark ? "#64748B" : "#94A3B8"}
               autoCapitalize="none"
               autoCorrect={false}
+              keyboardType="url"
             />
 
             <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.modalResetBtn}
+                onPress={() => setTempUrl(DEFAULT_API_URL)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.modalResetText}>Mặc định</Text>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }} />
               <TouchableOpacity
                 style={[styles.modalCancelBtn, !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}
                 onPress={() => setModalVisible(false)}
@@ -336,7 +380,7 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -504,10 +548,16 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   demoSection: {
-    marginTop: 20,
-    paddingTop: 16,
+    marginTop: 18,
+    paddingTop: 14,
     borderTopWidth: 1,
     borderTopColor: '#1F2937',
+  },
+  demoToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
   },
   demoSectionTitle: {
     fontSize: 11,
@@ -589,8 +639,18 @@ const styles = StyleSheet.create({
   },
   modalButtons: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
+  },
+  modalResetBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  modalResetText: {
+    color: '#38BDF8',
+    fontSize: 12,
+    fontWeight: '700',
   },
   modalCancelBtn: {
     paddingHorizontal: 16,

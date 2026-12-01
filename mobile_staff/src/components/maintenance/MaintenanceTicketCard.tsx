@@ -215,18 +215,34 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
 
       {/* Cảnh báo SOP gọn 1 dòng: Phòng có khách lưu trú */}
       {isOccupied && !isCancelled && (
-        <View style={[styles.sopAlertBanner, { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }]}>
-          <Ionicons name="warning" size={13} color="#F59E0B" style={{ marginRight: 6 }} />
-          <Text style={[styles.sopBannerText, { flex: 1 }]} numberOfLines={1}>
+        <View
+          style={[
+            styles.sopAlertBanner,
+            { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 },
+            !isDark && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' },
+          ]}
+        >
+          <Ionicons name="warning" size={13} color={isDark ? '#F59E0B' : '#B45309'} style={{ marginRight: 6 }} />
+          <Text
+            style={[styles.sopBannerText, { flex: 1 }, !isDark && { color: '#92400E' }]}
+            numberOfLines={1}
+          >
             SOP {hotelStars}★ • Có khách{item.guest_name ? ` (${item.guest_name})` : ''} • Gõ cửa 3 lần trước khi vào
           </Text>
         </View>
       )}
 
       {isCleaning && !isOccupied && !isCancelled && (
-        <View style={styles.cleaningStatusBanner}>
-          <Ionicons name="sparkles" size={12} color="#F59E0B" style={{ marginRight: 5 }} />
-          <Text style={styles.cleaningStatusText}>Buồng phòng đang dọn dẹp</Text>
+        <View
+          style={[
+            styles.cleaningStatusBanner,
+            !isDark && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' },
+          ]}
+        >
+          <Ionicons name="sparkles" size={12} color={isDark ? '#F59E0B' : '#B45309'} style={{ marginRight: 5 }} />
+          <Text style={[styles.cleaningStatusText, !isDark && { color: '#92400E' }]}>
+            Buồng phòng đang dọn dẹp
+          </Text>
         </View>
       )}
 

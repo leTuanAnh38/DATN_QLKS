@@ -545,6 +545,8 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                   refreshing={refreshing}
                   onRefresh={() => fetchEmployees(true)}
                   tintColor="#F59E0B"
+                  colors={['#F59E0B']}
+                  progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
                 />
               }
               renderItem={({ item }) => {

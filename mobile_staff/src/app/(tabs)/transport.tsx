@@ -8,7 +8,6 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
-  Linking,
   TextInput,
   Platform,
 } from 'react-native';
@@ -17,9 +16,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
+import { safeOpenUrl } from '../../utils/linking';
 import { useFocusPolling } from '../../hooks/use-focus-polling';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import NotificationBell from '../../components/NotificationBell';
 import AssignStaffModal, { AssignableStaff, getStaffDisplayName } from '../../components/AssignStaffModal';
 import { TransportListSkeleton } from '../../components/SkeletonLoader';
@@ -37,6 +39,8 @@ import {
 export default function TransportScreen() {
   const { user } = useAuth();
   const { colors, isDark, hotelStars, hotelName } = useAppTheme();
+  const { showToast } = useToast();
+  const { setTabBadge } = useNotifications();
   const routeParams = useLocalSearchParams<{ openCreate?: string; bookingId?: string; reqTs?: string }>();
   const lastHandledReqTsRef = useRef<string | null>(null);
   const canOperateTransport = Boolean(
@@ -86,14 +90,19 @@ export default function TransportScreen() {
       const res = await apiClient.get('/services/requests/?category_type=transport&no_page=true');
       const data = res.data;
       const list = data.results || data.requests || data.data || [];
-      setRequests(Array.isArray(list) ? list : []);
+      const arr = Array.isArray(list) ? list : [];
+      setRequests(arr);
+      setTabBadge(
+        'transport',
+        arr.filter((r: any) => r.status === 'pending').length
+      );
     } catch (err: any) {
       console.warn('Lỗi tải cuốc xe vận chuyển:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [setTabBadge]);
 
   useEffect(() => {
     setLoading(true);
@@ -247,7 +256,7 @@ export default function TransportScreen() {
       const res = await apiClient.post(`/services/requests/${item.id}/claim/`);
       if (res.data.success) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert('Thành công', `Bạn đã tiếp nhận cuốc xe cho khách ${item.guest_name}!`);
+        showToast(`Đã tiếp nhận cuốc xe cho khách ${item.guest_name}`, 'success');
         fetchTransportRequests();
       }
     } catch (err: any) {
@@ -324,19 +333,6 @@ export default function TransportScreen() {
     }
   };
 
-  const safeOpenUrl = async (url: string, fallbackError: string) => {
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (!supported) {
-        Alert.alert('Không hỗ trợ', fallbackError);
-        return;
-      }
-      await Linking.openURL(url);
-    } catch {
-      Alert.alert('Lỗi', fallbackError);
-    }
-  };
-
   const callGuest = (phone: string) => {
     if (!phone) {
       Alert.alert('Thông báo', 'Khách hàng chưa cung cấp số điện thoại.');
@@ -348,7 +344,11 @@ export default function TransportScreen() {
   // Chỉ đường GPS bản đồ tối ưu cho iPhone (Apple Maps) & Android (Google Maps)
   const openMapNavigation = (destination: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const query = encodeURIComponent(destination || 'Sân bay quốc tế Đà Nẵng');
+    const cleaned = (destination || '')
+      .split(/\s*(?:→|->)\s*/)
+      .map((s) => s.trim())
+      .filter(Boolean)[0];
+    const query = encodeURIComponent(cleaned || 'Sân bay quốc tế Đà Nẵng');
     const url = Platform.select({
       ios: `http://maps.apple.com/?daddr=${query}`,
       android: `google.navigation:q=${query}`,
@@ -632,7 +632,6 @@ export default function TransportScreen() {
             placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')} style={{ padding: 6 }}>
@@ -736,7 +735,13 @@ export default function TransportScreen() {
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderFooter}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#F59E0B"
+              colors={['#F59E0B']}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
           }
         />
       )}

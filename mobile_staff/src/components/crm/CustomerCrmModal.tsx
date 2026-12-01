@@ -7,6 +7,7 @@ import {
   Animated,
   PanResponder,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
@@ -22,6 +23,7 @@ export default function CustomerCrmModal({
   initialGuestId,
 }: CustomerCrmModalProps) {
   const { isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const [guests, setGuests] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -131,7 +133,7 @@ export default function CustomerCrmModal({
         <Animated.View
           style={[
             styles.modalContent,
-            { transform: [{ translateY }] },
+            { paddingBottom: Math.max(insets.bottom + 8, 16), transform: [{ translateY }] },
             !isDark && {
               backgroundColor: '#FFFFFF',
               borderTopColor: '#E2E8F0',

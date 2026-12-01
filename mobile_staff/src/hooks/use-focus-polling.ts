@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { subscribeQueueSynced } from '../services/offlineQueue';
 
 /**
  * Polling chỉ chạy khi màn hình đang được hiển thị (focus) VÀ app đang ở foreground.
@@ -44,9 +45,14 @@ export function useFocusPolling(callback: () => void, intervalMs: number) {
         }
       });
 
+      const unsubQueue = subscribeQueueSynced(() => {
+        savedCallback.current();
+      });
+
       return () => {
         stop();
         sub.remove();
+        unsubQueue();
       };
     }, [intervalMs])
   );

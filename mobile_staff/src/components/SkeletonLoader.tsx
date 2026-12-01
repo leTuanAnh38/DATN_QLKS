@@ -7,6 +7,7 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
+import { useAppTheme } from '../contexts/ThemeContext';
 
 interface SkeletonProps {
   width?: DimensionValue;
@@ -24,6 +25,7 @@ export function SkeletonBlock({
   borderRadius = 8,
   style,
 }: SkeletonProps) {
+  const { isDark } = useAppTheme();
   const pulseAnim = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function SkeletonBlock({
           width,
           height,
           borderRadius,
-          backgroundColor: '#334155',
+          backgroundColor: isDark ? '#334155' : '#CBD5E1',
           opacity: pulseAnim,
         },
         style,
@@ -61,14 +63,25 @@ export function SkeletonBlock({
   );
 }
 
+function useSkeletonCardStyle() {
+  const { isDark } = useAppTheme();
+  return !isDark
+    ? {
+        backgroundColor: '#FFFFFF',
+        borderColor: '#E2E8F0',
+      }
+    : undefined;
+}
+
 /**
  * Skeleton dạng Lưới 2 cột cho màn hình Buồng phòng (Housekeeping)
  */
 export function RoomGridSkeleton() {
+  const lightCard = useSkeletonCardStyle();
   return (
     <View style={styles.gridContainer}>
       {[1, 2, 3, 4, 5, 6].map((i) => (
-        <View key={i} style={styles.roomCardSkeleton}>
+        <View key={i} style={[styles.roomCardSkeleton, lightCard]}>
           {/* Header phòng: Số phòng + Status badge */}
           <View style={styles.rowBetween}>
             <SkeletonBlock width={52} height={24} borderRadius={8} />
@@ -96,10 +109,11 @@ export function RoomGridSkeleton() {
  * Skeleton dạng Danh sách cho màn hình Đơn dịch vụ F&B / Spa / Laundry (Services)
  */
 export function ServiceListSkeleton() {
+  const lightCard = useSkeletonCardStyle();
   return (
     <View style={styles.listContainer}>
       {[1, 2, 3].map((i) => (
-        <View key={i} style={styles.cardSkeleton}>
+        <View key={i} style={[styles.cardSkeleton, lightCard]}>
           {/* Header: Phòng + Status Pill */}
           <View style={styles.rowBetween}>
             <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
@@ -137,10 +151,11 @@ export function ServiceListSkeleton() {
  * Skeleton dạng Danh sách cho màn hình Kỹ thuật & Bảo trì (Maintenance)
  */
 export function MaintenanceListSkeleton() {
+  const lightCard = useSkeletonCardStyle();
   return (
     <View style={styles.listContainer}>
       {[1, 2, 3].map((i) => (
-        <View key={i} style={styles.cardSkeleton}>
+        <View key={i} style={[styles.cardSkeleton, lightCard]}>
           {/* Header: Phòng + Mức độ gấp */}
           <View style={styles.rowBetween}>
             <SkeletonBlock width={80} height={22} borderRadius={8} />
@@ -174,10 +189,11 @@ export function MaintenanceListSkeleton() {
  * Skeleton dạng Danh sách cho màn hình Đội xe (Transport)
  */
 export function TransportListSkeleton() {
+  const lightCard = useSkeletonCardStyle();
   return (
     <View style={styles.listContainer}>
       {[1, 2, 3].map((i) => (
-        <View key={i} style={styles.cardSkeleton}>
+        <View key={i} style={[styles.cardSkeleton, lightCard]}>
           {/* Header */}
           <View style={styles.rowBetween}>
             <SkeletonBlock width={70} height={22} borderRadius={8} />
@@ -212,10 +228,11 @@ export function TransportListSkeleton() {
  * Skeleton dạng Danh sách cho màn hình Đồ Thất Lạc (Lost & Found)
  */
 export function LostFoundListSkeleton() {
+  const lightCard = useSkeletonCardStyle();
   return (
     <View style={styles.listContainer}>
       {[1, 2, 3].map((i) => (
-        <View key={i} style={styles.cardSkeleton}>
+        <View key={i} style={[styles.cardSkeleton, lightCard]}>
           <View style={styles.rowBetween}>
             <SkeletonBlock width={80} height={22} borderRadius={8} />
             <SkeletonBlock width={90} height={22} borderRadius={10} />

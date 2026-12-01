@@ -20,6 +20,8 @@ import { useFocusPolling } from '../../hooks/use-focus-polling';
 import { MAINTENANCE_ISSUE_TYPES } from '../../constants/maintenance';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import NotificationBell from '../../components/NotificationBell';
 import AssignStaffModal, { AssignableStaff, getStaffDisplayName } from '../../components/AssignStaffModal';
 import { MaintenanceListSkeleton } from '../../components/SkeletonLoader';
@@ -35,6 +37,8 @@ import {
 export default function MaintenanceScreen() {
   const { user } = useAuth();
   const { colors, isDark, hotelStars, hotelName } = useAppTheme();
+  const { showToast } = useToast();
+  const { setTabBadge } = useNotifications();
   const routeParams = useLocalSearchParams<{ roomNumber?: string; reqTs?: string }>();
   const lastHandledRoomTsRef = useRef<string | null>(null);
   // Khớp web (RoomManagement.canCompleteMaintenance): chỉ Kỹ thuật & quản lý mới được nghiệm thu phiếu
@@ -79,14 +83,19 @@ export default function MaintenanceScreen() {
     try {
       const res = await apiClient.get('/rooms/maintenance-tickets/');
       const list = res.data.results || res.data.tickets || res.data.data || res.data || [];
-      setTickets(Array.isArray(list) ? list : []);
+      const arr = Array.isArray(list) ? list : [];
+      setTickets(arr);
+      setTabBadge(
+        'maintenance',
+        arr.filter((t: any) => t.status === 'fixing').length
+      );
     } catch (err: any) {
       console.warn('Lỗi tải phiếu bảo trì:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [setTabBadge]);
 
   useEffect(() => {
     setLoading(true);
@@ -329,7 +338,7 @@ export default function MaintenanceScreen() {
       const res = await apiClient.post(`/rooms/maintenance-tickets/${ticket.id}/claim/`);
       if (res.data.success) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        Alert.alert('Nhận việc thành công', res.data.message || `Bạn đã nhận phụ trách xử lý phiếu #${ticket.ticket_code}`);
+        showToast(res.data.message || `Đã nhận xử lý phiếu #${ticket.ticket_code}`, 'success');
         fetchTickets();
       }
     } catch (err: any) {
@@ -496,7 +505,6 @@ export default function MaintenanceScreen() {
             placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            clearButtonMode="while-editing"
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')} style={{ padding: 6 }}>
@@ -876,13 +884,22 @@ export default function MaintenanceScreen() {
           data={displayedTickets}
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
           contentContainerStyle={styles.listContainer}
           showsVerticalScrollIndicator={false}
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderFooter}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#F59E0B"
+              colors={['#F59E0B']}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
           }
         />
       )}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,74 +8,54 @@ import {
   FlatList,
   RefreshControl,
   ActivityIndicator,
-  Alert,
   Animated,
   Dimensions,
-  Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import apiClient from '../api/client';
-import { useFocusPolling } from '../hooks/use-focus-polling';
 import { useAuth } from '../contexts/AuthContext';
 import { useAppTheme } from '../contexts/ThemeContext';
+import { useNotifications, NotificationItem } from '../contexts/NotificationContext';
+import { useToast } from '../contexts/ToastContext';
+import { resolveNotificationRoute } from '../services/notificationService';
+
+export type { NotificationItem };
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.88, 380);
 
-export interface NotificationItem {
-  id: number;
-  title: string;
-  message: string;
-  notification_type: string;
-  is_read: boolean;
-  created_at: string;
-  action_url?: string;
-}
-
 export default function NotificationBell() {
   const { user } = useAuth();
   const { isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const { showToast } = useToast();
+  const {
+    notifications,
+    unreadCount,
+    loading,
+    fetchNotifications,
+    markAsRead,
+    markAllAsRead,
+    clearRead: clearReadFromCtx,
+  } = useNotifications();
   const [modalVisible, setModalVisible] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
+
+  const toggleExpand = (item: NotificationItem) => {
+    Haptics.selectionAsync();
+    if (!item.is_read) {
+      markAsRead(item.id);
+    }
+    setExpandedIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+  };
 
   // Animation trượt từ bên phải qua
   const slideAnim = useRef(new Animated.Value(DRAWER_WIDTH)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
-
-  // Tải danh sách thông báo & đếm chưa đọc
-  const fetchNotifications = useCallback(async (isSilent = false) => {
-    try {
-      if (!isSilent) setLoading(true);
-      const res = await apiClient.get('/notifications/', {
-        params: { page_size: 30 },
-      });
-      const data = res.data;
-      const list = data.results || data.data || [];
-      const unread = data.unread_count ?? list.filter((n: NotificationItem) => !n.is_read).length;
-
-      setNotifications(Array.isArray(list) ? list : []);
-      setUnreadCount(typeof unread === 'number' ? unread : 0);
-    } catch (e) {
-      console.warn('Lỗi lấy thông báo:', e);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchNotifications(true);
-  }, [fetchNotifications]);
-
-  // Tự động kiểm tra thông báo mới mỗi 15 giây (chỉ khi màn hình hiển thị & app ở foreground)
-  const pollNotifications = useCallback(() => fetchNotifications(true), [fetchNotifications]);
-  useFocusPolling(pollNotifications, 15000);
 
   const onOpenModal = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -115,144 +95,36 @@ export default function NotificationBell() {
     });
   };
 
-  const onRefresh = () => {
+  const onRefresh = async () => {
     setRefreshing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    fetchNotifications(true);
-  };
-
-  // Đánh dấu 1 thông báo đã đọc
-  const markAsRead = async (item: NotificationItem) => {
-    if (item.is_read) return;
-    try {
-      Haptics.selectionAsync();
-      // Optimistic update
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
-      await apiClient.patch(`/notifications/${item.id}/read/`);
-    } catch (e) {
-      console.warn('Lỗi đánh dấu đã đọc:', e);
-    }
+    await fetchNotifications(true);
+    setRefreshing(false);
   };
 
   // Điều hướng nhanh (Deep link) từ thông báo sang đúng màn hình chuyên trách (có kiểm tra quyền tab theo RBAC)
   const handleNotificationPress = (item: NotificationItem) => {
-    markAsRead(item);
+    if (!item.is_read) {
+      markAsRead(item.id);
+    }
     onCloseModal();
-
-    const role = user?.role || '';
-    const isFullOps =
-      Boolean(user?.is_superuser) ||
-      ['admin', 'owner', 'manager', 'receptionist'].includes(role);
-    const canMaintenance = isFullOps || role === 'technician';
-    const canLostFound = isFullOps || ['housekeeper', 'service_staff'].includes(role);
-    const canTransport = isFullOps || role === 'service_staff';
-    const canServices = isFullOps || ['service_staff', 'housekeeper', 'cashier'].includes(role);
-
-    const navigateIfAllowed = (
-      target: '/(tabs)/maintenance' | '/(tabs)/lost_found' | '/(tabs)/transport' | '/(tabs)/services' | '/(tabs)/housekeeping',
-      allowed: boolean
-    ) => {
-      if (allowed) {
-        router.push(target as any);
-      } else {
-        router.push('/(tabs)/housekeeping' as any);
-      }
-    };
-
-    const t = `${item.title || ''} ${item.message || ''} ${item.action_url || ''}`.toLowerCase();
-    const type = (item.notification_type || '').toLowerCase();
-
-    // 1. Kỹ thuật & Bảo trì
-    if (
-      t.includes('bảo trì') ||
-      t.includes('hỏng') ||
-      t.includes('sửa') ||
-      type === 'maintenance' ||
-      t.includes('maintenance')
-    ) {
-      navigateIfAllowed('/(tabs)/maintenance', canMaintenance);
-      return;
-    }
-
-    // 2. Đồ thất lạc / bỏ quên
-    if (
-      t.includes('thất lạc') ||
-      t.includes('bỏ quên') ||
-      t.includes('đồ thất lạc') ||
-      t.includes('đồ bỏ quên') ||
-      t.includes('tài sản') ||
-      type === 'lost_found' ||
-      t.includes('lost-found')
-    ) {
-      navigateIfAllowed('/(tabs)/lost_found', canLostFound);
-      return;
-    }
-
-    // 3. Đội xe / Đưa đón sân bay
-    if (
-      /(?:^|[\s\-\/(\[])xe(?=$|[\s\-\/)\],.!?])/i.test(t) ||
-      t.includes('đưa đón') ||
-      t.includes('transfer') ||
-      t.includes('sân bay') ||
-      type === 'transport' ||
-      t.includes('transport')
-    ) {
-      navigateIfAllowed('/(tabs)/transport', canTransport);
-      return;
-    }
-
-    // 4. Dịch vụ F&B, Spa, Giặt là
-    if (
-      t.includes('f&b') ||
-      t.includes('spa') ||
-      t.includes('món') ||
-      t.includes('giặt') ||
-      t.includes('phục vụ') ||
-      type === 'service' ||
-      t.includes('service')
-    ) {
-      navigateIfAllowed('/(tabs)/services', canServices);
-      return;
-    }
-
-    // 5. Buồng phòng / Kiểm tra phòng / Check-out
-    if (
-      t.includes('dọn') ||
-      t.includes('phòng') ||
-      t.includes('minibar') ||
-      type === 'room' ||
-      type === 'booking' ||
-      t.includes('housekeeping')
-    ) {
-      router.push('/(tabs)/housekeeping' as any);
-      return;
-    }
+    const targetRoute = resolveNotificationRoute(item, user);
+    router.push(targetRoute as any);
   };
 
-  // Đánh dấu tất cả đã đọc
-  const markAllAsRead = async () => {
+  const handleMarkAllAsRead = async () => {
     if (unreadCount === 0) return;
-    try {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
-      setUnreadCount(0);
-      await apiClient.patch('/notifications/read-all/');
-    } catch (e) {
-      console.warn('Lỗi đánh dấu tất cả đã đọc:', e);
-    }
+    await markAllAsRead();
+    showToast('Đã đánh dấu đọc tất cả thông báo', 'success');
   };
 
   // Dọn dẹp thông báo đã đọc
   const clearRead = async () => {
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      await apiClient.delete('/notifications/clear-read/');
-      fetchNotifications(false);
-    } catch (e) {
-      Alert.alert('Lỗi', 'Không thể dọn dẹp thông báo.');
+    const ok = await clearReadFromCtx();
+    if (ok) {
+      showToast('Đã dọn dẹp thông báo đã đọc', 'info');
+    } else {
+      showToast('Không thể dọn dẹp thông báo', 'error');
     }
   };
 
@@ -327,6 +199,7 @@ export default function NotificationBell() {
         ]}
         onPress={onOpenModal}
         activeOpacity={0.7}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
       >
         <Ionicons
           name={unreadCount > 0 ? 'notifications' : 'notifications-outline'}
@@ -363,7 +236,12 @@ export default function NotificationBell() {
           <Animated.View
             style={[
               styles.drawerContent,
-              { width: DRAWER_WIDTH, transform: [{ translateX: slideAnim }] },
+              {
+                width: DRAWER_WIDTH,
+                paddingTop: Math.max(insets.top + 12, 24),
+                paddingBottom: Math.max(insets.bottom + 14, 24),
+                transform: [{ translateX: slideAnim }],
+              },
               !isDark && {
                 backgroundColor: '#FFFFFF',
                 borderLeftColor: '#E2E8F0',
@@ -391,6 +269,7 @@ export default function NotificationBell() {
                 style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
                 onPress={onCloseModal}
                 activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 <Ionicons name="arrow-forward" size={18} color={isDark ? '#94A3B8' : '#475569'} />
               </TouchableOpacity>
@@ -440,12 +319,25 @@ export default function NotificationBell() {
 
               {unreadCount > 0 && (
                 <TouchableOpacity
-                  style={styles.markAllBtn}
-                  onPress={markAllAsRead}
+                  style={[
+                    styles.markAllBtn,
+                    !isDark && {
+                      backgroundColor: '#ECFDF5',
+                      borderColor: '#A7F3D0',
+                    },
+                  ]}
+                  onPress={handleMarkAllAsRead}
                   activeOpacity={0.7}
                 >
-                  <Ionicons name="checkmark-done" size={14} color="#34D399" style={{ marginRight: 3 }} />
-                  <Text style={styles.markAllText}>Đã đọc hết</Text>
+                  <Ionicons
+                    name="checkmark-done"
+                    size={14}
+                    color={isDark ? '#34D399' : '#047857'}
+                    style={{ marginRight: 3 }}
+                  />
+                  <Text style={[styles.markAllText, !isDark && { color: '#047857' }]}>
+                    Đã đọc hết
+                  </Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -474,11 +366,19 @@ export default function NotificationBell() {
                 keyExtractor={(item) => String(item.id)}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
-                  <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+                  <RefreshControl
+                    refreshing={refreshing}
+                    onRefresh={onRefresh}
+                    tintColor="#F59E0B"
+                    colors={['#F59E0B']}
+                    progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+                  />
                 }
                 contentContainerStyle={{ paddingBottom: 20 }}
                 renderItem={({ item }) => {
                   const iconConfig = getNotificationIcon(item.title, item.notification_type);
+                  const isLongMessage = (item.message || '').length > 140 || (item.message || '').includes('\n');
+                  const isExpanded = Boolean(expandedIds[item.id]);
 
                   return (
                     <TouchableOpacity
@@ -513,22 +413,49 @@ export default function NotificationBell() {
                               !isDark && { color: '#1E293B' },
                               !item.is_read && (isDark ? styles.notifTitleUnread : { color: '#0F172A', fontWeight: '900' }),
                             ]}
-                            numberOfLines={1}
                           >
                             {item.title}
                           </Text>
                           {!item.is_read && <View style={styles.unreadDot} />}
                         </View>
 
-                        <Text style={[styles.notifMessage, !isDark && { color: '#475569' }]} numberOfLines={2}>
+                        <Text
+                          style={[styles.notifMessage, !isDark && { color: '#475569' }]}
+                          numberOfLines={isLongMessage && !isExpanded ? 4 : undefined}
+                        >
                           {item.message}
                         </Text>
+
+                        {isLongMessage && (
+                          <TouchableOpacity
+                            style={styles.expandBtn}
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              toggleExpand(item);
+                            }}
+                            activeOpacity={0.7}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 12 }}
+                          >
+                            <Text style={[styles.expandBtnText, !isDark && { color: '#B45309' }]}>
+                              {isExpanded ? 'Thu gọn' : 'Xem đầy đủ'}
+                            </Text>
+                            <Ionicons
+                              name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                              size={12}
+                              color={isDark ? '#FBBF24' : '#B45309'}
+                              style={{ marginLeft: 2 }}
+                            />
+                          </TouchableOpacity>
+                        )}
 
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                           <Text style={[styles.notifTime, !isDark && { color: '#64748B' }]}>
                             {formatTimeAgo(item.created_at)}
                           </Text>
-                          <Ionicons name="chevron-forward" size={13} color={isDark ? '#64748B' : '#94A3B8'} />
+                          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text style={[styles.notifActionHint, !isDark && { color: '#64748B' }]}>Mở mục</Text>
+                            <Ionicons name="chevron-forward" size={13} color={isDark ? '#64748B' : '#94A3B8'} />
+                          </View>
                         </View>
                       </View>
                     </TouchableOpacity>
@@ -540,8 +467,15 @@ export default function NotificationBell() {
             {/* Footer Dọn Dẹp */}
             {notifications.some((n) => n.is_read) && (
               <TouchableOpacity style={styles.clearReadBtn} onPress={clearRead} activeOpacity={0.7}>
-                <Ionicons name="trash-outline" size={13} color="#94A3B8" style={{ marginRight: 4 }} />
-                <Text style={styles.clearReadText}>Dọn dẹp các thông báo đã đọc</Text>
+                <Ionicons
+                  name="trash-outline"
+                  size={13}
+                  color={isDark ? '#94A3B8' : '#475569'}
+                  style={{ marginRight: 4 }}
+                />
+                <Text style={[styles.clearReadText, !isDark && { color: '#475569' }]}>
+                  Dọn dẹp các thông báo đã đọc
+                </Text>
               </TouchableOpacity>
             )}
           </Animated.View>
@@ -601,8 +535,6 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: '#1E293B',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 60 : 24,
-    paddingBottom: Platform.OS === 'ios' ? 38 : 24,
     shadowColor: '#000',
     shadowOffset: { width: -4, height: 0 },
     shadowOpacity: 0.5,
@@ -753,14 +685,15 @@ const styles = StyleSheet.create({
   },
   notifTitleRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 3,
+    marginBottom: 4,
   },
   notifTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: '#CBD5E1',
+    lineHeight: 18,
     flex: 1,
     paddingRight: 6,
   },
@@ -773,12 +706,31 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 3.5,
     backgroundColor: '#3B82F6',
+    marginTop: 5,
   },
   notifMessage: {
     fontSize: 12,
     color: '#94A3B8',
-    lineHeight: 16,
+    lineHeight: 18,
     marginBottom: 4,
+  },
+  expandBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingVertical: 2,
+    marginBottom: 4,
+  },
+  expandBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FBBF24',
+  },
+  notifActionHint: {
+    fontSize: 10.5,
+    color: '#64748B',
+    fontWeight: '600',
+    marginRight: 2,
   },
   notifTime: {
     fontSize: 10,

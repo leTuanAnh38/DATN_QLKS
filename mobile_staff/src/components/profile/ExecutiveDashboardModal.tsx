@@ -109,10 +109,11 @@ export default function ExecutiveDashboardModal({
         (it: any) => !isTransportService(it) && !isHousekeepingService(it)
       );
       const overdueServicesCount = svcArr.filter((o: any) => Boolean(getSlaStatus(o)?.isOverdue)).length;
-      const unassignedSvc = svcArr.filter(
-        (o: any) => !o.assigned_staff && o.status !== 'completed' && o.status !== 'cancelled'
-      ).length;
-      const overdueOrUnassignedServices = Math.max(overdueServicesCount, unassignedSvc);
+      const overdueOrUnassignedServices = svcArr.filter((o: any) => {
+        const isOverdue = Boolean(getSlaStatus(o)?.isOverdue);
+        const isUnassigned = !o.assigned_staff && o.status !== 'completed' && o.status !== 'cancelled';
+        return isOverdue || isUnassigned;
+      }).length;
 
       const maintList =
         maintRes?.data?.results || maintRes?.data?.tickets || maintRes?.data?.data || maintRes?.data || [];
@@ -174,10 +175,10 @@ export default function ExecutiveDashboardModal({
       key: 'services',
       icon: 'restaurant' as const,
       title: 'Dịch vụ quá hạn SLA / chưa nhận',
-      count: hotspots.overdueServicesCount > 0 ? hotspots.overdueServicesCount : hotspots.overdueOrUnassignedServices,
+      count: hotspots.overdueOrUnassignedServices,
       sub:
         hotspots.overdueServicesCount > 0
-          ? `${hotspots.overdueServicesCount} đơn đang trễ SLA cần thúc bếp/phục vụ`
+          ? `${hotspots.overdueServicesCount} đơn đang trễ SLA (${hotspots.overdueOrUnassignedServices} tổng điểm nóng)`
           : hotspots.overdueOrUnassignedServices > 0
             ? `${hotspots.overdueOrUnassignedServices} đơn chưa có nhân viên tiếp nhận`
             : 'Mọi đơn dịch vụ đang trong tầm kiểm soát',
@@ -326,6 +327,8 @@ export default function ExecutiveDashboardModal({
                   refreshing={refreshing}
                   onRefresh={() => fetchDashboardData(period, true)}
                   tintColor="#F59E0B"
+                  colors={['#F59E0B']}
+                  progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
                 />
               }
             >

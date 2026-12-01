@@ -142,11 +142,12 @@ export const LostFoundModal: React.FC<LostFoundModalProps> = ({
       }
 
       const res = await apiClient.post('/rooms/lost-and-found/', formData);
-      if (res.data?.success || res.data?.id) {
+      if (res.data?.success || res.data?.id || res.data?.item?.id) {
+        const trackingCode = res.data?.item?.tracking_code || res.data?.tracking_code || 'LF';
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         Alert.alert(
           'Đã ghi nhận đồ bỏ quên',
-          `Đã tạo mã #${res.data.tracking_code || 'LF'} tại Phòng ${room.room_number} và gửi thông báo Lễ tân tiếp nhận!`
+          `Đã tạo mã #${trackingCode} tại Phòng ${room.room_number} và gửi thông báo Lễ tân tiếp nhận!`
         );
         onClose();
         if (onSuccess) onSuccess();
@@ -165,7 +166,7 @@ export const LostFoundModal: React.FC<LostFoundModalProps> = ({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
       >
         <View style={styles.modalBackdrop}>

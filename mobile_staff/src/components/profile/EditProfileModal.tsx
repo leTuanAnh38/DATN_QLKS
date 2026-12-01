@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal,
   View,
@@ -8,6 +8,7 @@ import {
   TextInput,
   ActivityIndicator,
   KeyboardAvoidingView,
+  ScrollView,
   Platform,
   Alert,
 } from 'react-native';
@@ -15,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
 
 interface EditProfileModalProps {
   visible: boolean;
@@ -30,11 +32,16 @@ export default function EditProfileModal({
   onSuccess,
 }: EditProfileModalProps) {
   const { colors, isDark } = useAppTheme();
+  const { showToast } = useToast();
   const [editFirstName, setEditFirstName] = useState('');
   const [editLastName, setEditLastName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editAddress, setEditAddress] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const lastNameRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const phoneRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const addressRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     if (visible && user) {
@@ -61,7 +68,7 @@ export default function EditProfileModal({
       await onSuccess();
       onClose();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('Thành công', 'Hồ sơ cá nhân đã được cập nhật.');
+      showToast('Đã cập nhật hồ sơ cá nhân', 'success');
     } catch (err: any) {
       const msg = err.response?.data?.message || err.response?.data?.detail || 'Không thể lưu thay đổi.';
       Alert.alert('Lỗi', msg);
@@ -73,79 +80,99 @@ export default function EditProfileModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={[
           styles.modalOverlay,
           { backgroundColor: isDark ? 'rgba(0,0,0,0.75)' : 'rgba(15, 23, 42, 0.45)' },
         ]}
       >
-        <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={styles.modalHeaderRow}>
-            <Text style={[styles.modalTitle, { color: colors.text }]}>Cập Nhật Hồ Sơ</Text>
-            <TouchableOpacity onPress={onClose}>
-              <Ionicons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
-            </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={styles.scrollCenter}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Cập Nhật Hồ Sơ</Text>
+              <TouchableOpacity
+                onPress={onClose}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color={isDark ? '#94A3B8' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Họ đệm</Text>
+            <TextInput
+              style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
+              value={editFirstName}
+              onChangeText={setEditFirstName}
+              placeholder="VD: Nguyễn Văn"
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              returnKeyType="next"
+              onSubmitEditing={() => lastNameRef.current?.focus()}
+            />
+
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Tên</Text>
+            <TextInput
+              ref={lastNameRef}
+              style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
+              value={editLastName}
+              onChangeText={setEditLastName}
+              placeholder="VD: An"
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              returnKeyType="next"
+              onSubmitEditing={() => phoneRef.current?.focus()}
+            />
+
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Số điện thoại</Text>
+            <TextInput
+              ref={phoneRef}
+              style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
+              value={editPhone}
+              onChangeText={setEditPhone}
+              placeholder="VD: 0912345678"
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              keyboardType="phone-pad"
+              returnKeyType="next"
+              onSubmitEditing={() => addressRef.current?.focus()}
+            />
+
+            <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Địa chỉ thường trú</Text>
+            <TextInput
+              ref={addressRef}
+              style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
+              value={editAddress}
+              onChangeText={setEditAddress}
+              placeholder="VD: Đà Nẵng, Việt Nam"
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              returnKeyType="done"
+              onSubmitEditing={handleSaveProfile}
+            />
+
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={onClose}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalSaveBtn, { backgroundColor: colors.gold }]}
+                onPress={handleSaveProfile}
+                disabled={savingEdit}
+                activeOpacity={0.8}
+              >
+                {savingEdit ? (
+                  <ActivityIndicator color="#0A0F1D" size="small" />
+                ) : (
+                  <Text style={styles.modalSaveText}>Lưu Hồ Sơ</Text>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
-
-          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Họ đệm</Text>
-          <TextInput
-            style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
-            value={editFirstName}
-            onChangeText={setEditFirstName}
-            placeholder="VD: Nguyễn Văn"
-            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-          />
-
-          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Tên</Text>
-          <TextInput
-            style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
-            value={editLastName}
-            onChangeText={setEditLastName}
-            placeholder="VD: An"
-            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-          />
-
-          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Số điện thoại</Text>
-          <TextInput
-            style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
-            value={editPhone}
-            onChangeText={setEditPhone}
-            placeholder="VD: 0912345678"
-            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-            keyboardType="phone-pad"
-          />
-
-          <Text style={[styles.inputLabel, { color: colors.textMuted }]}>Địa chỉ thường trú</Text>
-          <TextInput
-            style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
-            value={editAddress}
-            onChangeText={setEditAddress}
-            placeholder="VD: Hà Nội, Việt Nam"
-            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-          />
-
-          <View style={styles.modalBtnRow}>
-            <TouchableOpacity
-              style={styles.modalCancelBtn}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>Hủy</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.modalSaveBtn, { backgroundColor: colors.gold }]}
-              onPress={handleSaveProfile}
-              disabled={savingEdit}
-              activeOpacity={0.8}
-            >
-              {savingEdit ? (
-                <ActivityIndicator color="#0A0F1D" size="small" />
-              ) : (
-                <Text style={styles.modalSaveText}>Lưu Hồ Sơ</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -154,9 +181,12 @@ export default function EditProfileModal({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
+    padding: 20,
+  },
+  scrollCenter: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
   },
   modalContent: {
     borderRadius: 20,
@@ -223,4 +253,3 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
 });
-

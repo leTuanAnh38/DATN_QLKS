@@ -7,10 +7,12 @@ import {
   TouchableOpacity,
   TextInput,
   KeyboardAvoidingView,
+  ScrollView,
   Platform,
   Alert,
 } from 'react-native';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { DEFAULT_API_URL } from '../../api/config';
 
 interface ServerConfigModalProps {
   visible: boolean;
@@ -18,6 +20,8 @@ interface ServerConfigModalProps {
   apiUrl: string;
   onSaveUrl: (url: string) => Promise<void>;
 }
+
+const VALID_URL_REGEX = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
 
 export default function ServerConfigModal({
   visible,
@@ -35,54 +39,74 @@ export default function ServerConfigModal({
   }, [visible, apiUrl]);
 
   const handleSave = async () => {
-    if (!tempUrl.trim()) {
+    const clean = tempUrl.trim().replace(/\/+$/, '');
+    if (!clean) {
       Alert.alert('Lỗi', 'URL máy chủ không được để trống.');
       return;
     }
-    await onSaveUrl(tempUrl.trim());
+    if (!VALID_URL_REGEX.test(clean)) {
+      Alert.alert('URL không hợp lệ', 'Vui lòng nhập đường dẫn bắt đầu bằng https:// hoặc http://');
+      return;
+    }
+    await onSaveUrl(clean);
     onClose();
   };
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={[
           styles.modalOverlay,
           { backgroundColor: isDark ? 'rgba(0,0,0,0.75)' : 'rgba(15, 23, 42, 0.45)' },
         ]}
       >
-        <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Text style={[styles.modalTitle, { color: colors.text }]}>Cấu Hình Máy Chủ API</Text>
-          <Text style={[styles.modalDesc, { color: colors.textMuted }]}>
-            Nhập đường dẫn API backend (Railway Cloud URL hoặc IP mạng LAN):
-          </Text>
-          <TextInput
-            style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
-            value={tempUrl}
-            onChangeText={setTempUrl}
-            placeholder="https://backend-production-59387ae6.up.railway.app/api"
-            placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <View style={styles.modalBtnRow}>
-            <TouchableOpacity
-              style={styles.modalCancelBtn}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>Hủy</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.modalSaveBtn, { backgroundColor: colors.gold }]}
-              onPress={handleSave}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modalSaveText}>Lưu Cài Đặt</Text>
-            </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={styles.scrollCenter}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[styles.modalContent, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.text }]}>Cấu Hình Máy Chủ API</Text>
+            <Text style={[styles.modalDesc, { color: colors.textMuted }]}>
+              Nhập đường dẫn API backend (Railway Cloud URL hoặc IP mạng LAN):
+            </Text>
+            <TextInput
+              style={[styles.modalInput, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
+              value={tempUrl}
+              onChangeText={setTempUrl}
+              placeholder={DEFAULT_API_URL}
+              placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={styles.modalResetBtn}
+                onPress={() => setTempUrl(DEFAULT_API_URL)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.modalResetText, { color: colors.sky }]}>Mặc định</Text>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }} />
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={onClose}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.modalCancelText, { color: colors.textMuted }]}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalSaveBtn, { backgroundColor: colors.gold }]}
+                onPress={handleSave}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalSaveText}>Lưu Cài Đặt</Text>
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -91,9 +115,12 @@ export default function ServerConfigModal({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
+    padding: 20,
+  },
+  scrollCenter: {
+    flexGrow: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
   },
   modalContent: {
     borderRadius: 20,
@@ -126,9 +153,18 @@ const styles = StyleSheet.create({
   },
   modalBtnRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
+    alignItems: 'center',
+    gap: 8,
     marginTop: 4,
+  },
+  modalResetBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  modalResetText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   modalCancelBtn: {
     paddingHorizontal: 16,

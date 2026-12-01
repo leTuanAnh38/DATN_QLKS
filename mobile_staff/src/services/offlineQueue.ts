@@ -3,8 +3,11 @@ import { Platform } from 'react-native';
 import { useSyncExternalStore } from 'react';
 import * as Haptics from 'expo-haptics';
 
-const QUEUE_STORAGE_KEY = 'ta_hotel_offline_queue_v1';
-const SAFE_SECURESTORE_BYTES = 1950;
+const LEGACY_QUEUE_STORAGE_KEY = 'ta_hotel_offline_queue_v1';
+const QUEUE_META_KEY = 'ta_hotel_offline_queue_v2_meta';
+const QUEUE_CHUNK_PREFIX = 'ta_hotel_offline_queue_v2_c';
+const CHUNK_SIZE_BYTES = 1800;
+const MAX_CHUNKS = 20; // ~36KB dung lượng an toàn trên SecureStore mà không cần thêm native module
 
 export interface OfflineQueueItem {
   id: string;
@@ -22,6 +25,23 @@ let queueCache: OfflineQueueItem[] = [];
 let isProcessing = false;
 let isLoaded = false;
 const listeners = new Set<() => void>();
+const syncedListeners = new Set<(syncedCount: number) => void>();
+
+/** Đăng ký lắng nghe khi hàng đợi ngoại tuyến đồng bộ thành công >= 1 tác vụ để màn hình tự làm mới */
+export function subscribeQueueSynced(listener: (syncedCount: number) => void): () => void {
+  syncedListeners.add(listener);
+  return () => {
+    syncedListeners.delete(listener);
+  };
+}
+
+function notifyQueueSynced(syncedCount: number) {
+  syncedListeners.forEach((listener) => {
+    try {
+      listener(syncedCount);
+    } catch {}
+  });
+}
 
 function notifyListeners() {
   listeners.forEach((listener) => {
@@ -31,19 +51,20 @@ function notifyListeners() {
   });
 }
 
-/** Lưu danh sách hàng đợi vào SecureStore (có fallback web & giới hạn 2KB an toàn) */
+/** Lưu danh sách hàng đợi bằng cơ chế chia mảnh (chunked SecureStore) tránh cắt mất dữ liệu 2KB */
 async function persistQueue(): Promise<void> {
   try {
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queueCache));
+        window.localStorage.setItem(LEGACY_QUEUE_STORAGE_KEY, JSON.stringify(queueCache));
       }
       return;
     }
 
+    const maxBytes = CHUNK_SIZE_BYTES * MAX_CHUNKS;
     let listToSave = [...queueCache];
     let serialized = JSON.stringify(listToSave);
-    while (serialized.length > SAFE_SECURESTORE_BYTES && listToSave.length > 1) {
+    while (serialized.length > maxBytes && listToSave.length > 1) {
       const failedIdx = listToSave.findIndex((it) => it.status === 'failed');
       if (failedIdx >= 0) {
         listToSave.splice(failedIdx, 1);
@@ -55,22 +76,65 @@ async function persistQueue(): Promise<void> {
     if (listToSave.length !== queueCache.length) {
       queueCache = listToSave;
     }
-    await SecureStore.setItemAsync(QUEUE_STORAGE_KEY, serialized);
+
+    const prevMetaRaw = await SecureStore.getItemAsync(QUEUE_META_KEY);
+    const prevCount = prevMetaRaw ? Number.parseInt(prevMetaRaw, 10) || 0 : 0;
+
+    if (listToSave.length === 0) {
+      await SecureStore.setItemAsync(QUEUE_META_KEY, '0');
+      for (let i = 0; i < prevCount; i++) {
+        await SecureStore.deleteItemAsync(`${QUEUE_CHUNK_PREFIX}${i}`).catch(() => {});
+      }
+      await SecureStore.deleteItemAsync(LEGACY_QUEUE_STORAGE_KEY).catch(() => {});
+      return;
+    }
+
+    const chunks: string[] = [];
+    for (let offset = 0; offset < serialized.length; offset += CHUNK_SIZE_BYTES) {
+      chunks.push(serialized.slice(offset, offset + CHUNK_SIZE_BYTES));
+    }
+
+    for (let i = 0; i < chunks.length; i++) {
+      await SecureStore.setItemAsync(`${QUEUE_CHUNK_PREFIX}${i}`, chunks[i]);
+    }
+    await SecureStore.setItemAsync(QUEUE_META_KEY, String(chunks.length));
+    for (let i = chunks.length; i < prevCount; i++) {
+      await SecureStore.deleteItemAsync(`${QUEUE_CHUNK_PREFIX}${i}`).catch(() => {});
+    }
+    await SecureStore.deleteItemAsync(LEGACY_QUEUE_STORAGE_KEY).catch(() => {});
   } catch (err) {
     console.warn('[OFFLINE_QUEUE] Không thể lưu queue vào SecureStore:', err);
   }
 }
 
-/** Tải danh sách hàng đợi từ SecureStore vào bộ nhớ */
+/** Tải danh sách hàng đợi từ SecureStore (hỗ trợ migrate từ khóa v1 cũ) */
 export async function loadOfflineQueue(): Promise<OfflineQueueItem[]> {
   try {
     let raw: string | null = null;
     if (Platform.OS === 'web') {
-      raw = typeof window !== 'undefined' && window.localStorage
-        ? window.localStorage.getItem(QUEUE_STORAGE_KEY)
-        : null;
+      raw =
+        typeof window !== 'undefined' && window.localStorage
+          ? window.localStorage.getItem(LEGACY_QUEUE_STORAGE_KEY)
+          : null;
     } else {
-      raw = await SecureStore.getItemAsync(QUEUE_STORAGE_KEY);
+      const metaRaw = await SecureStore.getItemAsync(QUEUE_META_KEY);
+      if (metaRaw !== null) {
+        const chunkCount = Number.parseInt(metaRaw, 10) || 0;
+        if (chunkCount > 0) {
+          const parts: string[] = [];
+          for (let i = 0; i < chunkCount; i++) {
+            const part = await SecureStore.getItemAsync(`${QUEUE_CHUNK_PREFIX}${i}`);
+            if (part === null) {
+              parts.length = 0;
+              break;
+            }
+            parts.push(part);
+          }
+          raw = parts.length > 0 ? parts.join('') : null;
+        }
+      } else {
+        raw = await SecureStore.getItemAsync(LEGACY_QUEUE_STORAGE_KEY);
+      }
     }
     if (raw) {
       const parsed = JSON.parse(raw);
@@ -238,6 +302,7 @@ export async function processOfflineQueue(
 
   if (successCount > 0) {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    notifyQueueSynced(successCount);
   }
 
   return {

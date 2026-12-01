@@ -10,6 +10,7 @@ import {
   Alert,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useAppTheme } from '../contexts/ThemeContext';
@@ -29,6 +30,7 @@ interface OfflineQueueModalProps {
 
 export default function OfflineQueueModal({ visible, onClose }: OfflineQueueModalProps) {
   const { colors, isDark } = useAppTheme();
+  const insets = useSafeAreaInsets();
   const queue = useOfflineQueue();
   const [syncing, setSyncing] = useState(false);
 
@@ -155,6 +157,7 @@ export default function OfflineQueueModal({ visible, onClose }: OfflineQueueModa
             {
               backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
               borderColor: isDark ? '#334155' : '#E2E8F0',
+              paddingBottom: Math.max(insets.bottom + 12, 20),
             },
           ]}
         >
@@ -171,7 +174,12 @@ export default function OfflineQueueModal({ visible, onClose }: OfflineQueueModa
                   : 'Không có tác vụ nào đang chờ'}
               </Text>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose} activeOpacity={0.7}>
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={onClose}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
               <Ionicons name="close" size={22} color={colors.text} />
             </TouchableOpacity>
           </View>
@@ -277,7 +285,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 0,
     maxHeight: '85%',
     minHeight: '45%',
-    paddingBottom: Platform.OS === 'ios' ? 34 : 16,
   },
   header: {
     flexDirection: 'row',

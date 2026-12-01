@@ -19,6 +19,7 @@ import { useFocusPolling } from '../../hooks/use-focus-polling';
 import { styles } from '../../components/housekeeping/styles';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { hasStaffPermission } from '../../utils/permissions';
 import NotificationBell from '../../components/NotificationBell';
 import BookingManagementModal from '../../components/BookingManagementModal';
@@ -40,6 +41,7 @@ import {
 export default function HousekeepingScreen() {
   const { user } = useAuth();
   const { colors, isDark, hotelStars, hotelName } = useAppTheme();
+  const { setTabBadge } = useNotifications();
   const userRole = user?.role || '';
   const isServiceStaff = userRole === 'service_staff';
   const isTechnician = userRole === 'technician';
@@ -154,13 +156,22 @@ export default function HousekeepingScreen() {
         const unchanged = merged.length === prev.length && merged.every((m, i) => m === prev[i]);
         return unchanged ? prev : merged;
       });
+      setTabBadge(
+        'housekeeping',
+        next.filter(
+          (r) =>
+            r.status === 'cleaning' ||
+            Boolean(r.is_cleaning_requested) ||
+            r.latest_minibar_check?.status === 'requested'
+        ).length
+      );
     } catch (err: any) {
       console.warn('Lỗi tải danh sách phòng:', err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [setTabBadge]);
 
   useEffect(() => {
     setLoading(true);
@@ -717,7 +728,6 @@ export default function HousekeepingScreen() {
             value={searchQuery}
             onChangeText={setSearchQuery}
             keyboardType="default"
-            clearButtonMode="while-editing"
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')} style={{ padding: 6 }}>
@@ -895,7 +905,13 @@ export default function HousekeepingScreen() {
           columnWrapperStyle={styles.gridColumnWrapper}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#F59E0B" />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#F59E0B"
+              colors={['#F59E0B']}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
           }
         />
       )}
