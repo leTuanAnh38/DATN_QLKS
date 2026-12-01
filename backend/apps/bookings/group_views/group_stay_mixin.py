@@ -191,8 +191,10 @@ class GroupBookingStayMixin:
 
             # Đánh dấu các dịch vụ này là đã thanh toán theo hóa đơn đoàn
             if unpaid_bes:
-                unpaid_bes.update(is_paid=True)
-                ServiceRequest.objects.filter(booking_id__in=active_sub_ids, is_paid=False).update(is_paid=True)
+                from ...payments.methods import canonical_payment_channel
+                grp_pm = canonical_payment_channel(method_code) or 'TRANSFER'
+                unpaid_bes.update(is_paid=True, payment_method=grp_pm)
+                ServiceRequest.objects.filter(booking_id__in=active_sub_ids, is_paid=False).update(is_paid=True, payment_method=grp_pm)
 
             master_inv = getattr(group, 'master_invoice', None)
             if not master_inv:

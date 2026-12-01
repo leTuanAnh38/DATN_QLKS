@@ -261,11 +261,15 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
         if (method === 'TRANSFER' || method === 'VIETQR' || method === 'BANK_TRANSFER') {
             return 'Đã thanh toán (VietQR)';
         }
+        if (method === 'MOMO' || method === 'ZALOPAY') {
+            return 'Đã thanh toán (Ví MoMo)';
+        }
         const payList = Array.isArray(booking?.payments) ? booking.payments.filter(p => p.payment_status === 'COMPLETED') : [];
         const labelOf = (m) => {
             const up = String(m || '').toUpperCase();
             if (['CARD', 'CREDIT_CARD', 'POS'].includes(up)) return 'Đã thanh toán (Quẹt thẻ POS)';
             if (['TRANSFER', 'VIETQR', 'BANK_TRANSFER'].includes(up)) return 'Đã thanh toán (VietQR)';
+            if (['MOMO', 'ZALOPAY'].includes(up)) return 'Đã thanh toán (Ví MoMo)';
             return 'Đã thanh toán (Tiền mặt)';
         };
         const coPay = payList.find(p => String(p.transaction_id || '').startsWith('TXN-CHECKOUT'));

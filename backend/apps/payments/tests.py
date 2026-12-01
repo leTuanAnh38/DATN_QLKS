@@ -497,3 +497,264 @@ class PosCardCheckoutTests(APITestCase):
         self.assertEqual(channels['CASH'], 1500000)
         self.assertEqual(channels['CARD'], 300000)
         self.assertEqual(channels['VIETQR'], 0)
+
+    # Kiểm tra Đợt 1 Quẹt thẻ POS (tiền phòng + đưa đón sân bay) + Đợt 2 VietQR (minibar):
+    # Đưa đón sân bay phải giữ đúng CREDIT_CARD, minibar là TRANSFER, và booking.note ghi đúng nhãn Quẹt thẻ POS
+    def test_mixed_pos_batch1_with_prebooked_service_and_vietqr_batch2_minibar(self):
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        svc_cat = ServiceCategory.objects.create(name='Đưa đón', icon='Car')
+        shuttle_item = ServiceItem.objects.create(
+            category=svc_cat,
+            name='Đưa Đón Sân Bay Bằng Xe Maybach / Limousine',
+            price=Decimal('2000'),
+        )
+        bk = Booking.objects.create(
+            guest=self.guest,
+            category=self.cat,
+            room=self.room,
+            check_in_date=timezone.localdate() - timedelta(days=2),
+            check_out_date=timezone.localdate(),
+            total_amount=Decimal('2637000'),
+            status='checked_in',
+        )
+        Invoice.objects.create(
+            booking=bk,
+            room_charge=Decimal('2635000'),
+            service_charge=Decimal('2000'),
+            total_amount=Decimal('2637000'),
+            status='pending',
+        )
+        shuttle_req = ServiceRequest.objects.create(
+            booking=bk,
+            service=shuttle_item,
+            quantity=1,
+            unit_price=Decimal('2000'),
+            total_price=Decimal('2000'),
+            status='completed',
+            is_paid=False,
+        )
+
+        # Đợt 1: Quẹt thẻ POS thanh toán tiền phòng (2,635,000) + đưa đón sân bay (2,000) = 2,637,000
+        self.client.force_authenticate(user=self.admin)
+        res1 = self.client.post('/api/payments/confirm/', {
+            'booking_id': bk.id,
+            'amount': '2637000',
+            'payment_method': 'CREDIT_CARD',
+        }, format='json')
+        self.assertEqual(res1.status_code, 200)
+
+        shuttle_req.refresh_from_db()
+        self.assertTrue(shuttle_req.is_paid)
+        self.assertEqual(shuttle_req.payment_method, 'CREDIT_CARD')
+
+        # Phát sinh sau đó: 2 món Minibar (60,000 + 35,000 = 95,000)
+        bia = BookingExtraService.objects.create(
+            booking=bk,
+            service_name='[Minibar] Bia Corona Extra (355ml)',
+            quantity=1,
+            price=Decimal('60000'),
+            is_paid=False,
+        )
+        hat_dieu = BookingExtraService.objects.create(
+            booking=bk,
+            service_name='[Minibar] Hạt điều rang muối Bình Phước (50g)',
+            quantity=1,
+            price=Decimal('35000'),
+            is_paid=False,
+        )
+
+        # Đợt 2: Thanh toán 95,000 bằng VietQR
+        res2 = self.client.post('/api/payments/confirm/', {
+            'booking_id': bk.id,
+            'amount': '95000',
+            'payment_method': 'TRANSFER',
+        }, format='json')
+        self.assertEqual(res2.status_code, 200)
+
+        bk.refresh_from_db()
+        shuttle_req.refresh_from_db()
+        bia.refresh_from_db()
+        hat_dieu.refresh_from_db()
+
+        # Đưa đón sân bay không bị Đợt 2 ghi đè
+        self.assertEqual(shuttle_req.payment_method, 'CREDIT_CARD')
+        self.assertEqual(bia.payment_method, 'TRANSFER')
+        self.assertEqual(hat_dieu.payment_method, 'TRANSFER')
+
+        # Kiểm tra booking.note không ghi nhầm Đợt 1 Quẹt thẻ thành VietQR
+        self.assertIn('Quẹt thẻ POS: Đã thanh toán (2,637,000 VND)', bk.note)
+        self.assertIn('VietQR: Đã thanh toán (95,000 VND)', bk.note)
+
+        # Kiểm tra kết quả BookingSerializer.extra_services
+        serialized = BookingSerializer(bk).data
+        pm_by_name = {item['service_name']: item['payment_method'] for item in serialized['extra_services']}
+        self.assertEqual(pm_by_name['Đưa Đón Sân Bay Bằng Xe Maybach / Limousine'], 'CREDIT_CARD')
+        self.assertEqual(pm_by_name['Minibar: Bia Corona Extra (355ml)'], 'TRANSFER')
+        self.assertEqual(pm_by_name['Minibar: Hạt điều rang muối Bình Phước (50g)'], 'TRANSFER')
+
+    # Kiểm tra đơn cũ (dữ liệu trước migration, payment_method=None) vẫn suy đoán đúng theo mốc thời gian + lũy kế tiền
+    def test_legacy_mixed_batches_without_stored_service_payment_method(self):
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        svc_cat = ServiceCategory.objects.create(name='Đưa đón Legacy', icon='Car')
+        shuttle_item = ServiceItem.objects.create(
+            category=svc_cat,
+            name='Đưa Đón Sân Bay Legacy',
+            price=Decimal('2000'),
+        )
+        t0 = timezone.now() - timedelta(hours=5)
+        t1 = timezone.now() - timedelta(hours=4)
+        t2 = timezone.now() - timedelta(hours=2)
+        t3 = timezone.now() - timedelta(hours=1)
+
+        bk = Booking.objects.create(
+            guest=self.guest,
+            category=self.cat,
+            room=self.room,
+            check_in_date=timezone.localdate() - timedelta(days=2),
+            check_out_date=timezone.localdate(),
+            total_amount=Decimal('2637000'),
+            status='completed',
+        )
+        Invoice.objects.create(
+            booking=bk,
+            room_charge=Decimal('2635000'),
+            service_charge=Decimal('97000'),
+            total_amount=Decimal('2732000'),
+            payment_method='mixed',
+            status='paid',
+        )
+        shuttle_req = ServiceRequest.objects.create(
+            booking=bk,
+            service=shuttle_item,
+            quantity=1,
+            unit_price=Decimal('2000'),
+            total_price=Decimal('2000'),
+            status='completed',
+            is_paid=True,
+            payment_method=None,
+        )
+        ServiceRequest.objects.filter(pk=shuttle_req.pk).update(created_at=t0)
+
+        p1 = Payment.objects.create(
+            booking=bk,
+            amount=Decimal('2637000'),
+            payment_method='CREDIT_CARD',
+            payment_status='COMPLETED',
+            transaction_id='TXN-LEG-01',
+        )
+        Payment.objects.filter(pk=p1.pk).update(created_at=t1)
+
+        bia = BookingExtraService.objects.create(
+            booking=bk,
+            service_name='[Minibar] Bia Corona Legacy',
+            quantity=1,
+            price=Decimal('60000'),
+            is_paid=True,
+            payment_method=None,
+        )
+        hat_dieu = BookingExtraService.objects.create(
+            booking=bk,
+            service_name='[Minibar] Hạt điều Legacy',
+            quantity=1,
+            price=Decimal('35000'),
+            is_paid=True,
+            payment_method=None,
+        )
+        BookingExtraService.objects.filter(pk__in=[bia.pk, hat_dieu.pk]).update(added_time=t2)
+
+        p2 = Payment.objects.create(
+            booking=bk,
+            amount=Decimal('95000'),
+            payment_method='TRANSFER',
+            payment_status='COMPLETED',
+            transaction_id='TXN-LEG-02',
+        )
+        Payment.objects.filter(pk=p2.pk).update(created_at=t3)
+
+        bk.refresh_from_db()
+        serialized = BookingSerializer(bk).data
+        pm_by_name = {item['service_name']: item['payment_method'] for item in serialized['extra_services']}
+        self.assertEqual(pm_by_name['Đưa Đón Sân Bay Legacy'], 'CREDIT_CARD')
+        self.assertEqual(pm_by_name['Minibar: Bia Corona Legacy'], 'TRANSFER')
+        self.assertEqual(pm_by_name['Minibar: Hạt điều Legacy'], 'TRANSFER')
+
+    # Kiểm tra trường hợp đơn cũ mà Đợt 1 chỉ trả đúng tiền phòng (chưa trả dịch vụ đặt kèm), Đợt 2 mới trả dịch vụ
+    def test_legacy_partial_batch1_room_only_assigns_prebooked_service_to_batch2(self):
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        svc_cat = ServiceCategory.objects.create(name='Đưa đón Partial', icon='Car')
+        shuttle_item = ServiceItem.objects.create(
+            category=svc_cat,
+            name='Đưa Đón Sân Bay Partial',
+            price=Decimal('2000'),
+        )
+        t0 = timezone.now() - timedelta(hours=5)
+        t1 = timezone.now() - timedelta(hours=4)
+        t2 = timezone.now() - timedelta(hours=1)
+
+        bk = Booking.objects.create(
+            guest=self.guest,
+            category=self.cat,
+            room=self.room,
+            check_in_date=timezone.localdate() - timedelta(days=2),
+            check_out_date=timezone.localdate(),
+            total_amount=Decimal('2637000'),
+            status='completed',
+        )
+        Invoice.objects.create(
+            booking=bk,
+            room_charge=Decimal('2635000'),
+            service_charge=Decimal('97000'),
+            total_amount=Decimal('2732000'),
+            payment_method='mixed',
+            status='paid',
+        )
+        shuttle_req = ServiceRequest.objects.create(
+            booking=bk,
+            service=shuttle_item,
+            quantity=1,
+            unit_price=Decimal('2000'),
+            total_price=Decimal('2000'),
+            status='completed',
+            is_paid=True,
+            payment_method=None,
+        )
+        ServiceRequest.objects.filter(pk=shuttle_req.pk).update(created_at=t0)
+
+        # Đợt 1 chỉ thanh toán đúng tiền phòng (2,635,000), chưa gồm đưa đón (2,000)
+        p1 = Payment.objects.create(
+            booking=bk,
+            amount=Decimal('2635000'),
+            payment_method='CREDIT_CARD',
+            payment_status='COMPLETED',
+            transaction_id='TXN-PART-01',
+        )
+        Payment.objects.filter(pk=p1.pk).update(created_at=t1)
+
+        bia = BookingExtraService.objects.create(
+            booking=bk,
+            service_name='[Minibar] Bia Partial',
+            quantity=1,
+            price=Decimal('95000'),
+            is_paid=True,
+            payment_method=None,
+        )
+        BookingExtraService.objects.filter(pk=bia.pk).update(added_time=t1 + timedelta(minutes=30))
+
+        # Đợt 2 thanh toán 97,000 (2,000 đưa đón + 95,000 minibar) bằng VietQR
+        p2 = Payment.objects.create(
+            booking=bk,
+            amount=Decimal('97000'),
+            payment_method='TRANSFER',
+            payment_status='COMPLETED',
+            transaction_id='TXN-PART-02',
+        )
+        Payment.objects.filter(pk=p2.pk).update(created_at=t2)
+
+        bk.refresh_from_db()
+        serialized = BookingSerializer(bk).data
+        pm_by_name = {item['service_name']: item['payment_method'] for item in serialized['extra_services']}
+        self.assertEqual(pm_by_name['Đưa Đón Sân Bay Partial'], 'TRANSFER')
+        self.assertEqual(pm_by_name['Minibar: Bia Partial'], 'TRANSFER')

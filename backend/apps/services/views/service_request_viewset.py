@@ -666,12 +666,17 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             if 'is_paid' in request.data:
                 service_req.is_paid = bool(request.data.get('is_paid'))
                 update_fields.append('is_paid')
+                if not service_req.is_paid:
+                    service_req.payment_method = None
+                    if 'payment_method' not in update_fields:
+                        update_fields.append('payment_method')
 
             # Đồng bộ sang BookingExtraService và ghi nhận Payment thanh toán tiền mặt tại phòng
             effective_status = new_status or service_req.status
             if effective_status == 'completed':
                 try:
                     from decimal import Decimal
+                    from ...payments.methods import canonical_payment_channel
                     clean_name = (service_req.service.name if service_req.service else "Dịch vụ phòng").strip()
                     service_name_bill = f"{clean_name} [Yêu cầu #{service_req.id}]"
                     existing_bes = BookingExtraService.objects.filter(
@@ -692,16 +697,35 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                     else:
                         locked_unit_price = Decimal(str(service_req.service.price)) if service_req.service else Decimal('0')
 
+                    raw_req_pm = request.data.get('payment_method')
+                    if service_req.is_paid:
+                        if raw_req_pm:
+                            resolved_pm = canonical_payment_channel(raw_req_pm) or 'CASH'
+                        elif service_req.payment_method:
+                            resolved_pm = service_req.payment_method
+                        elif existing_bes and existing_bes.payment_method:
+                            resolved_pm = existing_bes.payment_method
+                        else:
+                            resolved_pm = 'CASH'
+                        if service_req.payment_method != resolved_pm:
+                            service_req.payment_method = resolved_pm
+                            if 'payment_method' not in update_fields:
+                                update_fields.append('payment_method')
+                    else:
+                        resolved_pm = None
+
                     if existing_bes:
                         existing_bes.is_paid = service_req.is_paid
-                        existing_bes.save(update_fields=['is_paid'])
+                        existing_bes.payment_method = resolved_pm
+                        existing_bes.save(update_fields=['is_paid', 'payment_method'])
                     else:
                         BookingExtraService.objects.create(
                             booking=service_req.booking,
                             service_name=service_name_bill,
                             quantity=service_req.quantity,
                             price=locked_unit_price,
-                            is_paid=service_req.is_paid
+                            is_paid=service_req.is_paid,
+                            payment_method=resolved_pm
                         )
 
                     # Ghi nhận / Cập nhật bản ghi Payment tiền mặt tại phòng nếu đã thu tiền THỰC TẾ (> 0đ)
@@ -715,7 +739,7 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                     )
                     if service_req.is_paid and svc_amount > 0:
                         active_shift = CashierShift.objects.filter(status='OPEN').order_by('-opened_at').first()
-                        pay_method = str(request.data.get('payment_method') or 'CASH').upper()
+                        pay_method = resolved_pm or 'CASH'
                         Payment.objects.update_or_create(
                             transaction_id=txn_id,
                             defaults={

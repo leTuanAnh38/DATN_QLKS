@@ -54,6 +54,7 @@ class ServiceRequest(models.Model):
     request_time = models.DateTimeField(null=True, blank=True, verbose_name="Thời gian khách cần phục vụ")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', verbose_name="Trạng thái")
     is_paid = models.BooleanField(default=False, verbose_name="Đã thanh toán trước")
+    payment_method = models.CharField(max_length=50, null=True, blank=True, verbose_name="Phương thức thanh toán")
     is_scheduled = models.BooleanField(default=False, verbose_name="Lễ tân đã hẹn giờ phục vụ")
     note = models.TextField(blank=True, null=True, verbose_name="Ghi chú (VD: Ít đường, Không hành...)")
     total_price = models.DecimalField(max_digits=12, decimal_places=0, default=0, verbose_name="Tổng tiền (VND)")

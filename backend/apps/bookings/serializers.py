@@ -267,12 +267,22 @@ class BookingSerializer(serializers.ModelSerializer):
             obj.invoice.status == 'paid'
         )
 
-        # Xác định phương thức thanh toán THỰC TẾ của từng khoản dịch vụ dựa trên bảng Payment
-        # (thay vì mặc định 'CASH'): ưu tiên payment gắn trực tiếp (SVC-REQ-<id>), sau đó khớp theo số tiền
-        # với các đợt thanh toán lẻ, cuối cùng là phương thức của đợt quyết toán lúc check-out.
-        completed_pays = [p for p in obj.payments.all() if p.payment_status == 'COMPLETED']
+        # Xác định phương thức thanh toán THỰC TẾ của từng khoản dịch vụ:
+        # 1) Ưu tiên payment_method đã lưu trực tiếp trên ServiceRequest / BookingExtraService.
+        # 2) Khớp payment gắn trực tiếp (SVC-REQ-<id>).
+        # 3) Với dữ liệu cũ chưa lưu payment_method: khớp theo thứ tự thời gian (tăng dần) và lũy kế tiền
+        #    của các đợt thanh toán COMPLETED, sau đó mới fallback về đợt quyết toán cuối cùng.
+        from ..payments.methods import canonical_payment_channel
+
+        completed_pays = sorted(
+            (p for p in obj.payments.all() if p.payment_status == 'COMPLETED'),
+            key=lambda p: (_ts(p.created_at), p.id or 0)
+        )
         by_txn = {str(p.transaction_id): p for p in completed_pays if p.transaction_id}
-        checkout_pay = next((p for p in completed_pays if str(p.transaction_id or '').startswith('TXN-CHECKOUT')), None)
+        checkout_pay = next(
+            (p for p in reversed(completed_pays) if str(p.transaction_id or '').startswith('TXN-CHECKOUT')),
+            None
+        )
         room_pay_ids = {id(p) for p in completed_pays if str(p.transaction_id or '').startswith(('TXN-BK-', 'TXN-INV-'))}
         loose_pool = [
             p for p in completed_pays
@@ -281,26 +291,11 @@ class BookingSerializer(serializers.ModelSerializer):
             and id(p) not in room_pay_ids
         ]
 
-        def resolve_pm(txn_id, amount, is_paid):
-            if not is_paid:
-                return None
-            if txn_id and txn_id in by_txn:
-                return by_txn[txn_id].payment_method
-            for p in loose_pool:
-                if abs(float(p.amount) - float(amount)) < 1.0:
-                    loose_pool.remove(p)
-                    return p.payment_method
-            if checkout_pay:
-                return checkout_pay.payment_method
-            if loose_pool:
-                return loose_pool[0].payment_method
-            if completed_pays:
-                methods = {p.payment_method for p in completed_pays}
-                if len(methods) == 1:
-                    return list(methods)[0]
-                elif 'TRANSFER' in methods and 'CASH' not in methods:
-                    return 'TRANSFER'
-            return 'CASH'
+        all_bes_list = list(obj.extra_services.all())
+
+        def _norm_pm(raw_pm):
+            ch = canonical_payment_channel(raw_pm)
+            return ch or (str(raw_pm).upper() if raw_pm else None)
 
         for req in sorted((r for r in obj.service_requests.all() if r.status != 'cancelled'), key=lambda r: _ts(r.created_at)):
             clean_item_name = (req.service.name if req.service else 'Dịch vụ phòng').strip()
@@ -310,6 +305,19 @@ class BookingSerializer(serializers.ModelSerializer):
             sig = (clean_item_name.lower(), req.quantity, total)
             synced_service_signatures.add(sig)
 
+            stored_pm = getattr(req, 'payment_method', None)
+            if not stored_pm:
+                # Dự phòng từ bản ghi BookingExtraService đồng bộ tương ứng (nếu có)
+                req_tag = f"[yêu cầu #{req.id}]"
+                addon_name = f"{clean_item_name.lower()} [đặt kèm]"
+                for bes_item in all_bes_list:
+                    bname_low = (bes_item.service_name or '').strip().lower()
+                    if req_tag in bname_low or (bname_low == addon_name and bes_item.quantity == req.quantity):
+                        if getattr(bes_item, 'payment_method', None):
+                            stored_pm = bes_item.payment_method
+                            break
+
+            item_is_paid = bool(getattr(req, 'is_paid', False) or services_is_paid)
             services_list.append({
                 'id': f"req_{req.id}",
                 'source': 'service_request',
@@ -319,14 +327,17 @@ class BookingSerializer(serializers.ModelSerializer):
                 'total_price': total,
                 'status': req.status,
                 'status_display': req.get_status_display(),
-                'is_paid': bool(getattr(req, 'is_paid', False) or services_is_paid),
-                'payment_method': resolve_pm(f"SVC-REQ-{req.id}", total, getattr(req, 'is_paid', False) or services_is_paid),
-                'added_time': req.updated_at.isoformat() if req.updated_at else (req.created_at.isoformat() if req.created_at else None)
+                'is_paid': item_is_paid,
+                'payment_method': None,
+                'added_time': req.updated_at.isoformat() if req.updated_at else (req.created_at.isoformat() if req.created_at else None),
+                '_stored_pm': stored_pm,
+                '_txn_id': f"SVC-REQ-{req.id}",
+                '_created_ts': _ts(req.created_at),
             })
 
         # 2. Lấy thêm các phụ phí phát sinh thủ công từ BookingExtraService (VD: Giặt ủi, đền bù, minibar)
         # Bỏ qua hoàn toàn các dòng trùng lặp đã được tính từ ServiceRequest
-        for bes in sorted(obj.extra_services.all(), key=lambda b: _ts(b.added_time)):
+        for bes in sorted(all_bes_list, key=lambda b: _ts(b.added_time)):
             raw_name = (bes.service_name or '').strip()
 
             # Nếu dòng này được sinh tự động từ ServiceRequest (chứa [Yêu cầu #ID]) -> bỏ qua vì đã nạp ở bước 1
@@ -351,6 +362,7 @@ class BookingSerializer(serializers.ModelSerializer):
             if is_duplicate:
                 continue
 
+            item_is_paid = bool(getattr(bes, 'is_paid', False) or services_is_paid)
             services_list.append({
                 'id': bes.id,
                 'source': 'extra_service',
@@ -358,10 +370,84 @@ class BookingSerializer(serializers.ModelSerializer):
                 'quantity': bes.quantity,
                 'price': float(bes.price or 0),
                 'total_price': total,
-                'is_paid': bool(getattr(bes, 'is_paid', False) or services_is_paid),
-                'payment_method': resolve_pm(None, total, getattr(bes, 'is_paid', False) or services_is_paid),
-                'added_time': bes.added_time.isoformat() if bes.added_time else None
+                'is_paid': item_is_paid,
+                'payment_method': None,
+                'added_time': bes.added_time.isoformat() if bes.added_time else None,
+                '_stored_pm': getattr(bes, 'payment_method', None),
+                '_txn_id': None,
+                '_created_ts': _ts(bes.added_time),
             })
+
+        # 3. Phân giải payment_method theo thứ tự thời gian phát sinh dịch vụ
+        consumed_loose_ids = set()
+        # Pass 3a: Gán các khoản có payment_method lưu trong DB, có SVC-REQ-<id>, hoặc khớp chính xác 1 payment lẻ
+        for item in sorted(services_list, key=lambda it: it['_created_ts']):
+            if not item['is_paid']:
+                continue
+            if item['_stored_pm']:
+                item['payment_method'] = _norm_pm(item['_stored_pm'])
+                continue
+            txn_id = item['_txn_id']
+            if txn_id and txn_id in by_txn:
+                item['payment_method'] = _norm_pm(by_txn[txn_id].payment_method)
+                item['_paid_by_svc_txn'] = True
+                continue
+            for p in loose_pool:
+                if id(p) not in consumed_loose_ids and abs(float(p.amount) - float(item['total_price'])) < 1.0:
+                    consumed_loose_ids.add(id(p))
+                    item['payment_method'] = _norm_pm(p.payment_method)
+                    item['_paid_by_loose_exact'] = True
+                    break
+
+        # Pass 3b: Với các khoản cũ chưa có payment_method trong DB, khớp theo mốc thời gian + lũy kế các đợt thanh toán
+        non_svc_pays = [
+            p for p in completed_pays
+            if not str(p.transaction_id or '').startswith('SVC-REQ-')
+            and id(p) not in consumed_loose_ids
+        ]
+        pay_timeline = []
+        cum_paid = 0.0
+        for p in non_svc_pays:
+            cum_paid += float(p.amount or 0)
+            pay_timeline.append((p, _ts(p.created_at), cum_paid))
+
+        is_group_sub = bool(getattr(obj, 'group_booking_id', None))
+        effective_room_base = 0.0 if is_group_sub else float(self.get_room_charge(obj) or 0.0)
+        running_svc_needed = 0.0
+
+        for item in sorted(services_list, key=lambda it: it['_created_ts']):
+            if not item['is_paid']:
+                continue
+            if not item.get('_paid_by_svc_txn') and not item.get('_paid_by_loose_exact'):
+                running_svc_needed += float(item['total_price'] or 0)
+            if item['payment_method']:
+                continue
+
+            item_ts = item['_created_ts']
+            matched_pm = None
+            for p, p_ts, p_cum in pay_timeline:
+                if (item_ts == 0.0 or p_ts >= item_ts) and (p_cum + 1.0 >= effective_room_base + running_svc_needed):
+                    matched_pm = _norm_pm(p.payment_method)
+                    break
+
+            if not matched_pm:
+                if checkout_pay:
+                    matched_pm = _norm_pm(checkout_pay.payment_method)
+                elif non_svc_pays:
+                    matched_pm = _norm_pm(non_svc_pays[-1].payment_method)
+                elif completed_pays:
+                    matched_pm = _norm_pm(completed_pays[-1].payment_method)
+                else:
+                    matched_pm = 'CASH'
+
+            item['payment_method'] = matched_pm
+
+        for item in services_list:
+            item.pop('_stored_pm', None)
+            item.pop('_txn_id', None)
+            item.pop('_created_ts', None)
+            item.pop('_paid_by_svc_txn', None)
+            item.pop('_paid_by_loose_exact', None)
 
         return services_list
 

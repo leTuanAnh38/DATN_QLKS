@@ -752,9 +752,11 @@ class GroupBookingViewSet(GroupBookingStayMixin, viewsets.ModelViewSet):
 
         # Nếu số tiền thanh toán bằng hoặc lớn hơn tổng tiền (thanh toán 100%), đánh dấu hóa đơn & dịch vụ là đã thanh toán
         if group.deposit_amount and group.total_amount and group.deposit_amount >= group.total_amount:
+            from ...payments.methods import canonical_payment_channel
+            dep_pm = canonical_payment_channel(payment.payment_method if payment else 'TRANSFER') or 'TRANSFER'
             Invoice.objects.filter(group_booking=group).update(status='paid')
-            ServiceRequest.objects.filter(booking_id__in=sub_booking_ids).update(is_paid=True)
-            BookingExtraService.objects.filter(booking_id__in=sub_booking_ids).update(is_paid=True)
+            ServiceRequest.objects.filter(booking_id__in=sub_booking_ids, is_paid=False).update(is_paid=True, payment_method=dep_pm)
+            BookingExtraService.objects.filter(booking_id__in=sub_booking_ids, is_paid=False).update(is_paid=True, payment_method=dep_pm)
 
         # Gửi email HTML 5 sao xác nhận nhận tiền cọc đoàn thành công
         try:

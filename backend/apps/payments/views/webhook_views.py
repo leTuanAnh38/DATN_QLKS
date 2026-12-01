@@ -232,8 +232,8 @@ class SepayWebhookView(APIView):
                         if sub_b.status in ['pending', 'unconfirmed']:
                             sub_b.status = 'confirmed'
                             sub_b.save(update_fields=['status'])
-                        sub_b.service_requests.filter(is_paid=False).update(is_paid=True)
-                        sub_b.extra_services.filter(is_paid=False).update(is_paid=True)
+                        sub_b.service_requests.filter(is_paid=False).update(is_paid=True, payment_method='TRANSFER')
+                        sub_b.extra_services.filter(is_paid=False).update(is_paid=True, payment_method='TRANSFER')
                 elif group_booking.is_deposit_paid:
                     for sub_b in group_booking.sub_bookings.all():
                         if sub_b.status in ['pending', 'unconfirmed']:
@@ -400,8 +400,8 @@ class SepayWebhookView(APIView):
                 if booking.status in ['pending', 'unconfirmed']:
                     booking.status = 'paid'
 
-                booking.service_requests.filter(is_paid=False).update(is_paid=True)
-                booking.extra_services.filter(is_paid=False).update(is_paid=True)
+                booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method='TRANSFER')
+                booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method='TRANSFER')
             elif expected_total > total_paid:
                 # Khách chuyển khoản thiếu: tạo lại khoản PENDING đúng bằng số tiền còn thiếu để không bị xóa mất công nợ
                 remaining_due = expected_total - total_paid

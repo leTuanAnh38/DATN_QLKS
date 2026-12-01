@@ -294,20 +294,27 @@ class BookingFrontDeskMixin:
 
                 # Kiểm tra xem khoản thanh toán đã nhận có đủ trả cả phụ thu này không
                 # (Trường hợp lễ tân bấm "Thu tiền & Check-in", Payment đã ghi nhận đủ tiền trước khi check-in)
+                completed_payments_qs = booking.payments.filter(payment_status='COMPLETED')
                 completed_payments_sum = sum(
-                    float(p.amount) for p in booking.payments.filter(payment_status='COMPLETED')
+                    float(p.amount) for p in completed_payments_qs
                 )
                 is_surcharge_paid = completed_payments_sum >= float(booking.total_amount)
+                surcharge_pm = None
+                if is_surcharge_paid:
+                    from ...payments.methods import canonical_payment_channel
+                    latest_pay = completed_payments_qs.order_by('-created_at', '-id').first()
+                    surcharge_pm = canonical_payment_channel(latest_pay.payment_method) if latest_pay else 'CASH'
 
                 BookingExtraService.objects.create(
                     booking=booking,
                     service_name='Phụ thu nhận phòng sớm trong ngày (Early Check-in)',
                     quantity=1,
                     price=same_day_surcharge,
-                    is_paid=is_surcharge_paid
+                    is_paid=is_surcharge_paid,
+                    payment_method=surcharge_pm
                 )
                 if is_surcharge_paid:
-                    booking.extra_services.filter(is_paid=False).update(is_paid=True)
+                    booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=surcharge_pm)
                 auto_log = f"[Phụ thu nhận phòng sớm trong ngày lúc {time_str}]: +{same_day_surcharge:,.0f} VND.\n{auto_log}"
 
             if booking.internal_note:
@@ -1049,8 +1056,10 @@ class BookingFrontDeskMixin:
             # Đánh dấu toàn bộ dịch vụ của đơn sang is_paid = True khi check-out hoàn tất
             # (Ngoại trừ trường hợp phòng thuộc đoàn ALL_INCLUSIVE: các dịch vụ này được bảo lãnh chuyển vào Master Invoice đoàn)
             if not is_company_all_inclusive:
-                booking.service_requests.filter(is_paid=False).update(is_paid=True)
-                booking.extra_services.filter(is_paid=False).update(is_paid=True)
+                from ...payments.methods import canonical_payment_channel
+                checkout_pm = canonical_payment_channel(payment_method) or method_code
+                booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=checkout_pm)
+                booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=checkout_pm)
 
             # 4. Cập nhật bảng Room: Nếu phòng đang có phiếu bảo trì chờ sửa ('fixing') thì chuyển sang 'maintenance',
             # ngược lại chuyển sang 'cleaning' (Đang dọn dẹp) để Buồng phòng xử lý

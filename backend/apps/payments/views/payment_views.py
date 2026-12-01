@@ -13,7 +13,12 @@ from ...users.models import log_action
 from ...users.views import check_role_permission
 from ..models import Payment, Invoice, PaymentConfig, CashierShift
 from ..serializers import PaymentSerializer, PaymentListSerializer, PaymentConfigSerializer
-from ..methods import normalize_payment_method_code, normalize_invoice_payment_method as _map_invoice_payment_method
+from ..methods import (
+    normalize_payment_method_code,
+    normalize_invoice_payment_method as _map_invoice_payment_method,
+    canonical_payment_channel,
+    get_payment_method_label,
+)
 from .permissions import IsAdminOrOwnerUser
 
 
@@ -148,13 +153,14 @@ class ConfirmPaymentView(APIView):
                     inv.paid_at = timezone.now()
                     inv.save()
 
+                paid_pm = canonical_payment_channel(payment_method) or 'TRANSFER'
                 for sub_b in group_booking.sub_bookings.all():
                     if group_booking.is_deposit_paid and sub_b.status in ['pending', 'unconfirmed']:
                         sub_b.status = 'confirmed'
                         sub_b.save(update_fields=['status'])
                     if is_group_fully_paid:
-                        sub_b.service_requests.filter(is_paid=False).update(is_paid=True)
-                        sub_b.extra_services.filter(is_paid=False).update(is_paid=True)
+                        sub_b.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
+                        sub_b.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
 
             log_action(
                 user=request.user if request.user.is_authenticated else None,
@@ -441,7 +447,8 @@ class ConfirmPaymentView(APIView):
             if is_fully_paid and booking.status == 'pending':
                 booking.status = 'paid'
             note_str = (booking.note or '').strip()
-            method_label = 'Tiền mặt' if str(payment_method).upper() == 'CASH' else 'VietQR'
+            paid_pm = canonical_payment_channel(payment_method) or 'TRANSFER'
+            method_label = get_payment_method_label(payment_method)
             pay_note = f"{method_label}: Đã thanh toán ({amount_dec:,.0f} VND)"
             if pay_note not in note_str:
                 booking.note = f"{note_str} | {pay_note}" if note_str else pay_note
@@ -456,7 +463,8 @@ class ConfirmPaymentView(APIView):
                     service_name='Phụ thu trả phòng muộn (Late Check-out)',
                     quantity=1,
                     price=late_checkout_surcharge,
-                    is_paid=is_fully_paid
+                    is_paid=is_fully_paid,
+                    payment_method=paid_pm if is_fully_paid else None
                 )
 
             if same_day_early_surcharge > Decimal('0') and not booking.extra_services.filter(
@@ -467,15 +475,16 @@ class ConfirmPaymentView(APIView):
                     service_name='Phụ thu nhận phòng sớm trong ngày (Early Check-in)',
                     quantity=1,
                     price=same_day_early_surcharge,
-                    is_paid=is_fully_paid
+                    is_paid=is_fully_paid,
+                    payment_method=paid_pm if is_fully_paid else None
                 )
                 booking.total_amount = Decimal(str(booking.total_amount or 0)) + same_day_early_surcharge
                 booking.save(update_fields=['total_amount'])
 
             # 4.5 Chỉ cập nhật dịch vụ đi kèm sang is_paid = True khi đã thanh toán đủ
             if is_fully_paid:
-                booking.service_requests.filter(is_paid=False).update(is_paid=True)
-                booking.extra_services.filter(is_paid=False).update(is_paid=True)
+                booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
+                booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
 
         # Ghi nhận Nhật ký thao tác hệ thống (Audit Log)
         acting_user = request.user if (request.user and request.user.is_authenticated) else getattr(booking, 'guest', None)
@@ -1026,7 +1035,8 @@ class ConfirmPaymentByIdView(APIView):
 
                 if is_fully_paid and b.status in ['pending', 'unconfirmed']:
                     b.status = 'paid'
-                method_name = 'Tiền mặt' if payment.payment_method == 'CASH' else 'VietQR'
+                paid_pm = canonical_payment_channel(payment.payment_method) or 'TRANSFER'
+                method_name = get_payment_method_label(payment.payment_method)
                 pay_note = f"{method_name}: Đã xác nhận thu ({payment.amount:,.0f} VND)"
                 if note:
                     pay_note += f" - {note}"
@@ -1044,8 +1054,8 @@ class ConfirmPaymentByIdView(APIView):
                         inv.paid_at = timezone.now()
                         inv.save(update_fields=['status', 'payment_method', 'paid_at'])
 
-                    b.service_requests.filter(is_paid=False).update(is_paid=True)
-                    b.extra_services.filter(is_paid=False).update(is_paid=True)
+                    b.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
+                    b.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
 
                     # Gửi email xác nhận thanh toán đủ
                     target_email = None
@@ -1091,12 +1101,13 @@ class ConfirmPaymentByIdView(APIView):
                         inv.paid_at = timezone.now()
                         inv.save(update_fields=['status', 'payment_method', 'paid_at'])
 
+                    paid_pm = canonical_payment_channel(payment.payment_method) or 'TRANSFER'
                     for sub_b in grp.sub_bookings.all():
                         if sub_b.status in ['pending', 'unconfirmed']:
                             sub_b.status = 'confirmed'
                             sub_b.save(update_fields=['status'])
-                        sub_b.service_requests.filter(is_paid=False).update(is_paid=True)
-                        sub_b.extra_services.filter(is_paid=False).update(is_paid=True)
+                        sub_b.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
+                        sub_b.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
                 elif is_deposit_met:
                     for sub_b in grp.sub_bookings.all():
                         if sub_b.status in ['pending', 'unconfirmed']:

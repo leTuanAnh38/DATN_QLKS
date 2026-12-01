@@ -33,6 +33,12 @@ _CHANNEL_LABELS = {
 }
 
 
+def get_payment_method_label(raw_method):
+    """Trả về nhãn tiếng Việt cho phương thức thanh toán (Tiền mặt / VietQR / Quẹt thẻ POS / Ví MoMo)."""
+    ch = canonical_payment_channel(raw_method)
+    return _CHANNEL_LABELS.get(ch, 'VietQR')
+
+
 def canonical_payment_channel(raw_method):
     """Đưa chuỗi phương thức bất kỳ về kênh chuẩn ('CASH' | 'TRANSFER' | 'CREDIT_CARD' | 'MOMO' | '')."""
     m = str(raw_method or '').strip().lower()
