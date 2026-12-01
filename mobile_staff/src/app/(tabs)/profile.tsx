@@ -82,9 +82,6 @@ export default function ProfileScreen() {
   const [shiftKpi, setShiftKpi] = useState<{
     title: string;
     targetRoute: '/(tabs)/housekeeping' | '/(tabs)/services' | '/(tabs)/maintenance';
-    progressPct?: number;
-    progressColor?: string;
-    progressLabel?: string;
     items: { label: string; value: string; color: string }[];
   } | null>(null);
   const [loadingKpi, setLoadingKpi] = useState(false);
@@ -124,13 +121,9 @@ export default function ProfileScreen() {
         const unassigned = orders.filter(
           (o: any) => !o.assigned_staff && ['pending', 'in_progress'].includes(o.status)
         ).length;
-        const denom = doneToday + activeMine;
         setShiftKpi({
           title: 'Hiệu Suất Phục Vụ Hôm Nay',
           targetRoute: '/(tabs)/services',
-          progressPct: denom > 0 ? Math.round((doneToday / denom) * 100) : 100,
-          progressColor: colors.emerald,
-          progressLabel: denom > 0 ? `Hoàn thành ${doneToday}/${denom} đơn phụ trách` : 'Chưa có đơn tồn đọng',
           items: [
             { label: 'Đã xong hôm nay', value: String(doneToday), color: colors.emerald },
             { label: 'Đang phụ trách', value: String(activeMine), color: colors.sky },
@@ -153,13 +146,9 @@ export default function ProfileScreen() {
         const unassigned = tickets.filter(
           (t: any) => !t.technician && !t.technician_name && t.status === 'fixing'
         ).length;
-        const denom = doneToday + activeMine;
         setShiftKpi({
           title: 'Hiệu Suất Kỹ Thuật Hôm Nay',
           targetRoute: '/(tabs)/maintenance',
-          progressPct: denom > 0 ? Math.round((doneToday / denom) * 100) : 100,
-          progressColor: colors.emerald,
-          progressLabel: denom > 0 ? `Nghiệm thu ${doneToday}/${denom} phiếu phụ trách` : 'Không có phiếu tồn đọng',
           items: [
             { label: 'Sửa xong hôm nay', value: String(doneToday), color: colors.emerald },
             { label: 'Đang xử lý', value: String(activeMine), color: colors.sky },
@@ -173,13 +162,9 @@ export default function ProfileScreen() {
         const needClean = rooms.filter((r: any) => r.status === 'cleaning' || r.is_cleaning_requested).length;
         const inspectReq = rooms.filter((r: any) => r.latest_minibar_check?.status === 'requested').length;
         const readyClean = rooms.filter((r: any) => r.status === 'available').length;
-        const cleanPct = rooms.length > 0 ? Math.round(((rooms.length - needClean) / rooms.length) * 100) : 100;
         setShiftKpi({
           title: 'Tình Hình Buồng Phòng Hôm Nay',
           targetRoute: '/(tabs)/housekeeping',
-          progressPct: cleanPct,
-          progressColor: needClean > 0 ? colors.gold : colors.emerald,
-          progressLabel: `Tiến độ sạch phòng toàn khách sạn: ${cleanPct}%`,
           items: [
             { label: 'Cần dọn', value: String(needClean), color: colors.gold },
             { label: 'Chờ Check-out', value: String(inspectReq), color: colors.rose },
@@ -197,9 +182,6 @@ export default function ProfileScreen() {
         setShiftKpi({
           title: 'Tổng Quan Vận Hành Hôm Nay',
           targetRoute: '/(tabs)/housekeeping',
-          progressPct: occupancyRate,
-          progressColor: colors.sky,
-          progressLabel: `Tỷ lệ lấp đầy hiện tại: ${occupied}/${total} phòng (${occupancyRate}%)`,
           items: [
             { label: 'Công suất phòng', value: `${occupancyRate}%`, color: colors.emerald },
             { label: 'Đang có khách', value: `${occupied}/${total}`, color: colors.sky },
@@ -569,60 +551,19 @@ export default function ProfileScreen() {
             <View style={styles.idKpiDivider} />
             <View style={styles.idKpiCol}>
               <Text style={[styles.idKpiVal, { color: colors.sky }]} numberOfLines={1}>
-                {user?.position || (user?.employee_code ? user.employee_code : 'Nhân sự')}
+                {serverLatency !== null ? `${serverLatency}ms` : '4G/WiFi'}
               </Text>
-              <Text style={styles.idKpiLbl}>{user?.position ? 'Chức danh' : 'Mã NV'}</Text>
+              <Text style={styles.idKpiLbl}>Độ trễ API</Text>
             </View>
           </View>
 
-          {(() => {
-            // Tính % tiến trình ca trực hiện tại từ khung giờ (VD: 06:00 - 14:00)
-            let shiftPct: number | null = null;
-            if (parsedShift.hours) {
-              const m = parsedShift.hours.match(/(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
-              if (m) {
-                const startMin = Number(m[1]) * 60 + Number(m[2]);
-                let endMin = Number(m[3]) * 60 + Number(m[4]);
-                const now = new Date();
-                let curMin = now.getHours() * 60 + now.getMinutes();
-                if (endMin <= startMin) {
-                  endMin += 24 * 60;
-                  if (curMin < startMin) curMin += 24 * 60;
-                }
-                if (curMin >= startMin && curMin <= endMin) {
-                  shiftPct = Math.min(100, Math.max(4, Math.round(((curMin - startMin) / (endMin - startMin)) * 100)));
-                }
-              }
-            }
-            return (
-              <View style={[styles.shiftActiveBar, { flexDirection: 'column', alignItems: 'stretch', gap: 6 }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <View style={styles.pulseDot} />
-                  <Text style={[styles.shiftActiveText, { flex: 1 }]} numberOfLines={1}>
-                    ĐANG TRỰC CA{parsedShift.hours ? ` • ${parsedShift.hours}` : ''}
-                    {serverLatency !== null ? ` • PING ${serverLatency}ms` : ''}
-                  </Text>
-                  {shiftPct !== null && (
-                    <Text style={{ fontSize: 10.5, fontWeight: '900', color: colors.emerald, marginLeft: 6 }}>
-                      {shiftPct}%
-                    </Text>
-                  )}
-                </View>
-                {shiftPct !== null && (
-                  <View
-                    style={{
-                      height: 3.5,
-                      borderRadius: 2,
-                      overflow: 'hidden',
-                      backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(15,23,42,0.1)',
-                    }}
-                  >
-                    <View style={{ width: `${shiftPct}%`, height: '100%', backgroundColor: colors.emerald }} />
-                  </View>
-                )}
-              </View>
-            );
-          })()}
+          <View style={styles.shiftActiveBar}>
+            <View style={styles.pulseDot} />
+            <Text style={[styles.shiftActiveText, { flex: 1 }]} numberOfLines={1}>
+              ĐANG TRỰC CA{parsedShift.hours ? ` • ${parsedShift.hours}` : ''}
+              {serverLatency !== null ? ` • PING ${serverLatency}ms` : ''}
+            </Text>
+          </View>
         </View>
 
         {/* 1b. Thẻ Hiệu Suất & Công Việc Ca Hôm Nay (Thích ứng theo vai trò) */}
@@ -654,7 +595,7 @@ export default function ProfileScreen() {
               )}
             </View>
 
-            <View style={[styles.idKpiRow, { marginTop: 0, marginBottom: shiftKpi.progressLabel ? 10 : 0 }]}>
+            <View style={[styles.idKpiRow, { marginTop: 0, marginBottom: 0 }]}>
               {shiftKpi.items.map((kpi, idx) => (
                 <React.Fragment key={kpi.label}>
                   {idx > 0 && <View style={styles.idKpiDivider} />}
@@ -669,35 +610,6 @@ export default function ProfileScreen() {
                 </React.Fragment>
               ))}
             </View>
-
-            {typeof shiftKpi.progressPct === 'number' && shiftKpi.progressLabel && (
-              <View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                  <Text style={{ fontSize: 10.5, fontWeight: '600', color: colors.textMuted }} numberOfLines={1}>
-                    {shiftKpi.progressLabel}
-                  </Text>
-                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: shiftKpi.progressColor || colors.gold }}>
-                    {shiftKpi.progressPct}%
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    height: 5,
-                    borderRadius: 3,
-                    overflow: 'hidden',
-                    backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
-                  }}
-                >
-                  <View
-                    style={{
-                      width: `${Math.min(100, Math.max(3, shiftKpi.progressPct))}%`,
-                      height: '100%',
-                      backgroundColor: shiftKpi.progressColor || colors.gold,
-                    }}
-                  />
-                </View>
-              </View>
-            )}
           </TouchableOpacity>
         )}
 
@@ -777,23 +689,6 @@ export default function ProfileScreen() {
                 {handoverNote ? `Lưu ý: "${handoverNote}"` : 'Lưu nhắc việc cá nhân trên thiết bị trong ca trực'}
               </Text>
             </View>
-            {handoverNote ? (
-              <View
-                style={{
-                  backgroundColor: 'rgba(245, 158, 11, 0.16)',
-                  borderColor: 'rgba(245, 158, 11, 0.4)',
-                  borderWidth: 1,
-                  paddingHorizontal: 7,
-                  paddingVertical: 2,
-                  borderRadius: 8,
-                  marginRight: 6,
-                }}
-              >
-                <Text style={{ fontSize: 10, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
-                  Có ghi chú
-                </Text>
-              </View>
-            ) : null}
             <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
           </TouchableOpacity>
 

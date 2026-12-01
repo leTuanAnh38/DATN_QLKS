@@ -35,9 +35,7 @@ export interface MaintenanceTicket {
   is_guest_fault?: boolean;
   technician?: number | null;
   technician_name: string;
-  created_by_name?: string;
   start_date: string;
-  completed_date?: string | null;
   note?: string;
   image_before?: string | null;
   image_after?: string | null;
@@ -185,54 +183,33 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
         </View>
       </View>
 
-      {/* SLA đếm thời gian chờ xử lý sự cố thiết bị + thanh tiến trình */}
+      {/* SLA đếm thời gian chờ xử lý sự cố thiết bị */}
       {isFixing && slaStatus && (
         <View
           style={[
             styles.slaContainer,
             {
-              flexDirection: 'column',
-              alignItems: 'stretch',
-              gap: 6,
               backgroundColor: slaStatus.statusBadge.bg,
               borderColor: slaStatus.statusBadge.border,
             },
           ]}
         >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Ionicons
-                name={slaStatus.isOverdue ? 'alert-circle' : 'time-outline'}
-                size={13}
-                color={slaStatus.statusBadge.color}
-                style={{ marginRight: 5 }}
-              />
-              <Text style={[styles.slaText, { color: slaStatus.statusBadge.color }]}>
-                {slaStatus.statusBadge.label}
-              </Text>
-            </View>
-            <Text style={[styles.slaSubText, { color: slaStatus.statusBadge.color }]}>
-              {slaStatus.isOverdue
-                ? `Vượt chuẩn ${slaStatus.slaLimitMinutes}p`
-                : `Chuẩn SLA: ${slaStatus.slaLimitMinutes}p`}
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons
+              name={slaStatus.isOverdue ? 'alert-circle' : 'time-outline'}
+              size={13}
+              color={slaStatus.statusBadge.color}
+              style={{ marginRight: 5 }}
+            />
+            <Text style={[styles.slaText, { color: slaStatus.statusBadge.color }]}>
+              {slaStatus.statusBadge.label}
             </Text>
           </View>
-          <View
-            style={{
-              height: 4,
-              borderRadius: 2,
-              overflow: 'hidden',
-              backgroundColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.1)',
-            }}
-          >
-            <View
-              style={{
-                width: `${Math.min(100, Math.max(5, Math.round((slaStatus.elapsedMinutes / Math.max(1, slaStatus.slaLimitMinutes)) * 100)))}%`,
-                height: '100%',
-                backgroundColor: slaStatus.statusBadge.color,
-              }}
-            />
-          </View>
+          <Text style={[styles.slaSubText, { color: slaStatus.statusBadge.color }]}>
+            {slaStatus.isOverdue
+              ? `Vượt chuẩn ${slaStatus.slaLimitMinutes}p`
+              : `Chuẩn SLA: ${slaStatus.slaLimitMinutes}p`}
+          </Text>
         </View>
       )}
 
@@ -285,18 +262,6 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
               </>
             ) : null}
           </View>
-          {(item.start_date || item.created_by_name) && (
-            <Text style={{ fontSize: 10.5, color: isDark ? '#94A3B8' : '#64748B', marginTop: 2 }} numberOfLines={1}>
-              {[
-                item.start_date
-                  ? `Báo lúc ${new Date(item.start_date).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} ${new Date(item.start_date).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}`
-                  : '',
-                item.created_by_name ? `bởi ${item.created_by_name}` : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-            </Text>
-          )}
         </View>
       </View>
 
@@ -324,53 +289,13 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
         </View>
       ) : null}
 
-      {/* Cờ trách nhiệm: Khách làm hỏng hoặc Chi phí bảo trì nội bộ + thời lượng sửa */}
+      {/* Cờ trách nhiệm: Khách làm hỏng */}
       {item.is_guest_fault ? (
         <View style={[styles.guestFaultBadge, !isDark && { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}>
           <Ionicons name="receipt" size={12} color="#EF4444" style={{ marginRight: 4 }} />
           <Text style={[styles.guestFaultBadgeText, !isDark && { color: '#DC2626' }]}>
             Khách làm hư hỏng • {item.cost ? `Bồi thường: ${Number(item.cost).toLocaleString('vi-VN')} đ` : 'Đã lập biên bản'}
           </Text>
-        </View>
-      ) : Number(item.cost || 0) > 0 || (item.status === 'completed' && item.completed_date && item.start_date) ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 8,
-            marginBottom: 8,
-            paddingHorizontal: 10,
-            paddingVertical: 6,
-            borderRadius: 9,
-            backgroundColor: isDark ? '#0B1220' : '#F8FAFC',
-            borderWidth: 1,
-            borderColor: isDark ? '#1E293B' : '#E2E8F0',
-          }}
-        >
-          {item.status === 'completed' && item.completed_date && item.start_date && (() => {
-            const mins = Math.max(
-              1,
-              Math.round((new Date(item.completed_date).getTime() - new Date(item.start_date).getTime()) / 60000)
-            );
-            const durText = mins >= 60 ? `${Math.floor(mins / 60)}g${mins % 60 > 0 ? `${mins % 60}p` : ''}` : `${mins} phút`;
-            return (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Ionicons name="timer-outline" size={12} color="#10B981" />
-                <Text style={{ fontSize: 11, fontWeight: '700', color: isDark ? '#34D399' : '#047857' }}>
-                  Xử lý trong {durText}
-                </Text>
-              </View>
-            );
-          })()}
-          {Number(item.cost || 0) > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Ionicons name="cash-outline" size={12} color="#F59E0B" />
-              <Text style={{ fontSize: 11, fontWeight: '700', color: isDark ? '#FBBF24' : '#B45309' }}>
-                Chi phí vật tư: {Number(item.cost).toLocaleString('vi-VN')} đ
-              </Text>
-            </View>
-          )}
         </View>
       ) : null}
 

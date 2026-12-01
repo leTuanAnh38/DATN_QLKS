@@ -8,14 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ServiceOrder, ServiceLockReason, SlaStatus, StatusBadgeConfig } from './types';
-import {
-  getServiceItemImage,
-  formatOrderTime,
-  getServiceActionConfig,
-  detectAllergyWarning,
-  getServiceCategoryType,
-  getServiceSlaProgress,
-} from './serviceHelpers';
+import { getServiceItemImage, formatOrderTime, getServiceActionConfig, detectAllergyWarning, getServiceCategoryType } from './serviceHelpers';
 import { styles } from './styles';
 
 export interface ServiceOrderCardProps {
@@ -254,115 +247,6 @@ export const ServiceOrderCard: React.FC<ServiceOrderCardProps> = React.memo(({
           </View>
         </View>
       </View>
-
-      {/* Thanh tiến trình 4 bước + thanh đo thời gian SLA trực quan */}
-      {item.status !== 'cancelled' && (() => {
-        const orderStep =
-          item.status === 'completed'
-            ? 4
-            : item.status === 'delivering'
-              ? 3
-              : item.status === 'in_progress'
-                ? 2
-                : 1;
-        const slaProg = getServiceSlaProgress(item);
-        const slaColor =
-          slaProg?.tone === 'danger'
-            ? '#EF4444'
-            : slaProg?.tone === 'warn'
-              ? '#F59E0B'
-              : '#38BDF8';
-        return (
-          <View
-            style={{
-              marginBottom: 8,
-              paddingHorizontal: 9,
-              paddingVertical: 7,
-              borderRadius: 10,
-              backgroundColor: isDark ? '#0B1220' : '#F8FAFC',
-              borderWidth: 1,
-              borderColor: isDark ? '#1E293B' : '#E2E8F0',
-              gap: 6,
-            }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {[
-                { step: 1, label: 'Chờ' },
-                { step: 2, label: 'Làm' },
-                { step: 3, label: 'Giao' },
-                { step: 4, label: 'Xong' },
-              ].map((s, idx) => {
-                const done = orderStep >= s.step;
-                const c = s.step === 4 ? '#10B981' : s.step === 3 ? '#A855F7' : s.step === 2 ? '#38BDF8' : '#F59E0B';
-                return (
-                  <React.Fragment key={s.step}>
-                    {idx > 0 && (
-                      <View
-                        style={{
-                          flex: 1,
-                          height: 2,
-                          marginHorizontal: 4,
-                          backgroundColor: done ? c : isDark ? '#1E293B' : '#CBD5E1',
-                        }}
-                      />
-                    )}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                      <View
-                        style={{
-                          width: 14,
-                          height: 14,
-                          borderRadius: 7,
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          backgroundColor: done ? c : isDark ? '#1E293B' : '#E2E8F0',
-                        }}
-                      >
-                        {done ? (
-                          <Ionicons name="checkmark" size={9} color="#0A0F1D" />
-                        ) : (
-                          <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#64748B' }}>{s.step}</Text>
-                        )}
-                      </View>
-                      <Text
-                        style={{
-                          fontSize: 10,
-                          fontWeight: done ? '800' : '600',
-                          color: done ? (isDark ? '#F8FAFC' : '#0F172A') : isDark ? '#64748B' : '#94A3B8',
-                        }}
-                      >
-                        {s.label}
-                      </Text>
-                    </View>
-                  </React.Fragment>
-                );
-              })}
-            </View>
-
-            {slaProg && (
-              <View>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 }}>
-                  <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B' }}>
-                    {slaProg.stageLabel}: <Text style={{ color: slaColor, fontWeight: '900' }}>{slaProg.elapsedMin}p</Text> / {slaProg.limitMin}p SLA
-                  </Text>
-                  <Text style={{ fontSize: 10, fontWeight: '800', color: slaColor }}>
-                    {slaProg.tone === 'danger' ? 'Quá hạn!' : slaProg.tone === 'warn' ? 'Sắp trễ' : 'Đúng hạn'}
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    height: 4,
-                    borderRadius: 2,
-                    overflow: 'hidden',
-                    backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
-                  }}
-                >
-                  <View style={{ width: `${Math.max(4, slaProg.pct)}%`, height: '100%', backgroundColor: slaColor }} />
-                </View>
-              </View>
-            )}
-          </View>
-        );
-      })()}
 
       {/* Thời gian đặt & Giờ hẹn giao */}
       <View style={[styles.orderTimingBox, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
@@ -615,12 +499,7 @@ export const ServiceOrderCard: React.FC<ServiceOrderCardProps> = React.memo(({
             ]}
           >
             <Ionicons name="checkmark-circle" size={16} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 6 }} />
-            <Text style={[styles.doneBadgeText, !isDark && { color: '#059669' }]}>
-              {actionConfig.completedBadge}
-              {item.updated_at
-                ? ` • ${new Date(item.updated_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
-                : ''}
-            </Text>
+            <Text style={[styles.doneBadgeText, !isDark && { color: '#059669' }]}>{actionConfig.completedBadge}</Text>
           </View>
         )}
 

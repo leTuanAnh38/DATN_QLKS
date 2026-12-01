@@ -27,11 +27,9 @@ export default function BookingManagementModal({
   // Bookings for Tab 1
   const [bookings, setBookings] = useState<any[]>([]);
   const [loadingList, setLoadingList] = useState(false);
-  const [refreshingList, setRefreshingList] = useState(false);
 
-  const fetchBookings = useCallback(async (isPull = false) => {
-    if (isPull) setRefreshingList(true);
-    else setLoadingList(true);
+  const fetchBookings = useCallback(async () => {
+    setLoadingList(true);
     try {
       const res = await apiClient.get('/bookings/?no_page=true');
       const list = res.data.results || res.data.bookings || res.data.data || res.data || [];
@@ -40,7 +38,6 @@ export default function BookingManagementModal({
       console.warn('Lỗi tải danh sách đặt phòng:', err);
     } finally {
       setLoadingList(false);
-      setRefreshingList(false);
     }
   }, []);
 
@@ -161,8 +158,6 @@ export default function BookingManagementModal({
             <BookingListView
               bookings={bookings}
               loading={loadingList}
-              refreshing={refreshingList}
-              onRefresh={() => fetchBookings(true)}
               isDark={isDark}
               onSelectGuest={onSelectGuest}
             />

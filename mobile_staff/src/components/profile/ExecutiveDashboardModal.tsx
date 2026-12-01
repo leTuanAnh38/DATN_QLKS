@@ -16,19 +16,12 @@ import apiClient from '../../api/client';
 import { useAppTheme } from '../../contexts/ThemeContext';
 import { getSlaStatus, isTransportService, isHousekeepingService } from '../services/serviceHelpers';
 
-type FilterPeriod = 'day' | 'week' | 'month' | 'year';
+type FilterPeriod = 'day' | 'week' | 'month';
 
 export interface ExecutiveDashboardModalProps {
   visible: boolean;
   onClose: () => void;
-  onNavigateTab: (
-    route:
-      | '/(tabs)/housekeeping'
-      | '/(tabs)/services'
-      | '/(tabs)/transport'
-      | '/(tabs)/maintenance'
-      | '/(tabs)/lost_found'
-  ) => void;
+  onNavigateTab: (route: '/(tabs)/housekeeping' | '/(tabs)/services' | '/(tabs)/maintenance' | '/(tabs)/lost_found') => void;
   onSelectVipGuest?: (guestId: number) => void;
 }
 
@@ -36,37 +29,10 @@ interface OpsHotspots {
   checkoutInspectCount: number;
   overdueOrUnassignedServices: number;
   overdueServicesCount: number;
-  pendingTransportCount: number;
-  unassignedTransportCount: number;
   fixingMaintenanceCount: number;
   unassignedMaintenanceCount: number;
   storedLostFoundCount: number;
 }
-
-interface ChartPoint {
-  date: string;
-  full_date?: string;
-  revenue: number;
-  booking_count?: number;
-}
-
-const formatShortChartLabel = (raw: string, period: FilterPeriod): string => {
-  if (!raw) return '';
-  if (period === 'year') {
-    const m = raw.match(/\d+/);
-    return m ? `T${m[0]}` : raw;
-  }
-  if (period === 'week') {
-    // "T2 (01/12)" -> "T2"
-    return raw.split(' ')[0] || raw;
-  }
-  if (period === 'month') {
-    // "01/12" -> "01"
-    return raw.split('/')[0] || raw;
-  }
-  // day: "08h-12h" -> "08-12"
-  return raw.replace(/h/gi, '');
-};
 
 const formatVnd = (amount?: number | null): string => {
   const num = Number(amount || 0);
@@ -94,17 +60,14 @@ export default function ExecutiveDashboardModal({
 }: ExecutiveDashboardModalProps) {
   const { colors, isDark, hotelName } = useAppTheme();
   const insets = useSafeAreaInsets();
-  const [period, setPeriod] = useState<FilterPeriod>('week');
+  const [period, setPeriod] = useState<FilterPeriod>('day');
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [report, setReport] = useState<any | null>(null);
-  const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
   const [hotspots, setHotspots] = useState<OpsHotspots>({
     checkoutInspectCount: 0,
     overdueOrUnassignedServices: 0,
     overdueServicesCount: 0,
-    pendingTransportCount: 0,
-    unassignedTransportCount: 0,
     fixingMaintenanceCount: 0,
     unassignedMaintenanceCount: 0,
     storedLostFoundCount: 0,
@@ -130,22 +93,6 @@ export default function ExecutiveDashboardModal({
 
       if (reportRes?.data) {
         setReport(reportRes.data);
-        const pts: ChartPoint[] = Array.isArray(reportRes.data.revenue_chart)
-          ? reportRes.data.revenue_chart
-          : [];
-        if (pts.length > 0) {
-          let bestIdx = pts.length - 1;
-          let maxVal = -1;
-          pts.forEach((pt, idx) => {
-            if (Number(pt.revenue || 0) >= maxVal) {
-              maxVal = Number(pt.revenue || 0);
-              bestIdx = idx;
-            }
-          });
-          setSelectedBarIdx(bestIdx);
-        } else {
-          setSelectedBarIdx(null);
-        }
       }
 
       // Tính điểm nóng hiện trường thực tế từ các phân hệ vận hành
@@ -158,16 +105,9 @@ export default function ExecutiveDashboardModal({
 
       const svcList =
         servicesRes?.data?.results || servicesRes?.data?.requests || servicesRes?.data?.data || [];
-      const allSvcArr = Array.isArray(svcList) ? svcList : [];
-      const svcArr = allSvcArr.filter(
+      const svcArr = (Array.isArray(svcList) ? svcList : []).filter(
         (it: any) => !isTransportService(it) && !isHousekeepingService(it)
       );
-      const transportArr = allSvcArr.filter((it: any) => isTransportService(it));
-      const pendingTransportCount = transportArr.filter((t: any) => t.status === 'pending').length;
-      const unassignedTransportCount = transportArr.filter(
-        (t: any) => !t.assigned_staff && t.status !== 'completed' && t.status !== 'cancelled'
-      ).length;
-
       const overdueServicesCount = svcArr.filter((o: any) => Boolean(getSlaStatus(o)?.isOverdue)).length;
       const overdueOrUnassignedServices = svcArr.filter((o: any) => {
         const isOverdue = Boolean(getSlaStatus(o)?.isOverdue);
@@ -191,8 +131,6 @@ export default function ExecutiveDashboardModal({
         checkoutInspectCount,
         overdueOrUnassignedServices,
         overdueServicesCount,
-        pendingTransportCount,
-        unassignedTransportCount,
         fixingMaintenanceCount: fixingList.length,
         unassignedMaintenanceCount,
         storedLostFoundCount,
@@ -225,34 +163,6 @@ export default function ExecutiveDashboardModal({
   const roomPct = Math.round((roomRev / mixTotal) * 100);
   const svcPct = totalRev > 0 ? Math.max(0, 100 - roomPct) : 0;
 
-  const revenueChart: ChartPoint[] = Array.isArray(report?.revenue_chart)
-    ? report.revenue_chart
-    : [];
-  const maxChartRevenue = Math.max(
-    1,
-    ...revenueChart.map((pt) => Number(pt.revenue || 0))
-  );
-  const activeBarIdx =
-    selectedBarIdx !== null && selectedBarIdx < revenueChart.length
-      ? selectedBarIdx
-      : revenueChart.length > 0
-        ? revenueChart.length - 1
-        : null;
-  const activeBarPoint = activeBarIdx !== null ? revenueChart[activeBarIdx] : null;
-
-  const roomStatusList: any[] = Array.isArray(report?.room_status) ? report.room_status : [];
-  const totalStatusRooms = roomStatusList.reduce((sum, item) => sum + Number(item.count || 0), 0);
-
-  const paymentMethods: any[] = Array.isArray(report?.payment_methods)
-    ? report.payment_methods
-    : [];
-  const totalPaymentAmount = paymentMethods.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-
-  const customerSegments: any[] = Array.isArray(report?.customer_segments)
-    ? report.customer_segments
-    : [];
-  const totalSegmentAmount = customerSegments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-
   const categories: any[] = Array.isArray(report?.revenue_by_category)
     ? report.revenue_by_category.slice(0, 4)
     : [];
@@ -274,25 +184,6 @@ export default function ExecutiveDashboardModal({
             : 'Mọi đơn dịch vụ đang trong tầm kiểm soát',
       severity: hotspots.overdueServicesCount > 0 ? 'danger' : hotspots.overdueOrUnassignedServices > 0 ? 'warn' : 'ok',
       route: '/(tabs)/services' as const,
-    },
-    {
-      key: 'transport',
-      icon: 'car-sport' as const,
-      title: 'Đội xe / Đưa đón chờ tài xế',
-      count: Math.max(hotspots.pendingTransportCount, hotspots.unassignedTransportCount),
-      sub:
-        hotspots.unassignedTransportCount > 0
-          ? `${hotspots.unassignedTransportCount} chuyến chưa có tài xế nhận điều phối`
-          : hotspots.pendingTransportCount > 0
-            ? `${hotspots.pendingTransportCount} chuyến đang chờ xuất phát`
-            : 'Các chuyến đưa đón đều đã được điều phối',
-      severity:
-        hotspots.unassignedTransportCount > 0
-          ? 'danger'
-          : hotspots.pendingTransportCount > 0
-            ? 'warn'
-            : 'ok',
-      route: '/(tabs)/transport' as const,
     },
     {
       key: 'maintenance',
@@ -389,7 +280,6 @@ export default function ExecutiveDashboardModal({
               { key: 'day' as FilterPeriod, label: 'Hôm nay' },
               { key: 'week' as FilterPeriod, label: '7 ngày' },
               { key: 'month' as FilterPeriod, label: 'Tháng này' },
-              { key: 'year' as FilterPeriod, label: 'Năm nay' },
             ].map((p) => {
               const active = period === p.key;
               return (
@@ -568,225 +458,6 @@ export default function ExecutiveDashboardModal({
                 </View>
               </View>
 
-              {/* 2.5 Biểu Đồ Cột Xu Hướng Doanh Thu (Interactive Bar Chart) */}
-              {revenueChart.length > 0 && (
-                <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <View style={styles.sectionHeaderRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="bar-chart" size={16} color="#F59E0B" />
-                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                        Biểu Đồ Doanh Thu
-                      </Text>
-                    </View>
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>
-                      Chạm cột xem chi tiết
-                    </Text>
-                  </View>
-
-                  {activeBarPoint && (
-                    <View
-                      style={[
-                        styles.chartTooltipBox,
-                        {
-                          backgroundColor: isDark ? 'rgba(245, 158, 11, 0.1)' : '#FFFBEB',
-                          borderColor: isDark ? 'rgba(245, 158, 11, 0.3)' : '#FDE68A',
-                        },
-                      ]}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>
-                          {activeBarPoint.date}
-                        </Text>
-                        <Text style={{ fontSize: 16, fontWeight: '900', color: isDark ? '#FBBF24' : '#B45309', marginTop: 1 }}>
-                          {formatVnd(activeBarPoint.revenue)}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.chartTooltipBadge,
-                          { backgroundColor: isDark ? '#1E293B' : '#FFFFFF', borderColor: colors.border },
-                        ]}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: colors.text }}>
-                          {activeBarPoint.booking_count ?? 0} giao dịch
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  {(() => {
-                    const isScrollable = revenueChart.length > 8;
-                    const barArea = (
-                      <View
-                        style={[
-                          styles.chartBarsWrap,
-                          !isScrollable && { width: '100%' },
-                        ]}
-                      >
-                        {revenueChart.map((pt, idx) => {
-                          const rev = Number(pt.revenue || 0);
-                          const heightPct =
-                            rev > 0 ? Math.max(8, Math.round((rev / maxChartRevenue) * 100)) : 3;
-                          const isSelected = activeBarIdx === idx;
-                          const barFill = isSelected
-                            ? '#F59E0B'
-                            : rev > 0
-                              ? isDark
-                                ? '#3B82F6'
-                                : '#60A5FA'
-                              : isDark
-                                ? '#1E293B'
-                                : '#E2E8F0';
-                          return (
-                            <TouchableOpacity
-                              key={`${pt.date}-${idx}`}
-                              style={[
-                                styles.chartBarCol,
-                                isScrollable ? { width: 32 } : { flex: 1 },
-                              ]}
-                              onPress={() => {
-                                Haptics.selectionAsync();
-                                setSelectedBarIdx(idx);
-                              }}
-                              activeOpacity={0.75}
-                            >
-                              <Text
-                                style={[
-                                  styles.chartBarTopVal,
-                                  {
-                                    color: isSelected
-                                      ? isDark
-                                        ? '#FBBF24'
-                                        : '#B45309'
-                                      : colors.textSubtle,
-                                    opacity: rev > 0 && (isSelected || !isScrollable) ? 1 : 0,
-                                  },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {rev >= 1_000_000
-                                  ? `${(rev / 1_000_000).toFixed(1).replace(/\.0$/, '')}tr`
-                                  : rev >= 1_000
-                                    ? `${Math.round(rev / 1_000)}k`
-                                    : ''}
-                              </Text>
-                              <View style={styles.chartBarTrack}>
-                                <View
-                                  style={[
-                                    styles.chartBarFill,
-                                    {
-                                      height: `${heightPct}%`,
-                                      backgroundColor: barFill,
-                                      width: isScrollable ? 16 : 20,
-                                    },
-                                  ]}
-                                />
-                              </View>
-                              <Text
-                                style={[
-                                  styles.chartBarLabel,
-                                  {
-                                    color: isSelected
-                                      ? isDark
-                                        ? '#FBBF24'
-                                        : '#B45309'
-                                      : colors.textMuted,
-                                    fontWeight: isSelected ? '900' : '600',
-                                  },
-                                ]}
-                                numberOfLines={1}
-                              >
-                                {formatShortChartLabel(pt.date, period)}
-                              </Text>
-                            </TouchableOpacity>
-                          );
-                        })}
-                      </View>
-                    );
-
-                    return isScrollable ? (
-                      <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={{ paddingRight: 8 }}
-                      >
-                        {barArea}
-                      </ScrollView>
-                    ) : (
-                      barArea
-                    );
-                  })()}
-                </View>
-              )}
-
-              {/* 2.6 Sơ Đồ Cơ Cấu Trạng Thái Phòng Trực Quan */}
-              {roomStatusList.length > 0 && (
-                <TouchableOpacity
-                  style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    onClose();
-                    onNavigateTab('/(tabs)/housekeeping');
-                  }}
-                  activeOpacity={0.85}
-                >
-                  <View style={styles.sectionHeaderRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="grid" size={15} color="#10B981" />
-                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                        Sơ Đồ Trạng Thái Phòng ({totalStatusRooms})
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={16} color={colors.textSubtle} />
-                  </View>
-
-                  <View
-                    style={[
-                      styles.stackedBarTrack,
-                      { backgroundColor: isDark ? '#1E293B' : '#E2E8F0' },
-                    ]}
-                  >
-                    {roomStatusList.map((st) => {
-                      const pct = totalStatusRooms > 0 ? (Number(st.count || 0) / totalStatusRooms) * 100 : 0;
-                      if (pct <= 0) return null;
-                      return (
-                        <View
-                          key={st.status}
-                          style={{
-                            width: `${pct}%`,
-                            height: '100%',
-                            backgroundColor: st.color || '#64748B',
-                          }}
-                        />
-                      );
-                    })}
-                  </View>
-
-                  <View style={styles.statusLegendGrid}>
-                    {roomStatusList.map((st) => (
-                      <View
-                        key={st.status}
-                        style={[
-                          styles.statusLegendItem,
-                          {
-                            backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                            borderColor: colors.border,
-                          },
-                        ]}
-                      >
-                        <View style={[styles.mixDot, { backgroundColor: st.color || '#64748B' }]} />
-                        <Text style={[styles.statusLegendName, { color: colors.textMuted }]} numberOfLines={1}>
-                          {st.label || st.name}
-                        </Text>
-                        <Text style={[styles.statusLegendVal, { color: colors.text }]}>
-                          {st.count ?? 0}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </TouchableOpacity>
-              )}
-
               {/* 3. Live Ops Hotspots (Cảnh báo điểm nóng hiện trường) */}
               <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <View style={styles.sectionHeaderRow}>
@@ -902,138 +573,6 @@ export default function ExecutiveDashboardModal({
                 </View>
               )}
 
-              {/* 4.5 Cơ Cấu Kênh Thanh Toán & Phân Khúc Khách Hàng */}
-              {paymentMethods.length > 0 && (
-                <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <View style={styles.sectionHeaderRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="wallet" size={15} color="#10B981" />
-                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                        Cơ Cấu Kênh Thanh Toán
-                      </Text>
-                    </View>
-                  </View>
-
-                  {totalPaymentAmount > 0 && (
-                    <View
-                      style={[
-                        styles.stackedBarTrack,
-                        { backgroundColor: isDark ? '#1E293B' : '#E2E8F0', marginBottom: 12 },
-                      ]}
-                    >
-                      {paymentMethods.map((pm) => {
-                        const pct = (Number(pm.amount || 0) / totalPaymentAmount) * 100;
-                        if (pct <= 0) return null;
-                        return (
-                          <View
-                            key={pm.code || pm.name}
-                            style={{
-                              width: `${pct}%`,
-                              height: '100%',
-                              backgroundColor: pm.color || '#3B82F6',
-                            }}
-                          />
-                        );
-                      })}
-                    </View>
-                  )}
-
-                  {paymentMethods.map((pm, idx) => (
-                    <React.Fragment key={pm.code || pm.name || idx}>
-                      {idx > 0 && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
-                      <View style={styles.breakdownRow}>
-                        <View style={[styles.mixDot, { backgroundColor: pm.color || '#3B82F6', width: 9, height: 9, borderRadius: 5 }]} />
-                        <View style={{ flex: 1, marginLeft: 4 }}>
-                          <Text style={[styles.catName, { color: colors.text }]} numberOfLines={1}>
-                            {pm.name}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: colors.textSubtle, fontWeight: '600' }}>
-                            {pm.count ?? 0} giao dịch
-                          </Text>
-                        </View>
-                        <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={[styles.catVal, { color: colors.text }]}>
-                            {formatCompactVnd(pm.amount)}
-                          </Text>
-                          <Text style={{ fontSize: 11, fontWeight: '800', color: pm.color || '#3B82F6' }}>
-                            {pm.percentage ?? 0}%
-                          </Text>
-                        </View>
-                      </View>
-                    </React.Fragment>
-                  ))}
-                </View>
-              )}
-
-              {customerSegments.length > 0 && (
-                <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <View style={styles.sectionHeaderRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Ionicons name="business" size={15} color="#3B82F6" />
-                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                        Phân Khúc Khách Lẻ (B2C) & Đoàn (B2B)
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.stackedBarTrack,
-                      { backgroundColor: isDark ? '#1E293B' : '#E2E8F0', marginBottom: 12 },
-                    ]}
-                  >
-                    {customerSegments.map((seg) => {
-                      const pct =
-                        totalSegmentAmount > 0
-                          ? (Number(seg.amount || 0) / totalSegmentAmount) * 100
-                          : 50;
-                      if (pct <= 0) return null;
-                      return (
-                        <View
-                          key={seg.code || seg.name}
-                          style={{
-                            width: `${pct}%`,
-                            height: '100%',
-                            backgroundColor: seg.color || '#3B82F6',
-                          }}
-                        />
-                      );
-                    })}
-                  </View>
-
-                  <View style={styles.kpiRow}>
-                    {customerSegments.map((seg) => (
-                      <View
-                        key={seg.code || seg.name}
-                        style={[
-                          styles.segmentCard,
-                          {
-                            backgroundColor: isDark ? '#0F172A' : '#F8FAFC',
-                            borderColor: colors.border,
-                          },
-                        ]}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-                          <View style={[styles.mixDot, { backgroundColor: seg.color || '#3B82F6' }]} />
-                          <Text
-                            style={{ fontSize: 11.5, fontWeight: '800', color: colors.text, flex: 1 }}
-                            numberOfLines={1}
-                          >
-                            {seg.code === 'B2B' ? 'Khách Đoàn B2B' : 'Khách Lẻ B2C'}
-                          </Text>
-                        </View>
-                        <Text style={{ fontSize: 16, fontWeight: '900', color: seg.color || '#3B82F6' }}>
-                          {formatCompactVnd(seg.amount)}
-                        </Text>
-                        <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: '600', marginTop: 2 }}>
-                          {seg.percentage ?? 0}% • {seg.count ?? 0} {seg.code === 'B2B' ? 'đoàn' : 'đơn'}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              )}
-
               {/* 5. Top VIP Customers */}
               {topVips.length > 0 && (
                 <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -1146,19 +685,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    gap: 6,
+    gap: 8,
   },
   periodBtn: {
     flex: 1,
     height: 36,
-    borderRadius: 11,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
   },
   periodBtnText: {
-    fontSize: 11.5,
+    fontSize: 12.5,
     fontWeight: '800',
   },
   centerBox: {
@@ -1391,99 +929,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '900',
     marginLeft: 8,
-  },
-  chartTooltipBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    marginBottom: 14,
-  },
-  chartTooltipBadge: {
-    borderWidth: 1,
-    borderRadius: 9,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    marginLeft: 8,
-  },
-  chartBarsWrap: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    height: 152,
-    gap: 4,
-    paddingTop: 4,
-  },
-  chartBarCol: {
-    alignItems: 'center',
-    height: '100%',
-    justifyContent: 'flex-end',
-  },
-  chartBarTopVal: {
-    fontSize: 9,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  chartBarTrack: {
-    flex: 1,
-    width: '100%',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  chartBarFill: {
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-    minHeight: 4,
-  },
-  chartBarLabel: {
-    fontSize: 10,
-    marginTop: 6,
-  },
-  stackedBarTrack: {
-    flexDirection: 'row',
-    height: 10,
-    borderRadius: 5,
-    overflow: 'hidden',
-    marginBottom: 12,
-  },
-  statusLegendGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  statusLegendItem: {
-    width: '48.5%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  statusLegendName: {
-    flex: 1,
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  statusLegendVal: {
-    fontSize: 13,
-    fontWeight: '900',
-    marginLeft: 6,
-  },
-  breakdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 2,
-  },
-  segmentCard: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 11,
   },
 });
 

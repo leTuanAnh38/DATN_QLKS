@@ -314,29 +314,6 @@ export const getSlaStatus = (item: ServiceOrder): SlaStatus | null => {
   return null;
 };
 
-/** Tính tiến độ thời gian chờ SLA theo từng giai đoạn (để hiện thanh tiến trình trước khi bị trễ đỏ) */
-export const getServiceSlaProgress = (
-  item: ServiceOrder
-): { elapsedMin: number; limitMin: number; pct: number; tone: 'ok' | 'warn' | 'danger'; stageLabel: string } | null => {
-  if (item.status === 'completed' || item.status === 'cancelled') return null;
-  if (item.is_scheduled && item.request_time) {
-    const reqTs = new Date(item.request_time).getTime();
-    if (Number.isFinite(reqTs) && reqTs > Date.now()) return null;
-  }
-  const baseTimeStr = item.updated_at || item.created_at;
-  if (!baseTimeStr) return null;
-  const baseMs = new Date(baseTimeStr).getTime();
-  if (!Number.isFinite(baseMs)) return null;
-
-  const limitMin = item.status === 'pending' ? 15 : item.status === 'in_progress' ? 30 : 20;
-  const stageLabel = item.status === 'pending' ? 'Chờ nhận' : item.status === 'in_progress' ? 'Đang làm' : 'Đang giao';
-  const elapsedMin = Math.max(0, Math.floor((Date.now() - baseMs) / 60000));
-  const pct = Math.min(100, Math.round((elapsedMin / limitMin) * 100));
-  const tone: 'ok' | 'warn' | 'danger' =
-    elapsedMin >= limitMin ? 'danger' : pct >= 70 ? 'warn' : 'ok';
-  return { elapsedMin, limitMin, pct, tone, stageLabel };
-};
-
 // Cấu hình giao diện huy hiệu trạng thái
 export const getStatusBadgeConfig = (status: string, item?: ServiceOrder): StatusBadgeConfig => {
   const actionConfig = item ? getServiceActionConfig(item) : null;

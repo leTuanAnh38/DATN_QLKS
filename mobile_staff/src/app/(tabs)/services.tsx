@@ -1677,155 +1677,21 @@ export default function ServicesScreen() {
             </View>
           )}
 
-          {/* Dải điều hành nhanh 1 chạm: SLA + Chưa nhận + Việc của tôi */}
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              marginHorizontal: 14,
-              marginBottom: 8,
-              gap: 6,
-              flexWrap: 'wrap',
-            }}
-          >
-            {stats.overdue > 0 ? (
-              <TouchableOpacity
-                onPress={() => {
-                  setActiveTab('all');
-                  setScopeFilter('all');
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                }}
-                activeOpacity={0.8}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 4,
-                  paddingHorizontal: 9,
-                  paddingVertical: 5,
-                  borderRadius: 9,
-                  backgroundColor: 'rgba(239, 68, 68, 0.16)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(239, 68, 68, 0.45)',
-                }}
-              >
-                <Ionicons name="warning" size={12} color="#EF4444" />
-                <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#FCA5A5' : '#B91C1C' }}>
-                  {stats.overdue} trễ SLA
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 4,
-                  paddingHorizontal: 9,
-                  paddingVertical: 5,
-                  borderRadius: 9,
-                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(16, 185, 129, 0.35)',
-                }}
-              >
-                <Ionicons name="checkmark-circle" size={12} color="#10B981" />
-                <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#34D399' : '#047857' }}>
-                  SLA đúng hạn
-                </Text>
-              </View>
-            )}
-
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync();
-                setScopeFilter((prev) => (prev === 'unassigned' ? 'all' : 'unassigned'));
-              }}
-              activeOpacity={0.75}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: 9,
-                paddingVertical: 5,
-                borderRadius: 9,
-                borderWidth: 1,
-                backgroundColor:
-                  scopeFilter === 'unassigned'
-                    ? 'rgba(245, 158, 11, 0.18)'
-                    : isDark
-                      ? '#111827'
-                      : '#FFFFFF',
-                borderColor: scopeFilter === 'unassigned' ? '#F59E0B' : isDark ? '#1F2937' : '#E2E8F0',
-              }}
+          {/* Cảnh báo đơn trễ hạn SLA nếu có */}
+          {stats.overdue > 0 && (
+            <View
+              style={[
+                styles.overdueAlertBanner,
+                { marginHorizontal: 14 },
+                !isDark && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+              ]}
             >
-              <Ionicons
-                name="hand-left-outline"
-                size={12}
-                color={scopeFilter === 'unassigned' ? '#F59E0B' : isDark ? '#94A3B8' : '#64748B'}
-              />
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '700',
-                  color:
-                    scopeFilter === 'unassigned'
-                      ? isDark
-                        ? '#FBBF24'
-                        : '#B45309'
-                      : isDark
-                        ? '#CBD5E1'
-                        : '#475569',
-                }}
-              >
-                Chưa nhận ({stats.unassigned})
+              <Ionicons name="warning" size={15} color={isDark ? '#F87171' : '#DC2626'} style={{ marginRight: 8 }} />
+              <Text style={[styles.overdueAlertText, !isDark && { color: '#B91C1C' }]}>
+                Có <Text style={{ fontWeight: '900', color: isDark ? '#FCA5A5' : '#991B1B' }}>{stats.overdue}</Text> đơn đang trễ hạn SLA — Đã tự động ưu tiên lên đầu danh sách!
               </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                Haptics.selectionAsync();
-                setScopeFilter((prev) => (prev === 'my_tasks' ? 'all' : 'my_tasks'));
-              }}
-              activeOpacity={0.75}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: 9,
-                paddingVertical: 5,
-                borderRadius: 9,
-                borderWidth: 1,
-                backgroundColor:
-                  scopeFilter === 'my_tasks'
-                    ? 'rgba(56, 189, 248, 0.18)'
-                    : isDark
-                      ? '#111827'
-                      : '#FFFFFF',
-                borderColor: scopeFilter === 'my_tasks' ? '#38BDF8' : isDark ? '#1F2937' : '#E2E8F0',
-              }}
-            >
-              <Ionicons
-                name="person-outline"
-                size={12}
-                color={scopeFilter === 'my_tasks' ? '#38BDF8' : isDark ? '#94A3B8' : '#64748B'}
-              />
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '700',
-                  color:
-                    scopeFilter === 'my_tasks'
-                      ? isDark
-                        ? '#38BDF8'
-                        : '#0284C7'
-                      : isDark
-                        ? '#CBD5E1'
-                        : '#475569',
-                }}
-              >
-                Của tôi ({stats.myTasks})
-              </Text>
-            </TouchableOpacity>
-          </View>
+            </View>
+          )}
 
           {/* 4. Danh Sách Đơn Món */}
           {loading ? (

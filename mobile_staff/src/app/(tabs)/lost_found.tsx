@@ -92,15 +92,8 @@ export default function LostFoundScreen() {
     const stored = items.filter((it) => it.status === 'stored').length;
     const contacted = items.filter((it) => it.status === 'contacted').length;
     const returned = items.filter((it) => it.status === 'returned').length;
-    const disposed = items.filter((it) => it.status === 'disposed').length;
     const returnRate = total > 0 ? Math.round((returned / total) * 1000) / 10 : 0;
-    const nowMs = Date.now();
-    const agingCount = items.filter((it) => {
-      if (it.status !== 'stored' && it.status !== 'contacted') return false;
-      const d = new Date(it.found_date).getTime();
-      return Number.isFinite(d) && (nowMs - d) / 86400000 >= 7;
-    }).length;
-    return { total, stored, contacted, returned, disposed, returnRate, agingCount };
+    return { total, stored, contacted, returned, returnRate };
   }, [items]);
 
   // Bộ lọc & sắp xếp ưu tiên đồ chưa trao trả (đồng bộ với Web Admin)
@@ -345,73 +338,6 @@ export default function LostFoundScreen() {
           );
         })}
       </View>
-
-      {/* 2b. Thanh Tỷ Lệ Hoàn Trả & Cảnh Báo Lưu Kho Lâu (>7 ngày) */}
-      {stats.total > 0 && (
-        <View
-          style={{
-            marginHorizontal: 14,
-            marginBottom: 8,
-            paddingHorizontal: 11,
-            paddingVertical: 8,
-            borderRadius: 11,
-            backgroundColor: isDark ? '#111827' : '#FFFFFF',
-            borderWidth: 1,
-            borderColor: isDark ? '#1F2937' : '#E2E8F0',
-          }}
-        >
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>
-              Tỷ lệ trao trả:{' '}
-              <Text style={{ color: isDark ? '#34D399' : '#059669', fontWeight: '900' }}>
-                {stats.returnRate}% ({stats.returned}/{stats.total})
-              </Text>
-            </Text>
-            {stats.agingCount > 0 ? (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  backgroundColor: 'rgba(245, 158, 11, 0.16)',
-                  borderColor: 'rgba(245, 158, 11, 0.4)',
-                  borderWidth: 1,
-                  paddingHorizontal: 7,
-                  paddingVertical: 2,
-                  borderRadius: 8,
-                }}
-              >
-                <Ionicons name="time" size={11} color="#F59E0B" style={{ marginRight: 3 }} />
-                <Text style={{ fontSize: 10, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
-                  {stats.agingCount} món lưu &ge;7 ngày
-                </Text>
-              </View>
-            ) : stats.disposed > 0 ? (
-              <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.textSubtle }}>
-                Thanh lý: {stats.disposed}
-              </Text>
-            ) : null}
-          </View>
-          <View
-            style={{
-              height: 5.5,
-              borderRadius: 3,
-              overflow: 'hidden',
-              backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
-              flexDirection: 'row',
-            }}
-          >
-            {stats.returned > 0 && (
-              <View style={{ width: `${(stats.returned / stats.total) * 100}%`, backgroundColor: '#10B981' }} />
-            )}
-            {stats.contacted > 0 && (
-              <View style={{ width: `${(stats.contacted / stats.total) * 100}%`, backgroundColor: '#38BDF8' }} />
-            )}
-            {stats.stored > 0 && (
-              <View style={{ width: `${(stats.stored / stats.total) * 100}%`, backgroundColor: '#F59E0B' }} />
-            )}
-          </View>
-        </View>
-      )}
 
       {/* 3. Ô Tìm Kiếm Kết Hợp Nút [Danh mục ▾] */}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 8 }}>

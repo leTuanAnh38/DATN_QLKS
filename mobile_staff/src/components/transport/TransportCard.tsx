@@ -44,30 +44,9 @@ export interface ServiceRequestItem {
   assigned_staff: number | null;
   assigned_staff_name: string;
   note: string;
-  is_vip?: boolean;
-  guest_tier_code?: string | null;
-  is_paid?: boolean;
   transport_info?: TransportInfo | null;
   created_at: string;
 }
-
-const getPickupUrgency = (item: ServiceRequestItem): { label: string; isLate: boolean; isSoon: boolean } | null => {
-  if (!item.request_time || item.status === 'completed' || item.status === 'cancelled' || item.status === 'delivering') {
-    return null;
-  }
-  const targetMs = new Date(item.request_time).getTime();
-  if (!Number.isFinite(targetMs)) return null;
-  const diffMin = Math.round((targetMs - Date.now()) / 60000);
-  if (diffMin < -2) {
-    const late = Math.abs(diffMin);
-    const label = late >= 60 ? `Trễ ${Math.floor(late / 60)}g${late % 60}p!` : `Trễ đón ${late}p!`;
-    return { label, isLate: true, isSoon: true };
-  }
-  if (diffMin <= 60) {
-    return { label: diffMin <= 0 ? 'Đến giờ đón!' : `Còn ${diffMin}p`, isLate: false, isSoon: true };
-  }
-  return null;
-};
 
 // Helper lấy URL ảnh xe đưa đón
 export const getVehicleImage = (item: any): string => {
@@ -201,26 +180,19 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
     : isPreCheckinPickup
       ? 'Đón Sân Bay'
       : 'Chờ nhận phòng';
+  // Tách điểm đón / điểm trả nếu pickup_location có dạng "Điểm đón → Điểm trả":
+  // - Khi đã đón khách ('delivering'): dẫn đường tới điểm trả (phần sau mũi tên)
+  // - Khi đang đi đón / chờ xe: dẫn đường tới điểm đón (phần trước mũi tên)
   const rawLocation = tInfo?.pickup_location || '';
-  const routeParts = rawLocation
-    .split(/\s*(?:→|->)\s*/)
-    .map((s) => s.trim())
-    .filter(Boolean);
   let mapDestination = item.note || item.service_name;
-  if (routeParts.length >= 2) {
-    mapDestination = item.status === 'delivering' ? routeParts[routeParts.length - 1] : routeParts[0];
-  } else if (rawLocation.trim()) {
-    mapDestination = rawLocation.trim();
+  if (rawLocation.trim()) {
+    const parts = rawLocation.split(/\s*(?:→|->)\s*/).filter(Boolean);
+    if (parts.length >= 2) {
+      mapDestination = item.status === 'delivering' ? parts[parts.length - 1] : parts[0];
+    } else {
+      mapDestination = rawLocation.trim();
+    }
   }
-  const pickupUrgency = getPickupUrgency(item);
-  const tripStep =
-    item.status === 'completed'
-      ? 4
-      : item.status === 'delivering'
-        ? 3
-        : item.status === 'in_progress'
-          ? 2
-          : 1;
 
   return (
     <View
@@ -271,7 +243,7 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.serviceName, !isDark && { color: '#0F172A' }]}>{item.service_name}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 3 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
             <Text style={[styles.bookingCode, !isDark && { color: '#64748B' }]}>Mã: #{item.booking_code}</Text>
             {item.total_price ? (
               <>
@@ -281,142 +253,15 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
                 </Text>
               </>
             ) : null}
-            {item.is_paid && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  backgroundColor: 'rgba(16, 185, 129, 0.14)',
-                  borderColor: 'rgba(16, 185, 129, 0.38)',
-                  borderWidth: 1,
-                  borderRadius: 6,
-                  paddingHorizontal: 5,
-                  paddingVertical: 1,
-                }}
-              >
-                <Ionicons name="checkmark-circle" size={10} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 2 }} />
-                <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#34D399' : '#047857' }}>Đã thu</Text>
-              </View>
-            )}
           </View>
         </View>
       </View>
 
-      {/* Thanh tiến trình cuốc xe 4 bước */}
-      {item.status !== 'cancelled' && (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            marginBottom: 10,
-            paddingHorizontal: 8,
-            paddingVertical: 6,
-            borderRadius: 10,
-            backgroundColor: isDark ? '#0B1220' : '#F8FAFC',
-            borderWidth: 1,
-            borderColor: isDark ? '#1E293B' : '#E2E8F0',
-          }}
-        >
-          {[
-            { step: 1, label: 'Chờ' },
-            { step: 2, label: 'Chuẩn bị' },
-            { step: 3, label: 'Đang đón' },
-            { step: 4, label: 'Xong' },
-          ].map((s, idx) => {
-            const done = tripStep >= s.step;
-            const c = s.step === 4 ? '#10B981' : s.step === 3 ? '#A855F7' : s.step === 2 ? '#38BDF8' : '#F59E0B';
-            return (
-              <React.Fragment key={s.step}>
-                {idx > 0 && (
-                  <View
-                    style={{
-                      flex: 1,
-                      height: 2,
-                      marginHorizontal: 4,
-                      backgroundColor: done ? c : isDark ? '#1E293B' : '#CBD5E1',
-                    }}
-                  />
-                )}
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <View
-                    style={{
-                      width: 14,
-                      height: 14,
-                      borderRadius: 7,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: done ? c : isDark ? '#1E293B' : '#E2E8F0',
-                    }}
-                  >
-                    {done ? (
-                      <Ionicons name="checkmark" size={9} color="#0A0F1D" />
-                    ) : (
-                      <Text style={{ fontSize: 8.5, fontWeight: '800', color: '#64748B' }}>{s.step}</Text>
-                    )}
-                  </View>
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      fontWeight: done ? '800' : '600',
-                      color: done ? (isDark ? '#F8FAFC' : '#0F172A') : isDark ? '#64748B' : '#94A3B8',
-                    }}
-                  >
-                    {s.label}
-                  </Text>
-                </View>
-              </React.Fragment>
-            );
-          })}
-        </View>
-      )}
-
       {/* Thông tin khách hàng */}
       <View style={[styles.passengerBox, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-        <View style={[styles.passengerRow, { flex: 1, flexWrap: 'wrap', gap: 5 }]}>
+        <View style={styles.passengerRow}>
           <Ionicons name="person" size={14} color={isDark ? '#CBD5E1' : '#475569'} />
-          <Text style={[styles.passengerName, { marginLeft: 2 }, !isDark && { color: '#0F172A' }]}>
-            {item.guest_name || 'Khách sạn'}
-          </Text>
-          {(item.is_vip || item.guest_tier_code === 'DIAMOND' || item.guest_tier_code === 'GOLD') && (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                backgroundColor:
-                  item.guest_tier_code === 'DIAMOND'
-                    ? 'rgba(56, 189, 248, 0.16)'
-                    : 'rgba(245, 158, 11, 0.18)',
-                borderColor: item.guest_tier_code === 'DIAMOND' ? '#38BDF8' : '#F59E0B',
-                borderWidth: 1,
-                borderRadius: 6,
-                paddingHorizontal: 5,
-                paddingVertical: 1,
-                gap: 2,
-              }}
-            >
-              <Ionicons
-                name={item.guest_tier_code === 'DIAMOND' ? 'diamond' : 'star'}
-                size={9}
-                color={item.guest_tier_code === 'DIAMOND' ? '#38BDF8' : '#F59E0B'}
-              />
-              <Text
-                style={{
-                  fontSize: 9,
-                  fontWeight: '900',
-                  color:
-                    item.guest_tier_code === 'DIAMOND'
-                      ? isDark
-                        ? '#38BDF8'
-                        : '#0284C7'
-                      : isDark
-                        ? '#FBBF24'
-                        : '#B45309',
-                }}
-              >
-                {item.guest_tier_code === 'DIAMOND' ? 'VIP KC' : 'VIP'}
-              </Text>
-            </View>
-          )}
+          <Text style={[styles.passengerName, !isDark && { color: '#0F172A' }]}>{item.guest_name || 'Khách sạn'}</Text>
         </View>
 
         {item.guest_phone ? (
@@ -442,46 +287,12 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
         ) : null}
 
         {item.is_scheduled && item.request_time ? (
-          <View
-            style={[
-              styles.transportTimingItem,
-              styles.transportTimingScheduled,
-              { flexWrap: 'wrap', gap: 4 },
-            ]}
-          >
-            <Ionicons
-              name="alarm-outline"
-              size={13}
-              color={pickupUrgency?.isLate ? '#EF4444' : '#F59E0B'}
-              style={{ marginRight: 2 }}
-            />
-            <Text style={[styles.transportTimingLabel, { color: pickupUrgency?.isLate ? '#EF4444' : '#D97706' }]}>
-              Giờ đón:
-            </Text>
-            <Text style={[styles.transportTimingValue, { color: pickupUrgency?.isLate ? '#EF4444' : '#D97706', fontWeight: '800' }]}>
+          <View style={[styles.transportTimingItem, styles.transportTimingScheduled]}>
+            <Ionicons name="alarm-outline" size={13} color="#F59E0B" style={{ marginRight: 4 }} />
+            <Text style={[styles.transportTimingLabel, { color: '#D97706' }]}>Giờ đón:</Text>
+            <Text style={[styles.transportTimingValue, { color: '#D97706', fontWeight: '800' }]}>
               {formatDateTime(item.request_time)}
             </Text>
-            {pickupUrgency && (
-              <View
-                style={{
-                  marginLeft: 'auto',
-                  paddingHorizontal: 6,
-                  paddingVertical: 1.5,
-                  borderRadius: 6,
-                  backgroundColor: pickupUrgency.isLate ? '#EF4444' : 'rgba(245, 158, 11, 0.22)',
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 9.5,
-                    fontWeight: '900',
-                    color: pickupUrgency.isLate ? '#FFFFFF' : isDark ? '#FBBF24' : '#B45309',
-                  }}
-                >
-                  {pickupUrgency.label}
-                </Text>
-              </View>
-            )}
           </View>
         ) : null}
       </View>
@@ -524,28 +335,7 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
             ) : null}
           </View>
 
-          {routeParts.length >= 2 ? (
-            <View style={{ marginTop: 4, gap: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#10B981', marginRight: 7 }} />
-                <Text style={{ fontSize: 11, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '700', marginRight: 4 }}>
-                  Đón:
-                </Text>
-                <Text style={[styles.itineraryLocationText, { flex: 1 }, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
-                  {routeParts[0]}
-                </Text>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="location" size={11} color="#F59E0B" style={{ marginRight: 5, marginLeft: -1.5 }} />
-                <Text style={{ fontSize: 11, color: isDark ? '#94A3B8' : '#64748B', fontWeight: '700', marginRight: 4 }}>
-                  Trả:
-                </Text>
-                <Text style={[styles.itineraryLocationText, { flex: 1 }, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
-                  {routeParts[routeParts.length - 1]}
-                </Text>
-              </View>
-            </View>
-          ) : tInfo.pickup_location ? (
+          {tInfo.pickup_location ? (
             <View style={styles.itineraryDetailRow}>
               <Ionicons
                 name="location"

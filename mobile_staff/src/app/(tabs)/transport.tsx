@@ -54,7 +54,6 @@ export default function TransportScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filterType, setFilterType] = useState<string>('all');
-  const [dispatchFilter, setDispatchFilter] = useState<'all' | 'pickup' | 'dropoff' | 'no_vehicle'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
@@ -129,16 +128,7 @@ export default function TransportScreen() {
     const completed = valid.filter((r) => r.status === 'completed').length;
     const cancelled = requests.filter((r) => r.status === 'cancelled').length;
     const myTasks = valid.filter((r) => r.assigned_staff === user?.id).length;
-    const missingVehicle = valid.filter(
-      (r) => r.status !== 'completed' && !r.transport_info?.vehicle_plate
-    ).length;
-    const nowMs = Date.now();
-    const departingSoon = valid.filter((r) => {
-      if (r.status === 'completed' || r.status === 'delivering' || !r.request_time) return false;
-      const diffMin = (new Date(r.request_time).getTime() - nowMs) / 60000;
-      return Number.isFinite(diffMin) && diffMin <= 60;
-    }).length;
-    return { total, pending, active, completed, cancelled, myTasks, missingVehicle, departingSoon };
+    return { total, pending, active, completed, cancelled, myTasks };
   }, [requests, user?.id]);
 
   // Bộ lọc & sắp xếp vận hành đội xe:
@@ -163,16 +153,6 @@ export default function TransportScreen() {
 
       const q = searchQuery.trim().toLowerCase();
       const tInfo = item.transport_info;
-
-      let matchDispatch = true;
-      if (dispatchFilter === 'pickup') {
-        matchDispatch = tInfo?.trip_type === 'pickup' || tInfo?.trip_type === 'round_trip';
-      } else if (dispatchFilter === 'dropoff') {
-        matchDispatch = tInfo?.trip_type === 'dropoff' || tInfo?.trip_type === 'round_trip';
-      } else if (dispatchFilter === 'no_vehicle') {
-        matchDispatch = item.status !== 'completed' && item.status !== 'cancelled' && !tInfo?.vehicle_plate;
-      }
-
       const matchSearch =
         !q ||
         (item.guest_name && item.guest_name.toLowerCase().includes(q)) ||
@@ -185,7 +165,7 @@ export default function TransportScreen() {
         (tInfo?.vehicle_plate && tInfo.vehicle_plate.toLowerCase().includes(q)) ||
         (tInfo?.driver_name && tInfo.driver_name.toLowerCase().includes(q));
 
-      return matchFilter && matchDispatch && matchSearch;
+      return matchFilter && matchSearch;
     });
 
     const getPriority = (status: string) => {
@@ -217,7 +197,7 @@ export default function TransportScreen() {
       const tB = getTimeMs((b as any).updated_at || b.created_at);
       return tB - tA;
     });
-  }, [requests, filterType, dispatchFilter, searchQuery, user?.id]);
+  }, [requests, filterType, searchQuery, user?.id]);
 
   // Infinite Scroll cho Cuốc xe
   const [visibleCount, setVisibleCount] = useState(15);
@@ -225,7 +205,7 @@ export default function TransportScreen() {
 
   useEffect(() => {
     setVisibleCount(15);
-  }, [filterType, dispatchFilter, searchQuery]);
+  }, [filterType, searchQuery]);
 
   const displayedRequests = useMemo(() => {
     return filteredRequests.slice(0, visibleCount);
@@ -636,92 +616,6 @@ export default function TransportScreen() {
         })}
       </View>
 
-      {/* 2b. Dải Lọc Nhanh Điều Phối & Cảnh Báo Chuyến Sắp Xuất Phát */}
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          marginHorizontal: 14,
-          marginBottom: 8,
-          gap: 6,
-          flexWrap: 'wrap',
-        }}
-      >
-        {[
-          { key: 'pickup' as const, label: 'Đón sân bay', icon: 'airplane-outline' as const },
-          { key: 'dropoff' as const, label: 'Tiễn sân bay', icon: 'paper-plane-outline' as const },
-          {
-            key: 'no_vehicle' as const,
-            label: `Chưa nhập xe${stats.missingVehicle > 0 ? ` (${stats.missingVehicle})` : ''}`,
-            icon: 'car-outline' as const,
-          },
-        ].map((chip) => {
-          const active = dispatchFilter === chip.key;
-          return (
-            <TouchableOpacity
-              key={chip.key}
-              onPress={() => {
-                Haptics.selectionAsync();
-                setDispatchFilter((prev) => (prev === chip.key ? 'all' : chip.key));
-              }}
-              activeOpacity={0.75}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 4,
-                paddingHorizontal: 9,
-                paddingVertical: 5,
-                borderRadius: 9,
-                borderWidth: 1,
-                backgroundColor: active
-                  ? 'rgba(245, 158, 11, 0.18)'
-                  : isDark
-                    ? '#111827'
-                    : '#FFFFFF',
-                borderColor: active ? '#F59E0B' : isDark ? '#1F2937' : '#E2E8F0',
-              }}
-            >
-              <Ionicons
-                name={chip.icon}
-                size={12}
-                color={active ? '#F59E0B' : isDark ? '#94A3B8' : '#64748B'}
-              />
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: '700',
-                  color: active ? (isDark ? '#FBBF24' : '#B45309') : isDark ? '#CBD5E1' : '#475569',
-                }}
-              >
-                {chip.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-
-        {stats.departingSoon > 0 && (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              marginLeft: 'auto',
-              paddingHorizontal: 8,
-              paddingVertical: 4.5,
-              borderRadius: 9,
-              backgroundColor: 'rgba(239, 68, 68, 0.14)',
-              borderWidth: 1,
-              borderColor: 'rgba(239, 68, 68, 0.35)',
-            }}
-          >
-            <Ionicons name="alarm" size={11} color="#EF4444" />
-            <Text style={{ fontSize: 10.5, fontWeight: '800', color: isDark ? '#FCA5A5' : '#B91C1C' }}>
-              {stats.departingSoon} chuyến sắp đón
-            </Text>
-          </View>
-        )}
-      </View>
-
       {/* 3. Ô Tìm Kiếm Nhanh & Nút xem cuốc đã hủy nếu có */}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 8 }}>
         <View
@@ -799,11 +693,10 @@ export default function TransportScreen() {
           <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
             Hiện chưa có yêu cầu đưa đón nào trong danh mục này.
           </Text>
-          {(filterType !== 'all' || dispatchFilter !== 'all' || searchQuery.trim() !== '') && (
+          {(filterType !== 'all' || searchQuery.trim() !== '') && (
             <TouchableOpacity
               onPress={() => {
                 setFilterType('all');
-                setDispatchFilter('all');
                 setSearchQuery('');
                 Haptics.selectionAsync();
               }}
