@@ -22,6 +22,7 @@ export interface MaintenanceSummary {
   issue_type?: string;
   issue_type_display?: string;
   description?: string;
+  priority?: string;
 }
 
 export interface RoomItem {

@@ -17,7 +17,7 @@ import { useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
 import { useFocusPolling } from '../../hooks/use-focus-polling';
-import { MAINTENANCE_ISSUE_TYPES } from '../../constants/maintenance';
+import { MAINTENANCE_ISSUE_TYPES, calculateTicketSLA } from '../../constants/maintenance';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAppTheme } from '../../contexts/ThemeContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -61,6 +61,7 @@ export default function MaintenanceScreen() {
   const [filterStatus, setFilterStatus] = useState<string>('fixing');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'my_tasks' | 'unassigned'>('all');
   const [selectedIssueType, setSelectedIssueType] = useState<string>('all');
+  const [selectedPriority, setSelectedPriority] = useState<'all' | 'urgent' | 'high' | 'normal'>('all');
   const [selectedFloor, setSelectedFloor] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilters, setShowFilters] = useState(false);
@@ -158,16 +159,22 @@ export default function MaintenanceScreen() {
   // KPI stats
   const stats = useMemo(() => {
     const total = tickets.length;
-    const fixing = tickets.filter((t) => t.status === 'fixing').length;
+    const fixingTickets = tickets.filter((t) => t.status === 'fixing');
+    const fixing = fixingTickets.length;
     const completed = tickets.filter((t) => t.status === 'completed').length;
     const cancelled = tickets.filter((t) => t.status === 'cancelled').length;
-    const myTasks = tickets.filter(
-      (t) => Boolean(user?.id && t.technician === user.id) && t.status === 'fixing'
+    const myTasks = fixingTickets.filter(
+      (t) => Boolean(user?.id && t.technician === user.id)
     ).length;
-    const unassigned = tickets.filter(
-      (t) => !t.technician && !t.technician_name && t.status === 'fixing'
+    const unassigned = fixingTickets.filter(
+      (t) => !t.technician && !t.technician_name
     ).length;
-    return { total, fixing, completed, cancelled, myTasks, unassigned };
+    const urgentCount = fixingTickets.filter((t) => t.priority === 'urgent').length;
+    const overdueCount = fixingTickets.filter((t) => {
+      const sla = calculateTicketSLA(t.start_date, t.priority, t.room_status, true);
+      return Boolean(sla?.isOverdue);
+    }).length;
+    return { total, fixing, completed, cancelled, myTasks, unassigned, urgentCount, overdueCount };
   }, [tickets, user?.id]);
 
   // Danh sách các tầng thực tế có sự cố phát sinh
@@ -206,6 +213,12 @@ export default function MaintenanceScreen() {
 
       if (selectedIssueType !== 'all') {
         if (t.issue_type !== selectedIssueType) {
+          matchFilter = false;
+        }
+      }
+
+      if (selectedPriority !== 'all') {
+        if ((t.priority || 'normal') !== selectedPriority) {
           matchFilter = false;
         }
       }
@@ -269,7 +282,7 @@ export default function MaintenanceScreen() {
       const tB = getTimeMs(b.start_date);
       return tB - tA; // LIFO cho phiếu đã hoàn thành / hủy
     });
-  }, [tickets, scopeFilter, user?.id, filterStatus, selectedIssueType, selectedFloor, searchQuery]);
+  }, [tickets, scopeFilter, user?.id, filterStatus, selectedIssueType, selectedPriority, selectedFloor, searchQuery]);
 
   // Infinite Scroll
   const [visibleCount, setVisibleCount] = useState(15);
@@ -277,7 +290,7 @@ export default function MaintenanceScreen() {
 
   useEffect(() => {
     setVisibleCount(15);
-  }, [scopeFilter, filterStatus, selectedIssueType, selectedFloor, searchQuery]);
+  }, [scopeFilter, filterStatus, selectedIssueType, selectedPriority, selectedFloor, searchQuery]);
 
   const displayedTickets = useMemo(() => {
     return filteredTickets.slice(0, visibleCount);
@@ -489,6 +502,151 @@ export default function MaintenanceScreen() {
         })}
       </View>
 
+      {/* 2b. Dải Điều Hành Nhanh Kỹ Thuật: SLA • Khẩn cấp • Chưa nhận */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          marginHorizontal: 14,
+          marginBottom: 8,
+          gap: 6,
+          flexWrap: 'wrap',
+        }}
+      >
+        {stats.overdueCount > 0 ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              paddingHorizontal: 9,
+              paddingVertical: 5,
+              borderRadius: 9,
+              backgroundColor: 'rgba(239, 68, 68, 0.16)',
+              borderWidth: 1,
+              borderColor: 'rgba(239, 68, 68, 0.45)',
+            }}
+          >
+            <Ionicons name="warning" size={12} color="#EF4444" />
+            <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#FCA5A5' : '#B91C1C' }}>
+              {stats.overdueCount} trễ SLA
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              paddingHorizontal: 9,
+              paddingVertical: 5,
+              borderRadius: 9,
+              backgroundColor: 'rgba(16, 185, 129, 0.12)',
+              borderWidth: 1,
+              borderColor: 'rgba(16, 185, 129, 0.35)',
+            }}
+          >
+            <Ionicons name="checkmark-circle" size={12} color="#10B981" />
+            <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#34D399' : '#047857' }}>
+              SLA ổn định
+            </Text>
+          </View>
+        )}
+
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            setSelectedPriority((prev) => (prev === 'urgent' ? 'all' : 'urgent'));
+            if (filterStatus !== 'fixing') setFilterStatus('fixing');
+          }}
+          activeOpacity={0.75}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 9,
+            paddingVertical: 5,
+            borderRadius: 9,
+            borderWidth: 1,
+            backgroundColor:
+              selectedPriority === 'urgent'
+                ? 'rgba(239, 68, 68, 0.18)'
+                : isDark
+                  ? '#111827'
+                  : '#FFFFFF',
+            borderColor: selectedPriority === 'urgent' ? '#EF4444' : isDark ? '#1F2937' : '#E2E8F0',
+          }}
+        >
+          <Ionicons
+            name="flame"
+            size={12}
+            color={selectedPriority === 'urgent' ? '#EF4444' : isDark ? '#F87171' : '#DC2626'}
+          />
+          <Text
+            style={{
+              fontSize: 11,
+              fontWeight: '700',
+              color:
+                selectedPriority === 'urgent'
+                  ? isDark
+                    ? '#FCA5A5'
+                    : '#B91C1C'
+                  : isDark
+                    ? '#CBD5E1'
+                    : '#475569',
+            }}
+          >
+            Khẩn ({stats.urgentCount})
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => {
+            Haptics.selectionAsync();
+            setScopeFilter((prev) => (prev === 'unassigned' ? 'all' : 'unassigned'));
+          }}
+          activeOpacity={0.75}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 9,
+            paddingVertical: 5,
+            borderRadius: 9,
+            borderWidth: 1,
+            backgroundColor:
+              scopeFilter === 'unassigned'
+                ? 'rgba(245, 158, 11, 0.18)'
+                : isDark
+                  ? '#111827'
+                  : '#FFFFFF',
+            borderColor: scopeFilter === 'unassigned' ? '#F59E0B' : isDark ? '#1F2937' : '#E2E8F0',
+          }}
+        >
+          <Ionicons
+            name="hand-left-outline"
+            size={12}
+            color={scopeFilter === 'unassigned' ? '#F59E0B' : isDark ? '#94A3B8' : '#64748B'}
+          />
+          <Text
+            style={{
+              fontSize: 11,
+              fontWeight: '700',
+              color:
+                scopeFilter === 'unassigned'
+                  ? isDark
+                    ? '#FBBF24'
+                    : '#B45309'
+                  : isDark
+                    ? '#CBD5E1'
+                    : '#475569',
+            }}
+          >
+            Chưa nhận ({stats.unassigned})
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* 3. Ô Tìm Kiếm Kết Hợp Nút [Lọc ▾] Gọn Gàng Trên 1 Dòng */}
       <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 8 }}>
         <View
@@ -517,7 +675,8 @@ export default function MaintenanceScreen() {
           const activeFilterCount =
             (scopeFilter !== 'all' ? 1 : 0) +
             (selectedFloor !== 'all' ? 1 : 0) +
-            (selectedIssueType !== 'all' ? 1 : 0);
+            (selectedIssueType !== 'all' ? 1 : 0) +
+            (selectedPriority !== 'all' ? 1 : 0);
           const isHighlighted = showFilters || activeFilterCount > 0;
           return (
             <TouchableOpacity
@@ -566,7 +725,7 @@ export default function MaintenanceScreen() {
       </View>
 
       {/* Thanh tóm tắt lọc phụ khi đang thu gọn */}
-      {!showFilters && (scopeFilter !== 'all' || selectedFloor !== 'all' || selectedIssueType !== 'all') && (
+      {!showFilters && (scopeFilter !== 'all' || selectedFloor !== 'all' || selectedIssueType !== 'all' || selectedPriority !== 'all') && (
         <View
           style={{
             flexDirection: 'row',
@@ -608,12 +767,20 @@ export default function MaintenanceScreen() {
                 </Text>
               </View>
             )}
+            {selectedPriority !== 'all' && (
+              <View style={{ backgroundColor: isDark ? '#1E293B' : '#FFFFFF', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '700', color: isDark ? '#F8FAFC' : '#0F172A' }}>
+                  {selectedPriority === 'urgent' ? 'Khẩn cấp' : selectedPriority === 'high' ? 'Ưu tiên cao' : 'Bình thường'}
+                </Text>
+              </View>
+            )}
           </View>
           <TouchableOpacity
             onPress={() => {
               setScopeFilter('all');
               setSelectedFloor('all');
               setSelectedIssueType('all');
+              setSelectedPriority('all');
               Haptics.selectionAsync();
             }}
             style={{ paddingHorizontal: 6, paddingVertical: 2 }}
@@ -623,9 +790,64 @@ export default function MaintenanceScreen() {
         </View>
       )}
 
-      {/* Panel Bộ Lọc Mở Rộng: Phạm vi, Tầng & Phân Loại Sự Cố */}
+      {/* Panel Bộ Lọc Mở Rộng: Phạm vi, Ưu tiên, Tầng & Phân Loại Sự Cố */}
       {showFilters && (
         <View style={{ marginBottom: 4 }}>
+          {/* Lọc theo Mức độ ưu tiên */}
+          <View style={styles.floorChipsContainer}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.floorChipsScroll}
+            >
+              {[
+                { key: 'all' as const, label: 'Mọi ưu tiên', icon: 'flag-outline' as const },
+                { key: 'urgent' as const, label: 'Khẩn cấp', icon: 'flame' as const },
+                { key: 'high' as const, label: 'Ưu tiên cao', icon: 'alert-circle-outline' as const },
+                { key: 'normal' as const, label: 'Bình thường', icon: 'checkmark-circle-outline' as const },
+              ].map((pr) => {
+                const isSelected = selectedPriority === pr.key;
+                return (
+                  <TouchableOpacity
+                    key={pr.key}
+                    style={[
+                      styles.issueChip,
+                      !isDark && {
+                        backgroundColor: isSelected ? 'rgba(245, 158, 11, 0.16)' : '#FFFFFF',
+                        borderColor: isSelected ? '#F59E0B' : '#E2E8F0',
+                      },
+                      isSelected && isDark && {
+                        backgroundColor: 'rgba(245, 158, 11, 0.2)',
+                        borderColor: '#F59E0B',
+                      },
+                    ]}
+                    onPress={() => {
+                      setSelectedPriority(pr.key);
+                      Haptics.selectionAsync();
+                    }}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons
+                      name={pr.icon}
+                      size={12}
+                      color={isSelected ? '#F59E0B' : isDark ? '#94A3B8' : '#64748B'}
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text
+                      style={[
+                        styles.issueChipText,
+                        !isDark && { color: isSelected ? '#B45309' : '#475569' },
+                        isSelected && { color: isDark ? '#FBBF24' : '#B45309', fontWeight: '800' },
+                      ]}
+                    >
+                      {pr.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
           {/* Lọc theo Phạm vi nhiệm vụ */}
           <View style={styles.floorChipsContainer}>
             <ScrollView

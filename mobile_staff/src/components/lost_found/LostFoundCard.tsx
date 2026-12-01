@@ -34,7 +34,38 @@ export interface LostFoundItem {
   status_display?: string;
   returned_date?: string;
   returned_to?: string;
+  handled_by_name?: string;
   return_note?: string;
+};
+
+const getCategoryMeta = (category?: string): { icon: keyof typeof Ionicons.glyphMap; label: string } => {
+  switch ((category || '').toLowerCase()) {
+    case 'electronics':
+      return { icon: 'phone-portrait', label: 'Thiết bị điện tử' };
+    case 'jewelry':
+      return { icon: 'diamond', label: 'Trang sức & Đồng hồ' };
+    case 'documents':
+    case 'document':
+      return { icon: 'document-text', label: 'Giấy tờ & Hộ chiếu' };
+    case 'clothing':
+      return { icon: 'shirt', label: 'Quần áo & Phụ kiện' };
+    case 'luggage':
+      return { icon: 'briefcase', label: 'Hành lý & Túi xách' };
+    case 'wallet':
+    case 'cash':
+      return { icon: 'wallet', label: 'Ví & Tiền mặt' };
+    case 'keys':
+      return { icon: 'key', label: 'Chìa khóa' };
+    default:
+      return { icon: 'cube', label: 'Vật phẩm khác' };
+  }
+};
+
+const getStorageAgeDays = (foundDate?: string): number => {
+  if (!foundDate) return 0;
+  const ts = new Date(foundDate).getTime();
+  if (!Number.isFinite(ts)) return 0;
+  return Math.max(0, Math.floor((Date.now() - ts) / 86400000));
 };
 
 export interface LostFoundCardProps {
@@ -101,6 +132,9 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
   };
 
   const statusObj = getStatusStyle();
+  const catMeta = getCategoryMeta(item.category);
+  const ageDays = getStorageAgeDays(item.found_date);
+  const currentStep = isStored ? 1 : isContacted ? 2 : 3;
 
   return (
     <View
@@ -172,17 +206,139 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
           </TouchableOpacity>
         ) : (
           <View style={[styles.itemIconBox, !isDark && { backgroundColor: 'rgba(245, 158, 11, 0.1)', borderColor: 'rgba(245, 158, 11, 0.25)' }]}>
-            <Ionicons name="cube" size={20} color="#F59E0B" />
+            <Ionicons name={catMeta.icon} size={20} color="#F59E0B" />
           </View>
         )}
         <View style={{ flex: 1 }}>
           <Text style={[styles.itemName, !isDark && { color: '#0F172A' }]}>{item.item_name}</Text>
-          <Text style={[styles.trackingCode, !isDark && { color: '#64748B' }]}>Mã: #{item.tracking_code}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+            <Text style={[styles.trackingCode, { marginTop: 0 }, !isDark && { color: '#64748B' }]}>
+              #{item.tracking_code}
+            </Text>
+            <View
+              style={{
+                paddingHorizontal: 6,
+                paddingVertical: 1.5,
+                borderRadius: 6,
+                backgroundColor: isDark ? '#1E293B' : '#F1F5F9',
+              }}
+            >
+              <Text style={{ fontSize: 10, fontWeight: '700', color: isDark ? '#CBD5E1' : '#475569' }}>
+                {item.category_display || catMeta.label}
+              </Text>
+            </View>
+            {(isStored || isContacted) && (
+              <View
+                style={{
+                  paddingHorizontal: 6,
+                  paddingVertical: 1.5,
+                  borderRadius: 6,
+                  backgroundColor:
+                    ageDays >= 14
+                      ? 'rgba(239, 68, 68, 0.16)'
+                      : ageDays >= 7
+                        ? 'rgba(245, 158, 11, 0.16)'
+                        : isDark
+                          ? 'rgba(148, 163, 184, 0.14)'
+                          : '#F1F5F9',
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 10,
+                    fontWeight: '800',
+                    color:
+                      ageDays >= 14
+                        ? isDark
+                          ? '#FCA5A5'
+                          : '#B91C1C'
+                        : ageDays >= 7
+                          ? isDark
+                            ? '#FBBF24'
+                            : '#B45309'
+                          : isDark
+                            ? '#94A3B8'
+                            : '#64748B',
+                  }}
+                >
+                  {ageDays === 0 ? 'Hôm nay' : `Lưu ${ageDays} ngày`}
+                </Text>
+              </View>
+            )}
+          </View>
           {item.room_number ? (
             <Text style={[styles.roomLinkText, !isDark && { color: '#0284C7' }]}>Phòng liên quan: P.{item.room_number}</Text>
           ) : null}
         </View>
       </View>
+
+      {/* Thanh tiến trình bàn giao 3 bước */}
+      {!isDisposed && (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            marginBottom: 10,
+            paddingHorizontal: 8,
+            paddingVertical: 6,
+            borderRadius: 10,
+            backgroundColor: isDark ? '#0B1220' : '#F8FAFC',
+            borderWidth: 1,
+            borderColor: isDark ? '#1E293B' : '#E2E8F0',
+          }}
+        >
+          {[
+            { step: 1, label: 'Lưu kho' },
+            { step: 2, label: 'Báo khách' },
+            { step: 3, label: 'Đã trả' },
+          ].map((s, idx) => {
+            const done = currentStep >= s.step;
+            const activeColor = s.step === 3 ? '#10B981' : s.step === 2 ? '#38BDF8' : '#F59E0B';
+            return (
+              <React.Fragment key={s.step}>
+                {idx > 0 && (
+                  <View
+                    style={{
+                      flex: 1,
+                      height: 2,
+                      marginHorizontal: 5,
+                      borderRadius: 1,
+                      backgroundColor: done ? activeColor : isDark ? '#1E293B' : '#CBD5E1',
+                    }}
+                  />
+                )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View
+                    style={{
+                      width: 15,
+                      height: 15,
+                      borderRadius: 8,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: done ? activeColor : isDark ? '#1E293B' : '#E2E8F0',
+                    }}
+                  >
+                    {done ? (
+                      <Ionicons name="checkmark" size={10} color="#0A0F1D" />
+                    ) : (
+                      <Text style={{ fontSize: 9, fontWeight: '800', color: '#64748B' }}>{s.step}</Text>
+                    )}
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: done ? '800' : '600',
+                      color: done ? (isDark ? '#F8FAFC' : '#0F172A') : isDark ? '#64748B' : '#94A3B8',
+                    }}
+                  >
+                    {s.label}
+                  </Text>
+                </View>
+              </React.Fragment>
+            );
+          })}
+        </View>
+      )}
 
       {/* Mô tả đặc điểm */}
       {item.description ? (
@@ -298,16 +454,34 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
         <View
           style={[
             styles.returnedInfoBox,
+            { flexDirection: 'column', alignItems: 'flex-start', gap: 3 },
             !isDark && {
               backgroundColor: 'rgba(16, 185, 129, 0.1)',
               borderColor: 'rgba(16, 185, 129, 0.3)',
             },
           ]}
         >
-          <Ionicons name="shield-checkmark" size={14} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 6 }} />
-          <Text style={[styles.returnedInfoText, !isDark && { color: '#059669' }]}>
-            Đã trao trả cho: {item.returned_to || 'Khách hàng'}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="shield-checkmark" size={14} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 6 }} />
+            <Text style={[styles.returnedInfoText, !isDark && { color: '#059669' }]}>
+              Đã trao trả cho: {item.returned_to || 'Khách hàng'}
+            </Text>
+          </View>
+          {(item.returned_date || item.handled_by_name) && (
+            <Text style={{ fontSize: 10.5, fontWeight: '600', color: isDark ? '#A7F3D0' : '#047857', marginLeft: 20 }}>
+              {[
+                item.returned_date ? `Ngày ${new Date(item.returned_date).toLocaleDateString('vi-VN')}` : '',
+                item.handled_by_name ? `NV: ${item.handled_by_name}` : '',
+              ]
+                .filter(Boolean)
+                .join(' • ')}
+            </Text>
+          )}
+          {item.return_note ? (
+            <Text style={{ fontSize: 10.5, color: isDark ? '#94A3B8' : '#475569', marginLeft: 20, fontStyle: 'italic' }}>
+              Ghi chú: {item.return_note}
+            </Text>
+          ) : null}
         </View>
       )}
     </View>

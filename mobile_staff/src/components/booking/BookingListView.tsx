@@ -5,25 +5,36 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
+  RefreshControl,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { safeOpenUrl } from '../../utils/linking';
 import * as Haptics from 'expo-haptics';
 import { styles } from './styles';
-import { BookingListViewProps, getStatusBadge } from './types';
+import {
+  BookingListViewProps,
+  getStatusBadge,
+  getLocalIsoDate,
+  formatBookingDateShort,
+  calcBookingNights,
+} from './types';
 
 export default function BookingListView({
   bookings,
   loading,
+  refreshing = false,
+  onRefresh,
   isDark,
   onSelectGuest,
 }: BookingListViewProps) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [todayFilter, setTodayFilter] = useState<'all' | 'arrivals' | 'departures'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleCount, setVisibleCount] = useState(15);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  const todayIso = useMemo(() => getLocalIsoDate(), []);
 
   // Quick stats
   const stats = useMemo(() => {
@@ -31,12 +42,36 @@ export default function BookingListView({
     const checkedIn = bookings.filter((b) => b.status === 'checked_in').length;
     const confirmed = bookings.filter((b) => b.status === 'confirmed').length;
     const completed = bookings.filter((b) => b.status === 'completed' || b.status === 'checked_out').length;
-    return { total, checkedIn, confirmed, completed };
-  }, [bookings]);
+    const arrivalsToday = bookings.filter(
+      (b) =>
+        String(b.check_in_date || '').slice(0, 10) === todayIso &&
+        !['cancelled', 'no_show', 'completed', 'checked_out'].includes(b.status)
+    ).length;
+    const departuresToday = bookings.filter(
+      (b) =>
+        String(b.check_out_date || '').slice(0, 10) === todayIso &&
+        b.status === 'checked_in'
+    ).length;
+    return { total, checkedIn, confirmed, completed, arrivalsToday, departuresToday };
+  }, [bookings, todayIso]);
 
   // Filtered & PMS-prioritized List
   const filteredBookings = useMemo(() => {
     const filtered = bookings.filter((b) => {
+      // 0. Today Arrivals / Departures Filter
+      if (todayFilter === 'arrivals') {
+        if (
+          String(b.check_in_date || '').slice(0, 10) !== todayIso ||
+          ['cancelled', 'no_show', 'completed', 'checked_out'].includes(b.status)
+        ) {
+          return false;
+        }
+      } else if (todayFilter === 'departures') {
+        if (String(b.check_out_date || '').slice(0, 10) !== todayIso || b.status !== 'checked_in') {
+          return false;
+        }
+      }
+
       // 1. Status Filter
       if (statusFilter !== 'all') {
         if (statusFilter === 'completed') {
@@ -89,11 +124,11 @@ export default function BookingListView({
       }
       return getDateMs(b.created_at, 0) - getDateMs(a.created_at, 0);
     });
-  }, [bookings, statusFilter, searchQuery]);
+  }, [bookings, statusFilter, todayFilter, todayIso, searchQuery]);
 
   useEffect(() => {
     setVisibleCount(15);
-  }, [statusFilter, searchQuery]);
+  }, [statusFilter, todayFilter, searchQuery]);
 
   const displayedBookings = useMemo(() => {
     return filteredBookings.slice(0, visibleCount);
@@ -181,6 +216,79 @@ export default function BookingListView({
         })}
       </View>
 
+      {/* Quick Today Arrivals / Departures Strip */}
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+        {[
+          {
+            key: 'arrivals' as const,
+            label: `Nhận hôm nay (${stats.arrivalsToday})`,
+            icon: 'enter-outline' as const,
+            accent: '#38BDF8',
+          },
+          {
+            key: 'departures' as const,
+            label: `Trả hôm nay (${stats.departuresToday})`,
+            icon: 'exit-outline' as const,
+            accent: '#F59E0B',
+          },
+        ].map((chip) => {
+          const active = todayFilter === chip.key;
+          return (
+            <TouchableOpacity
+              key={chip.key}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setTodayFilter((prev) => (prev === chip.key ? 'all' : chip.key));
+              }}
+              activeOpacity={0.75}
+              style={{
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 5,
+                paddingVertical: 7,
+                paddingHorizontal: 10,
+                borderRadius: 10,
+                borderWidth: 1,
+                backgroundColor: active
+                  ? `${chip.accent}24`
+                  : isDark
+                    ? '#111827'
+                    : '#F8FAFC',
+                borderColor: active ? chip.accent : isDark ? '#1F2937' : '#E2E8F0',
+              }}
+            >
+              <Ionicons
+                name={chip.icon}
+                size={13}
+                color={active ? chip.accent : isDark ? '#94A3B8' : '#64748B'}
+              />
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  color: active
+                    ? chip.accent === '#F59E0B'
+                      ? isDark
+                        ? '#FBBF24'
+                        : '#B45309'
+                      : isDark
+                        ? '#38BDF8'
+                        : '#0284C7'
+                    : isDark
+                      ? '#CBD5E1'
+                      : '#475569',
+                }}
+                numberOfLines={1}
+              >
+                {chip.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
       {/* Search Box */}
       <View
         style={[
@@ -223,6 +331,17 @@ export default function BookingListView({
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderFooter}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="#F59E0B"
+                colors={['#F59E0B']}
+                progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+              />
+            ) : undefined
+          }
           renderItem={({ item: b }) => {
             const badge = getStatusBadge(b.status);
             const grandTotal = b.grand_total_amount || b.total_amount;
@@ -233,6 +352,25 @@ export default function BookingListView({
               (typeof b.guest === 'object' && b.guest !== null ? b.guest.id : b.guest) ||
               b.guest_id ||
               null;
+            const nights = b.nights || calcBookingNights(b.check_in_date, b.check_out_date);
+            const isArrivingToday =
+              String(b.check_in_date || '').slice(0, 10) === todayIso &&
+              !['cancelled', 'no_show', 'completed', 'checked_out'].includes(b.status);
+            const isDepartingToday =
+              String(b.check_out_date || '').slice(0, 10) === todayIso &&
+              b.status === 'checked_in';
+            const pStatus = String(b.payment_status || '').toUpperCase();
+            const isPaid = Boolean(
+              b.is_paid === true ||
+                pStatus === 'PAID' ||
+                pStatus === 'COMPLETED' ||
+                b.status === 'completed' ||
+                b.status === 'checked_out' ||
+                b.status === 'paid'
+            );
+            const isCancelled = b.status === 'cancelled' || b.status === 'no_show';
+            const adults = b.num_adults || b.adults || 1;
+            const children = b.num_children || b.children || 0;
 
             return (
               <View
@@ -244,7 +382,7 @@ export default function BookingListView({
               >
                 {/* Top Card Line */}
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, flex: 1, marginRight: 6 }}>
                     <Text style={[styles.bookingCode, !isDark && { color: '#0284C7' }]}>#{b.booking_code}</Text>
                     {b.room_number ? (
                       <View
@@ -260,6 +398,34 @@ export default function BookingListView({
                         <Text style={[styles.roomBadgeText, { color: '#DC2626' }]}>Chưa xếp</Text>
                       </View>
                     )}
+                    {isArrivingToday && (
+                      <View
+                        style={{
+                          paddingHorizontal: 6,
+                          paddingVertical: 1.5,
+                          borderRadius: 6,
+                          backgroundColor: 'rgba(56, 189, 248, 0.16)',
+                        }}
+                      >
+                        <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#38BDF8' : '#0284C7' }}>
+                          Đến hôm nay
+                        </Text>
+                      </View>
+                    )}
+                    {isDepartingToday && (
+                      <View
+                        style={{
+                          paddingHorizontal: 6,
+                          paddingVertical: 1.5,
+                          borderRadius: 6,
+                          backgroundColor: 'rgba(245, 158, 11, 0.2)',
+                        }}
+                      >
+                        <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
+                          Trả hôm nay
+                        </Text>
+                      </View>
+                    )}
                   </View>
 
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
@@ -269,10 +435,30 @@ export default function BookingListView({
                   </View>
                 </View>
 
-                {/* Room & Category */}
-                <Text style={[styles.roomNameText, !isDark && { color: '#0F172A' }]}>
-                  {b.room_name || b.category_name || 'Phòng tiêu chuẩn'}
-                </Text>
+                {/* Room & Category + Group tag */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <Text style={[styles.roomNameText, { flex: 1 }, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+                    {b.room_name || b.category_name || 'Phòng tiêu chuẩn'}
+                  </Text>
+                  {b.group_name ? (
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        paddingHorizontal: 6,
+                        paddingVertical: 2,
+                        borderRadius: 6,
+                        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                        maxWidth: 130,
+                      }}
+                    >
+                      <Ionicons name="people" size={10} color="#D97706" style={{ marginRight: 3 }} />
+                      <Text style={{ fontSize: 10, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }} numberOfLines={1}>
+                        {b.group_name}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
 
                 {/* Guest Info Row */}
                 <View style={styles.guestRow}>
@@ -289,18 +475,48 @@ export default function BookingListView({
                   ) : null}
                 </View>
 
-                {/* Stay Dates */}
-                <View style={styles.dateRow}>
-                  <Ionicons name="calendar-outline" size={13} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 6 }} />
-                  <Text style={[styles.dateText, !isDark && { color: '#64748B' }]}>
-                    {b.check_in_date} → {b.check_out_date}
+                {/* Stay Dates + Guest Count */}
+                <View style={[styles.dateRow, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Ionicons name="calendar-outline" size={13} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 6 }} />
+                    <Text style={[styles.dateText, !isDark && { color: '#334155', fontWeight: '600' }]}>
+                      {formatBookingDateShort(b.check_in_date, true)} → {formatBookingDateShort(b.check_out_date, true)}
+                      {nights ? ` (${nights} đêm)` : ''}
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#94A3B8' : '#64748B' }}>
+                    {adults} NL{children > 0 ? ` • ${children} TE` : ''}
                   </Text>
                 </View>
 
-                {/* Bottom Row: Total amount & Quick CRM shortcut */}
+                {/* Bottom Row: Total amount + Payment pill + Quick CRM shortcut */}
                 <View style={[styles.bottomCardRow, !isDark && { borderTopColor: '#E2E8F0' }]}>
                   <View>
-                    <Text style={[styles.priceLabel, !isDark && { color: '#64748B' }]}>Tổng tiền:</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={[styles.priceLabel, !isDark && { color: '#64748B' }]}>Tổng tiền:</Text>
+                      {!isCancelled && (
+                        <View
+                          style={{
+                            paddingHorizontal: 6,
+                            paddingVertical: 1,
+                            borderRadius: 6,
+                            backgroundColor: isPaid
+                              ? 'rgba(16, 185, 129, 0.14)'
+                              : 'rgba(245, 158, 11, 0.14)',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 9.5,
+                              fontWeight: '800',
+                              color: isPaid ? '#10B981' : isDark ? '#FBBF24' : '#B45309',
+                            }}
+                          >
+                            {isPaid ? 'Đã thanh toán' : 'Chờ thanh toán'}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
                     <Text style={[styles.priceValue, !isDark && { color: '#059669' }]}>{priceFormatted}</Text>
                   </View>
 

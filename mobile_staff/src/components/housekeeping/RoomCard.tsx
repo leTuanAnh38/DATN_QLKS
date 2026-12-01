@@ -6,6 +6,32 @@ import { useAppTheme } from '../../contexts/ThemeContext';
 import { styles } from './styles';
 import type { RoomItem } from './types';
 
+const formatElapsedShort = (iso?: string | null): string => {
+  if (!iso) return '';
+  const ts = new Date(iso).getTime();
+  if (!Number.isFinite(ts)) return '';
+  const mins = Math.max(0, Math.floor((Date.now() - ts) / 60000));
+  if (mins < 1) return 'vừa gửi';
+  if (mins < 60) return `${mins}p trước`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}g${mins % 60 > 0 ? `${mins % 60}p` : ''} trước`;
+  return `${Math.floor(hrs / 24)}ng trước`;
+};
+
+const getCheckoutUrgency = (dateStr?: string | null): 'overdue' | 'today' | 'normal' => {
+  if (!dateStr) return 'normal';
+  const raw = dateStr.slice(0, 10);
+  const parts = raw.split('-');
+  if (parts.length !== 3) return 'normal';
+  const target = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  if (isNaN(target.getTime())) return 'normal';
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (target.getTime() < todayStart.getTime()) return 'overdue';
+  if (target.getTime() === todayStart.getTime()) return 'today';
+  return 'normal';
+};
+
 export const getStatusConfig = (status: string, isDark: boolean = true) => {
   switch (status) {
     case 'available':
@@ -234,7 +260,9 @@ function RoomCard({
               <Ionicons name="notifications" size={10} color="#FFF" style={{ marginRight: 3 }} />
               <Text style={styles.inspectionPulseText}>CHECK-OUT</Text>
             </View>
-            <Text style={styles.inspectionActionText}>Kiểm ngay</Text>
+            <Text style={styles.inspectionActionText}>
+              {formatElapsedShort(item.latest_minibar_check?.created_at) || 'Kiểm ngay'}
+            </Text>
           </View>
           <Text style={styles.inspectionSubText} numberOfLines={1}>Lễ tân đang đợi quyết toán</Text>
         </TouchableOpacity>
@@ -273,10 +301,64 @@ function RoomCard({
             {bookingCode ? (
               <Text style={[styles.bookingCodeBadge, !isDark && { color: '#2563EB' }]}>#{bookingCode}</Text>
             ) : null}
-            {checkOutDate ? (
-              <Text style={[styles.checkoutDateText, !isDark && { color: '#64748B' }]}>Trả: {formatDateShort(checkOutDate)}</Text>
-            ) : null}
+            {(() => {
+              const urgency = getCheckoutUrgency(checkOutDate);
+              if (!checkOutDate) return null;
+              if (urgency === 'today' || urgency === 'overdue') {
+                const isLate = urgency === 'overdue';
+                return (
+                  <View
+                    style={{
+                      paddingHorizontal: 5,
+                      paddingVertical: 1.5,
+                      borderRadius: 5,
+                      backgroundColor: isLate
+                        ? 'rgba(239, 68, 68, 0.18)'
+                        : 'rgba(245, 158, 11, 0.2)',
+                      borderWidth: 1,
+                      borderColor: isLate ? '#EF4444' : '#F59E0B',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 9,
+                        fontWeight: '900',
+                        color: isLate
+                          ? isDark
+                            ? '#FCA5A5'
+                            : '#B91C1C'
+                          : isDark
+                            ? '#FBBF24'
+                            : '#B45309',
+                      }}
+                    >
+                      {isLate ? 'Quá hạn trả' : 'Trả hôm nay'}
+                    </Text>
+                  </View>
+                );
+              }
+              return (
+                <Text style={[styles.checkoutDateText, !isDark && { color: '#64748B' }]}>
+                  Trả: {formatDateShort(checkOutDate)}
+                </Text>
+              );
+            })()}
           </View>
+          {item.latest_minibar_check?.status === 'completed' && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 4,
+                marginTop: 4,
+              }}
+            >
+              <Ionicons name="checkmark-done-circle" size={11} color={isDark ? '#34D399' : '#059669'} />
+              <Text style={{ fontSize: 9.5, fontWeight: '700', color: isDark ? '#34D399' : '#047857' }} numberOfLines={1}>
+                Đã kiểm Minibar{item.latest_minibar_check?.has_damage ? ' • Có hư hỏng' : ''}
+              </Text>
+            </View>
+          )}
           {item.is_cleaning_requested && (
             <View
               style={{
@@ -296,7 +378,9 @@ function RoomCard({
                 style={{ fontSize: 10, color: isDark ? '#38BDF8' : '#0369A1', fontWeight: '700', flex: 1 }}
                 numberOfLines={1}
               >
-                Yêu cầu dọn: {item.cleaning_request_note || 'Dọn phòng lưu trú'}
+                {item.cleaning_requested_at
+                  ? `Dọn gấp (${formatElapsedShort(item.cleaning_requested_at)})`
+                  : `Yêu cầu dọn: ${item.cleaning_request_note || 'Dọn phòng lưu trú'}`}
               </Text>
             </View>
           )}
@@ -344,11 +428,25 @@ function RoomCard({
             !isDark && { backgroundColor: 'rgba(239, 68, 68, 0.08)', borderColor: 'rgba(239, 68, 68, 0.22)' },
           ]}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
-            <Ionicons name="construct" size={11} color="#EF4444" style={{ marginRight: 5 }} />
-            <Text style={[styles.maintenanceEquipText, !isDark && { color: '#B91C1C' }]} numberOfLines={1}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', gap: 4 }}>
+            <Ionicons name="construct" size={11} color="#EF4444" />
+            <Text style={[styles.maintenanceEquipText, { flex: 1 }, !isDark && { color: '#B91C1C' }]} numberOfLines={1}>
               {item.active_maintenance?.equipment_name || 'Đang bảo trì'}
             </Text>
+            {(item.active_maintenance?.priority === 'urgent' || item.active_maintenance?.priority === 'high') && (
+              <View
+                style={{
+                  backgroundColor: item.active_maintenance.priority === 'urgent' ? '#EF4444' : '#F59E0B',
+                  paddingHorizontal: 4,
+                  paddingVertical: 1,
+                  borderRadius: 4,
+                }}
+              >
+                <Text style={{ fontSize: 8, fontWeight: '900', color: '#FFFFFF' }}>
+                  {item.active_maintenance.priority === 'urgent' ? 'KHẨN' : 'CAO'}
+                </Text>
+              </View>
+            )}
           </View>
           {item.active_maintenance?.description ? (
             <Text

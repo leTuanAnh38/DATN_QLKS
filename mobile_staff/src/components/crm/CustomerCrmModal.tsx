@@ -26,6 +26,7 @@ export default function CustomerCrmModal({
   const insets = useSafeAreaInsets();
   const [guests, setGuests] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshingList, setRefreshingList] = useState(false);
 
   // Selected Guest Detail View
   const [selectedGuest, setSelectedGuest] = useState<any | null>(null);
@@ -34,8 +35,9 @@ export default function CustomerCrmModal({
   const [serviceHistory, setServiceHistory] = useState<any[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
-  const fetchGuests = useCallback(async () => {
-    setLoading(true);
+  const fetchGuests = useCallback(async (isPull = false) => {
+    if (isPull) setRefreshingList(true);
+    else setLoading(true);
     try {
       const res = await apiClient.get('/auth/admin/guests/?no_page=true');
       const list = res.data.guests || res.data.results || res.data.data || res.data || [];
@@ -44,7 +46,35 @@ export default function CustomerCrmModal({
       console.warn('Lỗi tải danh sách khách hàng CRM:', err);
     } finally {
       setLoading(false);
+      setRefreshingList(false);
     }
+  }, []);
+
+  const handlePreferencesUpdated = useCallback((guestId: number, newPreferences: string) => {
+    setSelectedGuest((prev: any) =>
+      prev && prev.id === guestId
+        ? {
+            ...prev,
+            preferences: newPreferences,
+            guest_profile: prev.guest_profile
+              ? { ...prev.guest_profile, preferences: newPreferences }
+              : prev.guest_profile,
+          }
+        : prev
+    );
+    setGuests((prev) =>
+      prev.map((g) =>
+        g.id === guestId
+          ? {
+              ...g,
+              preferences: newPreferences,
+              guest_profile: g.guest_profile
+                ? { ...g.guest_profile, preferences: newPreferences }
+                : g.guest_profile,
+            }
+          : g
+      )
+    );
   }, []);
 
   const openGuestDetail = async (guestItem: any) => {
@@ -191,6 +221,8 @@ export default function CustomerCrmModal({
             <GuestListView
               guests={guests}
               loading={loading}
+              refreshing={refreshingList}
+              onRefresh={() => fetchGuests(true)}
               isDark={isDark}
               onSelectGuest={openGuestDetail}
             />
@@ -203,6 +235,7 @@ export default function CustomerCrmModal({
               loadingHistory={loadingHistory}
               isDark={isDark}
               onRefreshDetail={() => openGuestDetail(selectedGuest)}
+              onPreferencesUpdated={handlePreferencesUpdated}
             />
           )}
         </Animated.View>

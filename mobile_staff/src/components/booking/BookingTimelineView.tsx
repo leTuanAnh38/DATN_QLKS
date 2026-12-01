@@ -5,15 +5,47 @@ import {
   TouchableOpacity,
   TextInput,
   ScrollView,
+  RefreshControl,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { safeOpenUrl } from '../../utils/linking';
 import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
 import { styles } from './styles';
-import { BookingTimelineViewProps, getStatusBadge } from './types';
+import { BookingTimelineViewProps, getStatusBadge, formatBookingDateShort } from './types';
+
+function computeMonthlyGanttSegments(bookings: any[], year: number, month: number) {
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const monthStart = new Date(year, month - 1, 1).getTime();
+  const monthEnd = new Date(year, month, 1).getTime();
+  const totalMs = Math.max(1, monthEnd - monthStart);
+
+  const segments: { key: string; leftPct: number; widthPct: number; color: string }[] = [];
+  bookings.forEach((bk: any, idx: number) => {
+    if (bk.status === 'cancelled' || bk.status === 'no_show') return;
+    const ci = new Date(String(bk.check_in_date || '').slice(0, 10)).getTime();
+    const co = new Date(String(bk.check_out_date || '').slice(0, 10)).getTime();
+    if (!Number.isFinite(ci) || !Number.isFinite(co)) return;
+    const clampedStart = Math.max(monthStart, ci);
+    const clampedEnd = Math.min(monthEnd, Math.max(co, ci + 86400000));
+    if (clampedEnd <= clampedStart) return;
+    const leftPct = ((clampedStart - monthStart) / totalMs) * 100;
+    const widthPct = Math.max(3, ((clampedEnd - clampedStart) / totalMs) * 100);
+    const color =
+      bk.status === 'checked_in'
+        ? '#10B981'
+        : bk.status === 'confirmed'
+          ? '#F59E0B'
+          : '#64748B';
+    segments.push({ key: String(bk.id || idx), leftPct, widthPct, color });
+  });
+
+  const now = new Date();
+  const isCurrentMonth = now.getFullYear() === year && now.getMonth() + 1 === month;
+  const todayPct = isCurrentMonth ? ((now.getDate() - 0.5) / daysInMonth) * 100 : null;
+  return { daysInMonth, segments, todayPct };
+}
 
 export default function BookingTimelineView({
   isDark,
@@ -24,6 +56,7 @@ export default function BookingTimelineView({
   const [timelineYear, setTimelineYear] = useState<number>(now.getFullYear());
   const [timelineData, setTimelineData] = useState<any | null>(null);
   const [loadingTimeline, setLoadingTimeline] = useState(false);
+  const [refreshingTimeline, setRefreshingTimeline] = useState(false);
   const [timelineSearchText, setTimelineSearchText] = useState('');
   const [timelineFloorFilter, setTimelineFloorFilter] = useState<number | 'all'>('all');
   const [timelineStatusFilter, setTimelineStatusFilter] = useState<'all' | 'occupied' | 'has_booking' | 'empty'>('all');
@@ -31,8 +64,9 @@ export default function BookingTimelineView({
   const [expandedRoomIds, setExpandedRoomIds] = useState<number[]>([]);
 
   // Fetch Timeline
-  const fetchTimeline = useCallback(async (month: number, year: number) => {
-    setLoadingTimeline(true);
+  const fetchTimeline = useCallback(async (month: number, year: number, isPull = false) => {
+    if (isPull) setRefreshingTimeline(true);
+    else setLoadingTimeline(true);
     try {
       const res = await apiClient.get(`/bookings/timeline/?month=${month}&year=${year}`);
       if (res.data) {
@@ -42,6 +76,7 @@ export default function BookingTimelineView({
       console.warn('Lỗi tải lịch đặt phòng (timeline):', err);
     } finally {
       setLoadingTimeline(false);
+      setRefreshingTimeline(false);
     }
   }, []);
 
@@ -197,9 +232,32 @@ export default function BookingTimelineView({
         </TouchableOpacity>
 
         <View style={{ alignItems: 'center' }}>
-          <Text style={[styles.monthPickerTitle, !isDark && { color: '#0F172A' }]}>
-            Tháng {timelineMonth} / {timelineYear}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Text style={[styles.monthPickerTitle, !isDark && { color: '#0F172A' }]}>
+              Tháng {timelineMonth} / {timelineYear}
+            </Text>
+            {(timelineMonth !== now.getMonth() + 1 || timelineYear !== now.getFullYear()) && (
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setTimelineMonth(now.getMonth() + 1);
+                  setTimelineYear(now.getFullYear());
+                }}
+                style={{
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 7,
+                  backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(245, 158, 11, 0.4)',
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
+                  Tháng này
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
           <Text style={[styles.monthPickerSub, !isDark && { color: '#64748B' }]}>
             {timelineData ? `${timelineData.total_rooms} phòng • ${timelineData.total_bookings} lịch đặt` : 'Đang đồng bộ...'}
           </Text>
@@ -212,6 +270,51 @@ export default function BookingTimelineView({
           <Ionicons name="chevron-forward" size={20} color="#D97706" />
         </TouchableOpacity>
       </View>
+
+      {/* Thanh tỷ lệ phòng có lịch trong tháng */}
+      {timelineStats.total > 0 && (
+        <View
+          style={{
+            marginBottom: 8,
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            borderRadius: 10,
+            backgroundColor: isDark ? '#111827' : '#F8FAFC',
+            borderWidth: 1,
+            borderColor: isDark ? '#1F2937' : '#E2E8F0',
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+            <Text style={{ fontSize: 10.5, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B' }}>
+              Có lịch: <Text style={{ color: '#F59E0B', fontWeight: '900' }}>{timelineStats.hasBooking}/{timelineStats.total}</Text> ({Math.round((timelineStats.hasBooking / timelineStats.total) * 100)}%)
+            </Text>
+            <Text style={{ fontSize: 10.5, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B' }}>
+              Đang ở: <Text style={{ color: '#10B981', fontWeight: '900' }}>{timelineStats.occupied}</Text> • Trống: {timelineStats.empty}
+            </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              height: 5,
+              borderRadius: 3,
+              overflow: 'hidden',
+              backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+            }}
+          >
+            {timelineStats.occupied > 0 && (
+              <View style={{ width: `${(timelineStats.occupied / timelineStats.total) * 100}%`, backgroundColor: '#10B981' }} />
+            )}
+            {timelineStats.hasBooking > timelineStats.occupied && (
+              <View
+                style={{
+                  width: `${((timelineStats.hasBooking - timelineStats.occupied) / timelineStats.total) * 100}%`,
+                  backgroundColor: '#F59E0B',
+                }}
+              />
+            )}
+          </View>
+        </View>
+      )}
 
       {/* Quick Search & Filter Toggle Bar */}
       <View style={styles.searchAndFilterRow}>
@@ -477,12 +580,25 @@ export default function BookingTimelineView({
           <Text style={[styles.emptyText, !isDark && { color: '#64748B' }]}>Không tìm thấy phòng phù hợp với bộ lọc.</Text>
         </View>
       ) : (
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 35 }}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 35 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshingTimeline}
+              onRefresh={() => fetchTimeline(timelineMonth, timelineYear, true)}
+              tintColor="#F59E0B"
+              colors={['#F59E0B']}
+              progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+            />
+          }
+        >
           {filteredTimelineRooms.map((room: any) => {
             const roomBookings = room.bookings || [];
             const { activeBooking, otherBookings } = getCategorizedBookings(roomBookings);
             const isExpanded = expandedRoomIds.includes(room.id);
             const canExpand = otherBookings.length > 0;
+            const gantt = computeMonthlyGanttSegments(roomBookings, timelineYear, timelineMonth);
 
             return (
               <View
@@ -548,6 +664,54 @@ export default function BookingTimelineView({
                     )}
                   </View>
                 </TouchableOpacity>
+
+                {/* Mini Gantt 30 ngày trong tháng */}
+                <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
+                  <View
+                    style={{
+                      position: 'relative',
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: isDark ? '#0B1220' : '#E2E8F0',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {gantt.segments.map((seg) => (
+                      <View
+                        key={seg.key}
+                        style={{
+                          position: 'absolute',
+                          left: `${seg.leftPct}%`,
+                          width: `${seg.widthPct}%`,
+                          top: 0,
+                          bottom: 0,
+                          borderRadius: 3,
+                          backgroundColor: seg.color,
+                        }}
+                      />
+                    ))}
+                    {gantt.todayPct !== null && (
+                      <View
+                        style={{
+                          position: 'absolute',
+                          left: `${gantt.todayPct}%`,
+                          top: 0,
+                          bottom: 0,
+                          width: 2,
+                          backgroundColor: '#EF4444',
+                        }}
+                      />
+                    )}
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 }}>
+                    <Text style={{ fontSize: 9, color: isDark ? '#64748B' : '#94A3B8', fontWeight: '600' }}>01/{timelineMonth}</Text>
+                    <Text style={{ fontSize: 9, color: isDark ? '#64748B' : '#94A3B8', fontWeight: '600' }}>10</Text>
+                    <Text style={{ fontSize: 9, color: isDark ? '#64748B' : '#94A3B8', fontWeight: '600' }}>20</Text>
+                    <Text style={{ fontSize: 9, color: isDark ? '#64748B' : '#94A3B8', fontWeight: '600' }}>
+                      {gantt.daysInMonth}/{timelineMonth}
+                    </Text>
+                  </View>
+                </View>
 
                 {/* Stays in this room */}
                 {roomBookings.length === 0 ? (
@@ -647,7 +811,7 @@ export default function BookingTimelineView({
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                               <Ionicons name="calendar-outline" size={12} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 4 }} />
                               <Text style={[styles.stayDates, !isDark && { color: '#64748B' }]}>
-                                {activeBooking.check_in_date} → {activeBooking.check_out_date} ({activeBooking.nights} đêm)
+                                {formatBookingDateShort(activeBooking.check_in_date)} → {formatBookingDateShort(activeBooking.check_out_date)} ({activeBooking.nights} đêm)
                               </Text>
                             </View>
 
@@ -719,7 +883,7 @@ export default function BookingTimelineView({
                                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                   <Ionicons name="calendar-outline" size={11} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 4 }} />
                                   <Text style={[styles.stayDates, !isDark && { color: '#64748B' }]}>
-                                    {bk.check_in_date} → {bk.check_out_date} ({bk.nights} đêm)
+                                    {formatBookingDateShort(bk.check_in_date)} → {formatBookingDateShort(bk.check_out_date)} ({bk.nights} đêm)
                                   </Text>
                                 </View>
 

@@ -112,6 +112,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
   const insets = useSafeAreaInsets();
 
   const [employees, setEmployees] = useState<any[]>([]);
+  const [workloadMap, setWorkloadMap] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -120,13 +121,49 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
   const [extraShiftFilter, setExtraShiftFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
 
+  const currentClockBucket = useMemo<'morning' | 'afternoon' | 'night'>(() => {
+    const h = new Date().getHours();
+    if (h >= 6 && h < 14) return 'morning';
+    if (h >= 14 && h < 22) return 'afternoon';
+    return 'night';
+  }, [visible]);
+
   const fetchEmployees = useCallback(async (isPull = false) => {
     if (isPull) setRefreshing(true);
     else setLoading(true);
     try {
-      const res = await apiClient.get('/auth/admin/employees/?no_page=true');
+      const [res, svcRes, maintRes] = await Promise.all([
+        apiClient.get('/auth/admin/employees/?no_page=true'),
+        apiClient.get('/services/requests/?no_page=true').catch(() => null),
+        apiClient.get('/rooms/maintenance-tickets/').catch(() => null),
+      ]);
       const list = res.data?.employees || res.data?.results || res.data?.data || res.data || [];
       setEmployees(Array.isArray(list) ? list : []);
+
+      // Tính số việc hiện trường đang phụ trách của từng nhân viên
+      const counts: Record<number, number> = {};
+      const svcList = svcRes?.data?.results || svcRes?.data?.requests || svcRes?.data?.data || [];
+      if (Array.isArray(svcList)) {
+        svcList.forEach((o: any) => {
+          if (
+            o.assigned_staff &&
+            ['pending', 'in_progress', 'delivering'].includes(o.status)
+          ) {
+            const sid = Number(o.assigned_staff);
+            counts[sid] = (counts[sid] || 0) + 1;
+          }
+        });
+      }
+      const maintList = maintRes?.data?.results || maintRes?.data?.tickets || maintRes?.data?.data || maintRes?.data || [];
+      if (Array.isArray(maintList)) {
+        maintList.forEach((t: any) => {
+          if (t.technician && t.status === 'fixing') {
+            const tid = Number(t.technician);
+            counts[tid] = (counts[tid] || 0) + 1;
+          }
+        });
+      }
+      setWorkloadMap(counts);
     } catch (err: any) {
       console.warn('Lỗi tải danh bạ nhân sự:', err);
     } finally {
@@ -327,6 +364,56 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
               );
             })}
           </View>
+
+          {/* 2b. Thanh Phân Bổ Quân Số Theo Ca & Nhận Diện Ca Hiện Tại */}
+          {shiftStats.total > 0 && (
+            <View
+              style={{
+                marginHorizontal: 14,
+                marginBottom: 8,
+                paddingHorizontal: 10,
+                paddingVertical: 7,
+                borderRadius: 10,
+                backgroundColor: colors.card,
+                borderWidth: 1,
+                borderColor: colors.border,
+              }}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '700', color: colors.textMuted }}>
+                  Phân bổ quân số ({shiftStats.total} nhân sự)
+                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' }} />
+                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: isDark ? '#34D399' : '#047857' }}>
+                    Ca hiện tại: {currentClockBucket === 'morning' ? 'Sáng' : currentClockBucket === 'afternoon' ? 'Chiều' : 'Đêm'}
+                  </Text>
+                </View>
+              </View>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  height: 5,
+                  borderRadius: 3,
+                  overflow: 'hidden',
+                  backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+                }}
+              >
+                {shiftStats.morning > 0 && (
+                  <View style={{ width: `${(shiftStats.morning / shiftStats.total) * 100}%`, backgroundColor: '#F59E0B' }} />
+                )}
+                {shiftStats.afternoon > 0 && (
+                  <View style={{ width: `${(shiftStats.afternoon / shiftStats.total) * 100}%`, backgroundColor: '#F97316' }} />
+                )}
+                {shiftStats.night > 0 && (
+                  <View style={{ width: `${(shiftStats.night / shiftStats.total) * 100}%`, backgroundColor: '#6366F1' }} />
+                )}
+                {shiftStats.other > 0 && (
+                  <View style={{ width: `${(shiftStats.other / shiftStats.total) * 100}%`, backgroundColor: '#10B981' }} />
+                )}
+              </View>
+            </View>
+          )}
 
           {/* 3. Ô Tìm Kiếm + Nút [Lọc ▾] Gọn Trên 1 Dòng */}
           <View style={styles.searchRow}>
@@ -562,6 +649,8 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                 const shiftInfo = parseShiftInfo(profile.shift || item.shift);
                 const avatarUri = resolveMobileMediaUrl(item.avatar, apiUrl);
                 const isActive = item.is_active !== false;
+                const activeWorkload = workloadMap[Number(item.id)] || 0;
+                const isOnCurrentShift = isActive && shiftInfo.bucket === currentClockBucket;
 
                 return (
                   <View
@@ -639,6 +728,55 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                           • {shiftInfo.hours}
                         </Text>
                       ) : null}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 'auto', gap: 5 }}>
+                        {!isActive ? (
+                          <View
+                            style={{
+                              paddingHorizontal: 6,
+                              paddingVertical: 1.5,
+                              borderRadius: 6,
+                              backgroundColor: 'rgba(148, 163, 184, 0.18)',
+                            }}
+                          >
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#CBD5E1' : '#475569' }}>
+                              Tạm ngưng
+                            </Text>
+                          </View>
+                        ) : isOnCurrentShift ? (
+                          <View
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 3,
+                              paddingHorizontal: 6,
+                              paddingVertical: 1.5,
+                              borderRadius: 6,
+                              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                            }}
+                          >
+                            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: '#10B981' }} />
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#34D399' : '#047857' }}>
+                              Đang trực
+                            </Text>
+                          </View>
+                        ) : null}
+                        {activeWorkload > 0 && (
+                          <View
+                            style={{
+                              paddingHorizontal: 6,
+                              paddingVertical: 1.5,
+                              borderRadius: 6,
+                              backgroundColor: 'rgba(56, 189, 248, 0.16)',
+                              borderWidth: 1,
+                              borderColor: 'rgba(56, 189, 248, 0.35)',
+                            }}
+                          >
+                            <Text style={{ fontSize: 9.5, fontWeight: '800', color: isDark ? '#38BDF8' : '#0284C7' }}>
+                              {activeWorkload} việc
+                            </Text>
+                          </View>
+                        )}
+                      </View>
                     </View>
 
                     {/* Tầng 3: SĐT + Nút Nhắn tin / Gọi điều phối rõ ràng */}

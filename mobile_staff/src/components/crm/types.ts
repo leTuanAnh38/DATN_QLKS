@@ -7,6 +7,8 @@ export interface CustomerCrmModalProps {
 export interface GuestListViewProps {
   guests: any[];
   loading: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   isDark: boolean;
   onSelectGuest: (guest: any) => void;
 }
@@ -19,5 +21,6 @@ export interface GuestDetailViewProps {
   loadingHistory: boolean;
   isDark: boolean;
   onRefreshDetail?: () => void;
+  onPreferencesUpdated?: (guestId: number, newPreferences: string) => void;
 }
 

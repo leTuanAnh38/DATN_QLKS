@@ -6,11 +6,14 @@ import {
   TextInput,
   ScrollView,
   FlatList,
+  RefreshControl,
   ActivityIndicator,
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useAuth } from '../../contexts/AuthContext';
+import { resolveMobileMediaUrl } from '../../contexts/ThemeContext';
 import { styles } from './styles';
 import { GuestListViewProps } from './types';
 import { isWalkinGuest, getTierBadge } from './helpers';
@@ -18,14 +21,29 @@ import { isWalkinGuest, getTierBadge } from './helpers';
 export default function GuestListView({
   guests,
   loading,
+  refreshing = false,
+  onRefresh,
   isDark,
   onSelectGuest,
 }: GuestListViewProps) {
+  const { apiUrl } = useAuth();
   const [tierFilter, setTierFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'spent_desc' | 'name_asc'>('newest');
   const [visibleCount, setVisibleCount] = useState(15);
   const [loadingMore, setLoadingMore] = useState(false);
+
+  const crmStats = useMemo(() => {
+    const total = guests.length;
+    const walkin = guests.filter((g) => isWalkinGuest(g)).length;
+    const member = total - walkin;
+    const vipCount = guests.filter((g) => {
+      const t = (g.vip_tier || g.current_tier?.name || g.guest_profile?.vip_tier || '').toLowerCase();
+      return t.includes('diamond') || t.includes('kim cương') || t.includes('gold') || t.includes('vàng');
+    }).length;
+    const withPref = guests.filter((g) => Boolean((g.preferences || g.guest_profile?.preferences || '').trim())).length;
+    return { total, member, walkin, vipCount, withPref };
+  }, [guests]);
 
   const cycleSort = () => {
     Haptics.selectionAsync();
@@ -43,10 +61,12 @@ export default function GuestListView({
 
   const filteredGuests = useMemo(() => {
     const filtered = guests.filter((g) => {
-      // 1. VIP Tier / Walk-in filter
+      // 1. VIP Tier / Walk-in / Preferences filter
       if (tierFilter !== 'all') {
         if (tierFilter === 'walkin') {
           if (!isWalkinGuest(g)) return false;
+        } else if (tierFilter === 'has_pref') {
+          if (!String(g.preferences || g.guest_profile?.preferences || '').trim()) return false;
         } else {
           const tier = (g.vip_tier || g.current_tier?.name || g.guest_profile?.vip_tier || '').toLowerCase();
           if (!tier.includes(tierFilter.toLowerCase())) return false;
@@ -136,6 +156,47 @@ export default function GuestListView({
 
   return (
     <View style={{ flex: 1 }}>
+      {/* CRM Summary Distribution Strip */}
+      {crmStats.total > 0 && (
+        <View
+          style={{
+            marginBottom: 8,
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            borderRadius: 10,
+            backgroundColor: isDark ? '#111827' : '#F8FAFC',
+            borderWidth: 1,
+            borderColor: isDark ? '#1F2937' : '#E2E8F0',
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+            <Text style={{ fontSize: 10.5, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B' }}>
+              Thành viên: <Text style={{ color: '#10B981', fontWeight: '900' }}>{crmStats.member}</Text> • Vãng lai:{' '}
+              <Text style={{ color: '#F97316', fontWeight: '900' }}>{crmStats.walkin}</Text>
+            </Text>
+            <Text style={{ fontSize: 10.5, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
+              VIP Vàng/KC: {crmStats.vipCount}
+            </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              height: 5,
+              borderRadius: 3,
+              overflow: 'hidden',
+              backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+            }}
+          >
+            {crmStats.member > 0 && (
+              <View style={{ width: `${(crmStats.member / crmStats.total) * 100}%`, backgroundColor: '#10B981' }} />
+            )}
+            {crmStats.walkin > 0 && (
+              <View style={{ width: `${(crmStats.walkin / crmStats.total) * 100}%`, backgroundColor: '#F97316' }} />
+            )}
+          </View>
+        </View>
+      )}
+
       {/* VIP Tier & Khách vãng lai Pills */}
       <View style={styles.tierFilterWrapper}>
         <ScrollView
@@ -146,6 +207,7 @@ export default function GuestListView({
         >
           {[
             { key: 'all', label: 'Tất cả' },
+            { key: 'has_pref', label: `Có lưu ý (${crmStats.withPref})` },
             { key: 'walkin', label: 'Vãng lai' },
             { key: 'diamond', label: 'Kim Cương' },
             { key: 'gold', label: 'Vàng' },
@@ -255,11 +317,23 @@ export default function GuestListView({
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderFooter}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor="#F59E0B"
+                colors={['#F59E0B']}
+                progressBackgroundColor={isDark ? '#1E293B' : '#FFFFFF'}
+              />
+            ) : undefined
+          }
           renderItem={({ item: g }) => {
             const tierBadge = getTierBadge(g.vip_tier || g.current_tier?.name || g.guest_profile?.vip_tier, isDark);
             const spendFormatted = g.total_spent ? `${parseInt(g.total_spent, 10).toLocaleString('vi-VN')} đ` : '0 đ';
             const pref = g.preferences || g.guest_profile?.preferences;
             const isWalkin = isWalkinGuest(g);
+            const resolvedAvatar = resolveMobileMediaUrl(g.avatar, apiUrl);
 
             return (
               <TouchableOpacity
@@ -275,8 +349,8 @@ export default function GuestListView({
                 activeOpacity={0.7}
               >
                 <View style={[styles.avatarCircle, !isDark && { backgroundColor: '#E2E8F0' }]}>
-                  {g.avatar ? (
-                    <Image source={{ uri: g.avatar }} style={styles.avatarImg} />
+                  {resolvedAvatar ? (
+                    <Image source={{ uri: resolvedAvatar }} style={styles.avatarImg} />
                   ) : (
                     <Text style={[styles.avatarInitial, !isDark && { color: '#D97706' }]}>
                       {(g.full_name || g.username || 'K').charAt(0).toUpperCase()}

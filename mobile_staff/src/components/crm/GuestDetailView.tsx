@@ -1,19 +1,22 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
+  TextInput,
   ScrollView,
   ActivityIndicator,
-  Linking,
   Alert,
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { safeOpenUrl } from '../../utils/linking';
 import * as Haptics from 'expo-haptics';
+import apiClient from '../../api/client';
 import { useAuth } from '../../contexts/AuthContext';
 import { resolveMobileMediaUrl } from '../../contexts/ThemeContext';
+import { useToast } from '../../contexts/ToastContext';
+import { hasStaffPermission } from '../../utils/permissions';
 import { styles } from './styles';
 import { GuestDetailViewProps } from './types';
 import {
@@ -33,12 +36,49 @@ export default function GuestDetailView({
   loadingDetail,
   loadingHistory,
   isDark,
+  onPreferencesUpdated,
 }: GuestDetailViewProps) {
-  const { apiUrl } = useAuth();
+  const { apiUrl, user } = useAuth();
+  const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<'bookings' | 'services'>('bookings');
   const [visibleHistoryBookingsCount, setVisibleHistoryBookingsCount] = useState(10);
   const [visibleHistoryServicesCount, setVisibleHistoryServicesCount] = useState(10);
   const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
+
+  // Chỉnh sửa nhanh Ghi chú sở thích VIP ngay tại hiện trường (CRM 2 chiều)
+  const canEditPreferences = Boolean(
+    user?.is_superuser ||
+      ['admin', 'owner', 'manager', 'receptionist'].includes(user?.role || '') ||
+      hasStaffPermission(user, 'guests', 'update')
+  );
+  const [editingPref, setEditingPref] = useState(false);
+  const [prefDraft, setPrefDraft] = useState('');
+  const [savingPref, setSavingPref] = useState(false);
+
+  useEffect(() => {
+    setEditingPref(false);
+    setPrefDraft(guest?.preferences || guest?.guest_profile?.preferences || '');
+  }, [guest?.id, guest?.preferences, guest?.guest_profile?.preferences]);
+
+  const handleSavePreferences = async () => {
+    if (!guest?.id) return;
+    setSavingPref(true);
+    try {
+      const cleaned = prefDraft.trim();
+      await apiClient.patch(`/auth/admin/guests/${guest.id}/`, {
+        preferences: cleaned,
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setEditingPref(false);
+      onPreferencesUpdated?.(guest.id, cleaned);
+      showToast(cleaned ? 'Đã cập nhật lưu ý sở thích khách VIP' : 'Đã xóa ghi chú sở thích', 'success');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.response?.data?.detail || 'Không thể lưu ghi chú sở thích.';
+      Alert.alert('Lỗi', msg);
+    } finally {
+      setSavingPref(false);
+    }
+  };
 
   const displayedBookingHistory = useMemo(() => {
     return bookingHistory.slice(0, visibleHistoryBookingsCount);
@@ -141,6 +181,15 @@ export default function GuestDetailView({
   const loyaltyPoints = guest?.loyalty_points ?? guest?.total_points ?? guest?.guest_profile?.loyalty_points ?? 0;
   const isSelectedWalkin = isWalkinGuest(guest);
   const hasRealEmail = guest?.email && !guest.email.toLowerCase().endsWith('.local') && !guest.email.toLowerCase().includes('@walkin.');
+  const activeStayBooking = useMemo(
+    () => bookingHistory.find((b) => b.status === 'checked_in'),
+    [bookingHistory]
+  );
+  const serviceTotalSpent = useMemo(() => {
+    return serviceHistory
+      .filter((s) => s.status !== 'cancelled')
+      .reduce((sum, s) => sum + (parseInt(s.total_price || '0', 10) || 0), 0);
+  }, [serviceHistory]);
 
   return (
     <ScrollView
@@ -188,6 +237,28 @@ export default function GuestDetailView({
             <Text style={[styles.profileName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
               {guest.full_name || guest.username}
             </Text>
+            {activeStayBooking && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  alignSelf: 'flex-start',
+                  gap: 4,
+                  marginTop: 4,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 7,
+                  backgroundColor: 'rgba(16, 185, 129, 0.16)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(16, 185, 129, 0.4)',
+                }}
+              >
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' }} />
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: isDark ? '#34D399' : '#047857' }}>
+                  Đang lưu trú tại {activeStayBooking.room_number ? `P.${activeStayBooking.room_number}` : 'khách sạn'}
+                </Text>
+              </View>
+            )}
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5, flexWrap: 'wrap', gap: 6 }}>
               {/* Huy hiệu Phân loại Khách vãng lai / Thành viên */}
               <View
@@ -239,25 +310,45 @@ export default function GuestDetailView({
           </View>
         </View>
 
-        {/* 2 Khối Tóm Tắt Thống Kê Nhỏ: Lượt lưu trú & Tổng chi tiêu */}
+        {/* 3 Khối Tóm Tắt Thống Kê: Lượt lưu trú • Tổng chi tiêu • Dịch vụ đã dùng */}
         <View style={[styles.statBoxesRow, !isDark && { borderTopColor: '#E2E8F0' }]}>
           <View style={[styles.statBox, !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="bed" size={15} color="#0284C7" />
-              <Text style={[styles.statBoxLabel, !isDark && { color: '#64748B' }]}>Lượt lưu trú</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name="bed" size={13} color="#0284C7" />
+              <Text style={[styles.statBoxLabel, { fontSize: 10.5 }, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+                Lưu trú
+              </Text>
             </View>
-            <Text style={[styles.statBoxValue, !isDark && { color: '#0F172A' }]}>
+            <Text style={[styles.statBoxValue, { fontSize: 15 }, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
               {totalBookingsCount} <Text style={styles.statBoxUnit}>lần</Text>
             </Text>
           </View>
 
           <View style={[styles.statBox, !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' }]}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Ionicons name="cash" size={15} color="#059669" />
-              <Text style={[styles.statBoxLabel, !isDark && { color: '#64748B' }]}>Tổng chi tiêu</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name="cash" size={13} color="#059669" />
+              <Text style={[styles.statBoxLabel, { fontSize: 10.5 }, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+                Tổng chi
+              </Text>
             </View>
-            <Text style={[styles.statBoxValue, { color: '#059669' }]}>
+            <Text style={[styles.statBoxValue, { fontSize: 14, color: '#059669' }]} numberOfLines={1} adjustsFontSizeToFit>
               {totalSpentFormatted}
+            </Text>
+          </View>
+
+          <View style={[styles.statBox, !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name="restaurant" size={13} color="#F59E0B" />
+              <Text style={[styles.statBoxLabel, { fontSize: 10.5 }, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+                Dịch vụ
+              </Text>
+            </View>
+            <Text style={[styles.statBoxValue, { fontSize: 14, color: '#D97706' }]} numberOfLines={1} adjustsFontSizeToFit>
+              {serviceHistory.length > 0
+                ? serviceTotalSpent > 0
+                  ? `${Math.round(serviceTotalSpent / 1000).toLocaleString('vi-VN')}k`
+                  : `${serviceHistory.length} đơn`
+                : '0 đơn'}
             </Text>
           </View>
         </View>
@@ -353,20 +444,109 @@ export default function GuestDetailView({
         </View>
       </View>
 
-      {/* 2. KHỐI SỞ THÍCH & LƯU Ý LƯU TRÚ (CRM PREFERENCES - ĐẶC QUYỀN VIP) */}
-      {preferences ? (
+      {/* 2. KHỐI SỞ THÍCH & LƯU Ý LƯU TRÚ (CRM 2 CHIỀU - ĐẶC QUYỀN VIP) */}
+      {(preferences || canEditPreferences) && (
         <View style={[styles.preferencesCard, !isDark && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
-            <Ionicons name="bulb" size={16} color="#D97706" style={{ marginRight: 6 }} />
-            <Text style={[styles.preferencesHeader, !isDark && { color: '#92400E' }]}>
-              SỞ THÍCH & LƯU Ý LƯU TRÚ (CRM VIP)
-            </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              <Ionicons name="bulb" size={16} color="#D97706" style={{ marginRight: 6 }} />
+              <Text style={[styles.preferencesHeader, !isDark && { color: '#92400E' }]}>
+                SỞ THÍCH & LƯU Ý LƯU TRÚ (CRM VIP)
+              </Text>
+            </View>
+            {canEditPreferences && !editingPref && (
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  setPrefDraft(preferences);
+                  setEditingPref(true);
+                }}
+                activeOpacity={0.75}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 3,
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                  borderRadius: 8,
+                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.2)' : '#FEF3C7',
+                  borderWidth: 1,
+                  borderColor: 'rgba(245, 158, 11, 0.45)',
+                }}
+              >
+                <Ionicons name={preferences ? 'create-outline' : 'add'} size={12} color={isDark ? '#FBBF24' : '#B45309'} />
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
+                  {preferences ? 'Sửa' : 'Thêm lưu ý'}
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
-          <Text style={[styles.preferencesContent, !isDark && { color: '#78350F' }]}>
-            {preferences}
-          </Text>
+
+          {editingPref ? (
+            <View style={{ gap: 8 }}>
+              <TextInput
+                value={prefDraft}
+                onChangeText={setPrefDraft}
+                placeholder="VD: Dị ứng hải sản, thích tầng cao yên tĩnh, gối lông vũ, uống trà hoa cúc..."
+                placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
+                multiline
+                numberOfLines={3}
+                textAlignVertical="top"
+                style={{
+                  borderWidth: 1,
+                  borderColor: isDark ? '#334155' : '#FCD34D',
+                  backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
+                  color: isDark ? '#F8FAFC' : '#0F172A',
+                  borderRadius: 10,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  fontSize: 12.5,
+                  minHeight: 72,
+                }}
+              />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setEditingPref(false);
+                    setPrefDraft(preferences);
+                  }}
+                  style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B' }}>Hủy</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSavePreferences}
+                  disabled={savingPref}
+                  style={{
+                    backgroundColor: '#F59E0B',
+                    paddingHorizontal: 14,
+                    paddingVertical: 7,
+                    borderRadius: 8,
+                    minWidth: 78,
+                    alignItems: 'center',
+                  }}
+                >
+                  {savingPref ? (
+                    <ActivityIndicator size="small" color="#0A0F1D" />
+                  ) : (
+                    <Text style={{ fontSize: 12, fontWeight: '900', color: '#0A0F1D' }}>Lưu CRM</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <Text
+              style={[
+                styles.preferencesContent,
+                !preferences && { fontStyle: 'italic', opacity: 0.75 },
+                !isDark && { color: '#78350F' },
+              ]}
+            >
+              {preferences || 'Chưa có ghi chú sở thích. Bấm "Thêm lưu ý" để ghi nhận yêu cầu riêng của khách.'}
+            </Text>
+          )}
         </View>
-      ) : null}
+      )}
 
       {/* 3. History Switcher Tabs */}
       <View style={styles.historyTabRow}>

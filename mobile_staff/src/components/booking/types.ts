@@ -7,6 +7,8 @@ export interface BookingManagementModalProps {
 export interface BookingListViewProps {
   bookings: any[];
   loading: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
   isDark: boolean;
   onSelectGuest?: (guestId: number) => void;
 }
@@ -15,6 +17,30 @@ export interface BookingTimelineViewProps {
   isDark: boolean;
   onSelectGuest?: (guestId: number) => void;
 }
+
+export const getLocalIsoDate = (date: Date = new Date()): string => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+export const formatBookingDateShort = (dateStr?: string | null, withYear = false): string => {
+  if (!dateStr) return '—';
+  const raw = String(dateStr).slice(0, 10);
+  const parts = raw.split('-');
+  if (parts.length !== 3) return raw;
+  return withYear ? `${parts[2]}/${parts[1]}/${parts[0]}` : `${parts[2]}/${parts[1]}`;
+};
+
+export const calcBookingNights = (checkIn?: string | null, checkOut?: string | null): number | null => {
+  if (!checkIn || !checkOut) return null;
+  const ci = new Date(String(checkIn).slice(0, 10)).getTime();
+  const co = new Date(String(checkOut).slice(0, 10)).getTime();
+  if (!Number.isFinite(ci) || !Number.isFinite(co)) return null;
+  const diff = Math.round((co - ci) / 86400000);
+  return diff > 0 ? diff : null;
+};
 
 export const getStatusBadge = (status: string) => {
   switch (status) {

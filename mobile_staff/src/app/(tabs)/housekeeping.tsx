@@ -611,6 +611,59 @@ export default function HousekeepingScreen() {
         })}
       </View>
 
+      {/* 2a. Thanh tiến độ trực quan Công suất & Tỷ lệ sẵn sàng phòng */}
+      {stats.total > 0 && (
+        <View
+          style={{
+            marginHorizontal: 12,
+            marginBottom: 8,
+            paddingHorizontal: 10,
+            paddingVertical: 7,
+            borderRadius: 11,
+            backgroundColor: isDark ? '#111827' : '#FFFFFF',
+            borderWidth: 1,
+            borderColor: isDark ? '#1F2937' : '#E2E8F0',
+          }}
+        >
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>
+              Công suất:{' '}
+              <Text style={{ color: isDark ? '#60A5FA' : '#0284C7', fontWeight: '900' }}>
+                {Math.round((stats.occupied / stats.total) * 100)}%
+              </Text>
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>
+              Sẵn sàng:{' '}
+              <Text style={{ color: isDark ? '#34D399' : '#059669', fontWeight: '900' }}>
+                {stats.available}/{stats.total} phòng
+              </Text>
+            </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: 'row',
+              height: 6,
+              borderRadius: 3,
+              overflow: 'hidden',
+              backgroundColor: isDark ? '#1E293B' : '#E2E8F0',
+            }}
+          >
+            {stats.occupied > 0 && (
+              <View style={{ width: `${(stats.occupied / stats.total) * 100}%`, backgroundColor: '#3B82F6' }} />
+            )}
+            {stats.available > 0 && (
+              <View style={{ width: `${(stats.available / stats.total) * 100}%`, backgroundColor: '#10B981' }} />
+            )}
+            {stats.cleaning > 0 && (
+              <View style={{ width: `${(stats.cleaning / stats.total) * 100}%`, backgroundColor: '#F59E0B' }} />
+            )}
+            {stats.maintenance > 0 && (
+              <View style={{ width: `${(stats.maintenance / stats.total) * 100}%`, backgroundColor: '#EF4444' }} />
+            )}
+          </View>
+        </View>
+      )}
+
       {/* 2b. Dải Cảnh Báo Khẩn Cấp Tinh Gọn Trên 1 Dòng (Check-out & Yêu cầu dọn phòng) */}
       {((canAccessMinibar && stats.inspectionRequested > 0) || stats.makeupRequested > 0) && (
         <View style={{ flexDirection: 'row', marginHorizontal: 12, marginBottom: 8, gap: 8 }}>
