@@ -552,7 +552,7 @@ input[type="date"]::-webkit-datetime-edit {
 }
 
 .animate-callout {
-  animation: calloutReveal 0.42s var(--ease-luxury) both;
+  animation: calloutReveal 0.42s var(--ease-luxury) backwards;
 }
 
 /* 5. Scroll Reveal (trượt dọc 20px + rõ dần, không gây tràn ngang Mobile) */
@@ -580,31 +580,34 @@ input[type="date"]::-webkit-datetime-edit {
 }
 
 /* 6. Ánh sáng lướt dịu nhẹ (Luxury Button Shimmer) khi rê chuột vào nút xanh chính */
-.btn-luxury-shine {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-}
+/* Đặt trong @layer components để không đè mất utility position như fixed / absolute / sticky trong Tailwind v4 */
+@layer components {
+  .btn-luxury-shine {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
 
-.btn-luxury-shine::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    110deg,
-    transparent 18%,
-    rgba(255, 255, 255, 0.28) 50%,
-    transparent 82%
-  );
-  transform: translate3d(-135%, 0, 0);
-  transition: transform 0.75s var(--ease-luxury);
-  pointer-events: none;
-  z-index: 1;
-}
+  .btn-luxury-shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 18%,
+      rgba(255, 255, 255, 0.28) 50%,
+      transparent 82%
+    );
+    transform: translate3d(-135%, 0, 0);
+    transition: transform 0.75s var(--ease-luxury);
+    pointer-events: none;
+    z-index: 1;
+  }
 
-@media (hover: hover) and (pointer: fine) {
-  .btn-luxury-shine:hover::after {
-    transform: translate3d(135%, 0, 0);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-luxury-shine:hover::after {
+      transform: translate3d(135%, 0, 0);
+    }
   }
 }
 
