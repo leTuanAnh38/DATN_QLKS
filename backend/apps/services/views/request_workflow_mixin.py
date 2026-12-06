@@ -331,10 +331,22 @@ class ServiceRequestWorkflowMixin:
             return perm_resp
 
         # Chốt chặn chống tranh chấp / ghi đè đơn (Race Condition Claim Guard):
-        # Nếu đơn đã có nhân viên khác tiếp nhận (và không có cờ force), từ chối ghi đè để tránh 2 nhân viên cùng làm 1 đơn
+        # Nếu đơn đã có nhân viên hiện trường khác tiếp nhận (và không có cờ force), từ chối ghi đè.
+        # Riêng các đơn cũ còn 'pending' nhưng trước đó lỡ bị gán cho nhóm quầy/điều phối (Lễ tân, Quản lý, Admin, Thu ngân)
+        # vẫn cho phép nhân viên hiện trường bấm Tiếp nhận và nhận chuyển giao xử lý.
         force_claim = str(request.data.get('force', '')).lower() in ['1', 'true', 'yes']
-        if service_req.assigned_staff and service_req.assigned_staff != user and not force_claim:
-            assigned_name = service_req.assigned_staff.get_full_name().strip() or service_req.assigned_staff.username
+        existing_assignee = service_req.assigned_staff
+        existing_role = getattr(existing_assignee, 'role', '') if existing_assignee else ''
+        is_pending_dispatcher_assigned = (
+            service_req.status == 'pending'
+            and existing_assignee is not None
+            and (
+                existing_assignee.is_superuser
+                or existing_role in ['receptionist', 'manager', 'admin', 'owner', 'cashier']
+            )
+        )
+        if existing_assignee and existing_assignee != user and not force_claim and not is_pending_dispatcher_assigned:
+            assigned_name = existing_assignee.get_full_name().strip() or existing_assignee.username
             return Response({
                 'success': False,
                 'message': f'Đơn này đã được nhân viên "{assigned_name}" tiếp nhận xử lý trước đó.'

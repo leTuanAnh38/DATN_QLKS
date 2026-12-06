@@ -348,18 +348,36 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
         if not final_request_time:
             final_request_time = timezone.now()
 
-        # Tự động gán nhân viên phụ trách nếu đơn được tạo bởi nhân viên / lễ tân
-        assigned_to = None
+        # Chỉ tự gán người tạo làm nhân viên phụ trách khi nhân viên hiện trường tự tạo đơn đúng nghiệp vụ.
+        # Lễ tân / Quản lý / Admin / Chủ KS / Thu ngân tạo đơn hộ khách (nếu không chỉ định assigned_staff)
+        # sẽ để trống (None) để đội hiện trường (Phục vụ / Buồng phòng / Đội xe) bấm Tiếp nhận trên App/Kanban.
+        explicit_assigned_to = None
         if user.is_authenticated and is_staff_or_admin:
             target_staff_id = data.get('assigned_staff') or data.get('staff_id')
             if target_staff_id:
                 from ...users.models import User as UserModel
                 target_user = UserModel.objects.filter(pk=target_staff_id).first()
                 if target_user:
-                    assigned_to = target_user
-            else:
-                # Nhân viên phục vụ / Lái xe tạo đơn hộ khách -> tự động nhận phụ trách
-                assigned_to = user
+                    explicit_assigned_to = target_user
+
+        def _resolve_assigned_staff(service_obj):
+            if explicit_assigned_to is not None:
+                return explicit_assigned_to
+            if not (user.is_authenticated and is_staff_or_admin):
+                return None
+            creator_role = getattr(user, 'role', '')
+            if user.is_superuser or creator_role in ['receptionist', 'manager', 'admin', 'owner', 'cashier']:
+                return None
+            if creator_role == 'service_staff':
+                return user
+            if creator_role == 'housekeeper':
+                from ...notifications.signals import get_service_category_type
+                s_name = service_obj.name if service_obj else ''
+                c_name = service_obj.category.name if (service_obj and service_obj.category) else ''
+                if get_service_category_type(s_name, c_name) in ['amenities', 'laundry']:
+                    return user
+                return None
+            return None
 
         general_note = data.get('note', '').strip()
 
@@ -433,7 +451,7 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                         unit_price=srv.price,
                         total_price=total_p,
                         status='pending',
-                        assigned_staff=assigned_to,
+                        assigned_staff=_resolve_assigned_staff(srv),
                         note=combined_note,
                         is_scheduled=is_scheduled_param,
                         request_time=final_request_time
@@ -495,7 +513,7 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             unit_price=service_item.price,
             total_price=total_price,
             status='pending',
-            assigned_staff=assigned_to,
+            assigned_staff=_resolve_assigned_staff(service_item),
             note=final_single_note,
             is_scheduled=is_scheduled_param,
             request_time=final_request_time

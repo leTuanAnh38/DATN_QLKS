@@ -99,6 +99,63 @@ class ServiceRequestTests(APITestCase):
         sr.refresh_from_db()
         self.assertEqual(sr.status, 'in_progress')
 
+    # Kiểm tra Lễ tân tạo đơn hộ khách không bị tự gán làm người nhận, và Phục vụ bấm Tiếp nhận (/claim/) thành công (kể cả đơn cũ pending lỡ gán Lễ tân)
+    def test_receptionist_created_order_unassigned_and_service_staff_can_claim(self):
+        receptionist = User.objects.create_user(
+            username='svc_receptionist',
+            email='svc_rec@example.com',
+            password='Password123!',
+            role='receptionist',
+            is_staff=True,
+        )
+        other_service_staff = User.objects.create_user(
+            username='svc_staff_2',
+            email='svc_staff_2@example.com',
+            password='Password123!',
+            role='service_staff',
+            is_staff=True,
+        )
+
+        # 1. Lễ tân tạo đơn dịch vụ hộ khách -> assigned_staff phải để trống (None)
+        self.client.force_authenticate(user=receptionist)
+        res_create = self.client.post('/api/services/requests/', {
+            'booking': self.booking.id,
+            'items': [{'service_id': self.service_item.id, 'quantity': 2, 'note': 'Ít hành'}],
+        }, format='json')
+        self.assertEqual(res_create.status_code, 201)
+        created_id = res_create.data['requests'][0]['id']
+        created_sr = ServiceRequest.objects.get(pk=created_id)
+        self.assertIsNone(created_sr.assigned_staff)
+
+        # 2. Phục vụ 1 bấm Tiếp nhận -> thành công và chuyển sang in_progress
+        self.client.force_authenticate(user=self.service_staff)
+        res_claim = self.client.post(f'/api/services/requests/{created_id}/claim/', {}, format='json')
+        self.assertEqual(res_claim.status_code, 200)
+        created_sr.refresh_from_db()
+        self.assertEqual(created_sr.status, 'in_progress')
+        self.assertEqual(created_sr.assigned_staff_id, self.service_staff.id)
+
+        # 3. Phục vụ 2 bấm Tiếp nhận đè đơn đã có Phục vụ 1 nhận -> vẫn bị chặn 400
+        self.client.force_authenticate(user=other_service_staff)
+        res_dup = self.client.post(f'/api/services/requests/{created_id}/claim/', {}, format='json')
+        self.assertEqual(res_dup.status_code, 400)
+
+        # 4. Đơn cũ còn pending nhưng lỡ bị gán Lễ tân -> Phục vụ vẫn bấm Tiếp nhận bình thường
+        legacy_sr = ServiceRequest.objects.create(
+            booking=self.booking,
+            service=self.service_item,
+            quantity=1,
+            unit_price=Decimal('120000'),
+            status='pending',
+            assigned_staff=receptionist,
+        )
+        self.client.force_authenticate(user=self.service_staff)
+        res_legacy_claim = self.client.post(f'/api/services/requests/{legacy_sr.id}/claim/', {}, format='json')
+        self.assertEqual(res_legacy_claim.status_code, 200)
+        legacy_sr.refresh_from_db()
+        self.assertEqual(legacy_sr.status, 'in_progress')
+        self.assertEqual(legacy_sr.assigned_staff_id, self.service_staff.id)
+
     # Kiểm tra đặt xe đưa đón sân bay cho đơn đã thanh toán CHƯA check-in (chưa gán phòng), đồng thời vẫn chặn F&B
     def test_pre_checkin_transport_booking_allowed_and_driver_dispatch_notifies_guest(self):
         from ..notifications.models import Notification
