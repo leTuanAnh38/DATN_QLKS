@@ -73,7 +73,6 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
-    'ngrok-skip-browser-warning': 'true',
   },
 });
 
@@ -83,6 +82,11 @@ apiClient.interceptors.request.use(
     const baseURL = await getApiBaseUrl();
     config.baseURL = baseURL;
     apiClient.defaults.baseURL = baseURL;
+
+    // Chỉ gắn header bỏ qua trang cảnh báo ngrok khi thực sự gọi qua tunnel ngrok (tránh bị CORS Preflight chặn trên Web)
+    if (baseURL.toLowerCase().includes('ngrok')) {
+      config.headers['ngrok-skip-browser-warning'] = 'true';
+    }
 
     const token = await getAccessToken();
     if (token) {
