@@ -409,3 +409,160 @@ export const detectAllergyWarning = (note?: string | null): AllergyWarningInfo |
     matchedKeywords: matched,
   };
 };
+
+export interface FnbDeliveryBatch {
+  batchKey: string;
+  roomNumber: string;
+  guestName?: string;
+  isScheduled: boolean;
+  slotLabel: string;
+  slotTimestamp: number | null;
+  items: ServiceOrder[];
+  inProgressItems: ServiceOrder[];
+  deliveringItems: ServiceOrder[];
+  totalDeliveringPrice: number;
+}
+
+const formatSlotClock = (d: Date, includeDate: boolean): string => {
+  const hhmm = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  if (!includeDate) return hhmm;
+  const ddmm = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+  return `${hhmm} • ${ddmm}`;
+};
+
+const isSameLocalDay = (a: Date, b: Date): boolean =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+/**
+ * Gom nhóm các đơn Ẩm thực (F&B) theo Phòng + Khung giờ giao:
+ * - Đơn "Giao ngay" (!is_scheduled) gom thành 1 mâm riêng của phòng.
+ * - Đơn "Hẹn giao" (is_scheduled + request_time hợp lệ) gom theo cụm thời gian chênh lệch tối đa `toleranceMinutes` (mặc định 15 phút).
+ * Nhờ vậy 1 phòng gọi 1 món giao ngay + 1 món hẹn 30p sau + 1 món tối giao sẽ tách thành 3 mâm độc lập, không bị gộp nhầm xe đẩy.
+ */
+export const groupFnbOrdersByDeliverySlot = (
+  orders: ServiceOrder[],
+  toleranceMinutes: number = 15
+): FnbDeliveryBatch[] => {
+  const byRoom: Record<string, ServiceOrder[]> = {};
+
+  orders.forEach((o) => {
+    if (!o.room_number || getServiceCategoryType(o) !== 'fnb') return;
+    if (!byRoom[o.room_number]) {
+      byRoom[o.room_number] = [];
+    }
+    byRoom[o.room_number].push(o);
+  });
+
+  const toleranceMs = toleranceMinutes * 60 * 1000;
+  const now = new Date();
+  const batches: FnbDeliveryBatch[] = [];
+
+  const buildBatch = (
+    roomNumber: string,
+    batchKey: string,
+    isScheduled: boolean,
+    slotLabel: string,
+    slotTimestamp: number | null,
+    items: ServiceOrder[]
+  ): FnbDeliveryBatch => {
+    const inProgressItems: ServiceOrder[] = [];
+    const deliveringItems: ServiceOrder[] = [];
+    let totalDeliveringPrice = 0;
+
+    items.forEach((o) => {
+      if (o.status === 'in_progress') {
+        inProgressItems.push(o);
+      } else if (o.status === 'delivering') {
+        deliveringItems.push(o);
+        totalDeliveringPrice += parseInt(o.total_price || '0', 10) || 0;
+      }
+    });
+
+    return {
+      batchKey,
+      roomNumber,
+      guestName: items[0]?.guest_name,
+      isScheduled,
+      slotLabel,
+      slotTimestamp,
+      items,
+      inProgressItems,
+      deliveringItems,
+      totalDeliveringPrice,
+    };
+  };
+
+  Object.entries(byRoom).forEach(([roomNumber, roomOrders]) => {
+    const immediateItems: ServiceOrder[] = [];
+    const scheduledEntries: { order: ServiceOrder; timeMs: number }[] = [];
+
+    roomOrders.forEach((o) => {
+      if (o.is_scheduled && o.request_time) {
+        const ms = new Date(o.request_time).getTime();
+        if (!isNaN(ms)) {
+          scheduledEntries.push({ order: o, timeMs: ms });
+          return;
+        }
+      }
+      immediateItems.push(o);
+    });
+
+    if (immediateItems.length > 0) {
+      batches.push(
+        buildBatch(roomNumber, `${roomNumber}::now`, false, 'Giao ngay', null, immediateItems)
+      );
+    }
+
+    if (scheduledEntries.length > 0) {
+      scheduledEntries.sort((a, b) => a.timeMs - b.timeMs);
+
+      const clusters: { anchorMs: number; maxMs: number; items: ServiceOrder[] }[] = [];
+      scheduledEntries.forEach(({ order, timeMs }) => {
+        const current = clusters[clusters.length - 1];
+        if (current && timeMs - current.anchorMs <= toleranceMs) {
+          current.items.push(order);
+          if (timeMs > current.maxMs) current.maxMs = timeMs;
+        } else {
+          clusters.push({ anchorMs: timeMs, maxMs: timeMs, items: [order] });
+        }
+      });
+
+      clusters.forEach((cluster) => {
+        const startDate = new Date(cluster.anchorMs);
+        const endDate = new Date(cluster.maxMs);
+        const includeDate = !isSameLocalDay(startDate, now);
+        const startStr = formatSlotClock(startDate, includeDate);
+        const endStr = formatSlotClock(endDate, false);
+        const startClockOnly = formatSlotClock(startDate, false);
+        const slotLabel =
+          startClockOnly !== endStr
+            ? `Hẹn ${startClockOnly}–${endStr}${includeDate ? ` • ${startDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : ''}`
+            : `Hẹn ${startStr}`;
+
+        batches.push(
+          buildBatch(
+            roomNumber,
+            `${roomNumber}::sched::${cluster.anchorMs}`,
+            true,
+            slotLabel,
+            cluster.anchorMs,
+            cluster.items
+          )
+        );
+      });
+    }
+  });
+
+  // Sắp xếp: mâm Giao ngay lên trước, sau đó theo giờ hẹn gần nhất rồi theo số phòng
+  return batches.sort((a, b) => {
+    if (a.isScheduled !== b.isScheduled) {
+      return a.isScheduled ? 1 : -1;
+    }
+    if (a.slotTimestamp !== null && b.slotTimestamp !== null && a.slotTimestamp !== b.slotTimestamp) {
+      return a.slotTimestamp - b.slotTimestamp;
+    }
+    return a.roomNumber.localeCompare(b.roomNumber, 'vi', { numeric: true });
+  });
+};

@@ -41,6 +41,7 @@ import {
   getSlaStatus,
   getStatusBadgeConfig,
   formatOrderTime,
+  groupFnbOrdersByDeliverySlot,
   styles,
   ServiceOrderCard,
   ServiceCatalogView,
@@ -376,68 +377,34 @@ export default function ServicesScreen() {
     });
   }, [orders, activeTab, orderCategoryFilter, selectedFloor, searchQuery, scopeFilter, checkIsMyTask]);
 
-  // Đếm số lượng món Ẩm thực (F&B) đang xử lý theo từng phòng để gắn nhãn "Cùng mâm"
-  const orderCountByRoom = useMemo(() => {
-    const counts: Record<string, number> = {};
-    orders.forEach((o) => {
-      if (
-        ['pending', 'in_progress', 'delivering'].includes(o.status) &&
-        o.room_number &&
-        getServiceCategoryType(o) === 'fnb'
-      ) {
-        counts[o.room_number] = (counts[o.room_number] || 0) + 1;
-      }
+  // Đếm số lượng món Ẩm thực (F&B) đang xử lý theo từng phòng + khung giờ giao để gắn nhãn "Cùng mâm" chính xác
+  const sameBatchCountByOrderId = useMemo(() => {
+    const activeFnb = orders.filter((o) =>
+      ['pending', 'in_progress', 'delivering'].includes(o.status)
+    );
+    const batches = groupFnbOrdersByDeliverySlot(activeFnb);
+    const countMap: Record<number, number> = {};
+    batches.forEach((b) => {
+      const size = b.items.length;
+      b.items.forEach((item) => {
+        countMap[item.id] = size;
+      });
     });
-    return counts;
+    return countMap;
   }, [orders]);
 
-  // Gom các món Ẩm thực & Đồ uống (F&B) đang hoạt động (Đang nấu hoặc Đang giao) theo từng phòng để phục vụ cùng mâm trên xe đẩy
-  // Không gom chung Spa / Massage, Giặt ủi hay Tiện ích vì có quy trình & thời gian phục vụ hoàn toàn khác nhau
+  // Gom các món Ẩm thực & Đồ uống (F&B) đang hoạt động (Đang nấu hoặc Đang giao) theo Phòng + Khung giờ giao (lệch tối đa 15 phút)
+  // Không gom chung Spa / Massage, Giặt ủi hay Tiện ích và không gom nhầm món Giao ngay với món Hẹn giờ sau
   const roomBatches = useMemo(() => {
-    const map: Record<
-      string,
-      {
-        roomNumber: string;
-        guestName?: string;
-        inProgressItems: ServiceOrder[];
-        deliveringItems: ServiceOrder[];
-        totalDeliveringPrice: number;
-      }
-    > = {};
-
-    filteredOrders.forEach((o) => {
-      // Chỉ gom các dịch vụ thuộc nhóm F&B (Món ăn / Nước uống)
-      if (
-        getServiceCategoryType(o) === 'fnb' &&
-        ['in_progress', 'delivering'].includes(o.status) &&
-        o.room_number
-      ) {
-        const rn = o.room_number;
-        if (!map[rn]) {
-          map[rn] = {
-            roomNumber: rn,
-            guestName: o.guest_name,
-            inProgressItems: [],
-            deliveringItems: [],
-            totalDeliveringPrice: 0,
-          };
-        }
-        if (o.status === 'in_progress') {
-          map[rn].inProgressItems.push(o);
-        } else if (o.status === 'delivering') {
-          map[rn].deliveringItems.push(o);
-          map[rn].totalDeliveringPrice += parseInt(o.total_price || '0', 10) || 0;
-        }
-      }
-    });
-
-    // Chỉ hiển thị phòng nào có từ 2 món F&B trở lên đang cùng mâm
-    return Object.values(map).filter(
+    const activeInProgressOrDelivering = filteredOrders.filter((o) =>
+      ['in_progress', 'delivering'].includes(o.status)
+    );
+    return groupFnbOrdersByDeliverySlot(activeInProgressOrDelivering).filter(
       (b) => b.inProgressItems.length + b.deliveringItems.length >= 2
     );
   }, [filteredOrders]);
 
-  const [batchLoadingRoom, setBatchLoadingRoom] = useState<string | null>(null);
+  const [batchLoadingKey, setBatchLoadingKey] = useState<string | null>(null);
 
   // Infinite Scroll cho Đơn phục vụ
   const [visibleOrdersCount, setVisibleOrdersCount] = useState(15);
@@ -756,19 +723,35 @@ export default function ServicesScreen() {
     }
   };
 
-  // Xuất xe đẩy giao toàn bộ các món của phòng (in_progress -> delivering)
-  const handleStartBatchDelivery = async (roomNumber: string, items: ServiceOrder[]) => {
-    if (batchLoadingRoom || items.length === 0) return;
+  // Xuất xe đẩy giao toàn bộ các món cùng mâm (cùng phòng + cùng khung giờ) của phòng (in_progress -> delivering)
+  const handleStartBatchDelivery = async (
+    batchKey: string,
+    roomNumber: string,
+    slotLabel: string,
+    items: ServiceOrder[]
+  ) => {
+    if (batchLoadingKey || items.length === 0) return;
+
+    const earliestSchedMs = items
+      .filter((it) => it.is_scheduled && it.request_time)
+      .map((it) => new Date(it.request_time!).getTime())
+      .filter((ms) => !isNaN(ms))
+      .sort((a, b) => a - b)[0];
+    const earlyMins = earliestSchedMs ? Math.floor((earliestSchedMs - Date.now()) / 60000) : 0;
+    const earlyWarning =
+      earlyMins > 30
+        ? `\n\nLưu ý: Khung giờ ${slotLabel} vẫn còn khoảng ${earlyMins >= 60 ? `${Math.floor(earlyMins / 60)} giờ ${earlyMins % 60} phút` : `${earlyMins} phút`} nữa.`
+        : '';
 
     Alert.alert(
       `Xuất xe đẩy Phòng ${roomNumber}`,
-      `Bếp và Bar đã chuẩn bị đủ ${items.length} món cho Phòng ${roomNumber}.\n\nBắt đầu chuyển toàn bộ sang trạng thái "Đang giao" (Delivering)?`,
+      `Bếp và Bar đã chuẩn bị đủ ${items.length} món (${slotLabel}) cho Phòng ${roomNumber}.\n\nBắt đầu chuyển sang trạng thái "Đang giao" (Delivering)?${earlyWarning}`,
       [
         { text: 'Hủy', style: 'cancel' },
         {
           text: `Xuất xe (${items.length} món)`,
           onPress: async () => {
-            setBatchLoadingRoom(roomNumber);
+            setBatchLoadingKey(batchKey);
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
             let successCount = 0;
@@ -805,18 +788,18 @@ export default function ServicesScreen() {
               )
             );
 
-            setBatchLoadingRoom(null);
+            setBatchLoadingKey(null);
 
             if (queuedCount > 0 && successCount === 0) {
               Alert.alert(
                 'Đã lưu ngoại tuyến',
-                `Mất kết nối máy chủ! Thao tác xuất xe ${items.length} món Phòng ${roomNumber} đã được lưu vào Hàng đợi ngoại tuyến.`
+                `Mất kết nối máy chủ! Thao tác xuất xe ${items.length} món (${slotLabel}) Phòng ${roomNumber} đã được lưu vào Hàng đợi ngoại tuyến.`
               );
             } else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               Alert.alert(
                 'Đã xuất xe đẩy',
-                `Đã chuyển toàn bộ ${items.length} món của Phòng ${roomNumber} sang trạng thái Đang giao!`
+                `Đã chuyển ${items.length} món (${slotLabel}) của Phòng ${roomNumber} sang trạng thái Đang giao!`
               );
               fetchOrders();
             }
@@ -826,9 +809,14 @@ export default function ServicesScreen() {
     );
   };
 
-  // Bàn giao toàn bộ các món của phòng tại cửa (delivering -> completed, ghi nợ phòng)
-  const handleCompleteBatchDelivery = async (roomNumber: string, items: ServiceOrder[]) => {
-    if (batchLoadingRoom || items.length === 0) return;
+  // Bàn giao toàn bộ các món cùng mâm tại cửa (delivering -> completed, ghi nợ phòng)
+  const handleCompleteBatchDelivery = async (
+    batchKey: string,
+    roomNumber: string,
+    slotLabel: string,
+    items: ServiceOrder[]
+  ) => {
+    if (batchLoadingKey || items.length === 0) return;
 
     const totalPrice = items.reduce(
       (sum, it) => sum + (parseInt(it.total_price || '0', 10) || 0),
@@ -839,7 +827,7 @@ export default function ServicesScreen() {
 
     const itemSummary = items
       .map(
-        (it, idx) =>
+        (it) =>
           `• ${it.service_name} (x${it.quantity})${it.total_price && parseInt(it.total_price, 10) > 0
             ? `: ${parseInt(it.total_price, 10).toLocaleString('vi-VN')} đ`
             : ''
@@ -848,7 +836,7 @@ export default function ServicesScreen() {
       .join('\n');
 
     Alert.alert(
-      `Bàn giao toàn bộ Phòng ${roomNumber}`,
+      `Bàn giao Phòng ${roomNumber} (${slotLabel})`,
       `Chi tiết ${items.length} món cùng mâm:\n${itemSummary}\n\nTổng chi phí: ${priceFormatted}\n\nChi phí sẽ được tự động ghi nợ vào Folio hóa đơn phòng để Lễ tân quyết toán khi Check-out.`,
       [
         { text: 'Để sau', style: 'cancel' },
@@ -856,7 +844,7 @@ export default function ServicesScreen() {
           text: `Xác nhận bàn giao cả ${items.length} món`,
           style: 'default',
           onPress: async () => {
-            setBatchLoadingRoom(roomNumber);
+            setBatchLoadingKey(batchKey);
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
             let successCount = 0;
@@ -896,18 +884,18 @@ export default function ServicesScreen() {
               )
             );
 
-            setBatchLoadingRoom(null);
+            setBatchLoadingKey(null);
 
             if (queuedCount > 0 && successCount === 0) {
               Alert.alert(
                 'Đã lưu ngoại tuyến',
-                `Mất kết nối máy chủ! Thao tác bàn giao toàn bộ ${items.length} món Phòng ${roomNumber} đã được lưu vào Hàng đợi ngoại tuyến.`
+                `Mất kết nối máy chủ! Thao tác bàn giao ${items.length} món (${slotLabel}) Phòng ${roomNumber} đã được lưu vào Hàng đợi ngoại tuyến.`
               );
             } else {
               Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
               Alert.alert(
                 'Bàn giao mâm thành công',
-                `Đã bàn giao thành công toàn bộ ${items.length} món cho Phòng ${roomNumber}!\nTổng chi phí ${priceFormatted} đã được tự động ghi nợ vào hóa đơn phòng.`
+                `Đã bàn giao thành công ${items.length} món (${slotLabel}) cho Phòng ${roomNumber}!\nTổng chi phí ${priceFormatted} đã được tự động ghi nợ vào hóa đơn phòng.`
               );
               fetchOrders();
             }
@@ -1202,13 +1190,13 @@ export default function ServicesScreen() {
           onCallGuest={handleCallGuest}
           sameRoomCount={
             itemCategory === 'fnb' && item.room_number
-              ? (orderCountByRoom[item.room_number] || 1)
+              ? (sameBatchCountByOrderId[item.id] || 0)
               : 0
           }
         />
       );
     },
-    [isDark, checkIsMyTask, actionLoadingId, canOperateServices, canAssignStaff, userRole, canAccessCrm, handleClaim, handleOpenAssignModal, handleUpdateStatus, handlePromptComplete, handleOpenCancelModal, handleCallGuest, orderCountByRoom]
+    [isDark, checkIsMyTask, actionLoadingId, canOperateServices, canAssignStaff, userRole, canAccessCrm, handleClaim, handleOpenAssignModal, handleUpdateStatus, handlePromptComplete, handleOpenCancelModal, handleCallGuest, sameBatchCountByOrderId]
   );
 
 
@@ -1782,19 +1770,22 @@ export default function ServicesScreen() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8, paddingHorizontal: 2 }}>
                       <Ionicons name="cart" size={15} color="#F59E0B" style={{ marginRight: 6 }} />
                       <Text style={{ fontSize: 13, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
-                        GOM XE ĐẨY THEO PHÒNG ({roomBatches.length} PHÒNG CÙNG MÂM)
+                        GOM XE ĐẨY THEO MÂM ({roomBatches.length} MÂM CÙNG GIỜ)
                       </Text>
                     </View>
                     {roomBatches.map((batch) => (
                       <RoomBatchDeliveryCard
-                        key={batch.roomNumber}
+                        key={batch.batchKey}
+                        batchKey={batch.batchKey}
                         roomNumber={batch.roomNumber}
                         guestName={batch.guestName}
+                        slotLabel={batch.slotLabel}
+                        isScheduled={batch.isScheduled}
                         inProgressItems={batch.inProgressItems}
                         deliveringItems={batch.deliveringItems}
                         totalDeliveringPrice={batch.totalDeliveringPrice}
                         isDark={isDark}
-                        isActionLoading={batchLoadingRoom === batch.roomNumber}
+                        isActionLoading={batchLoadingKey === batch.batchKey}
                         onStartBatchDelivery={handleStartBatchDelivery}
                         onCompleteBatchDelivery={handleCompleteBatchDelivery}
                       />

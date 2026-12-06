@@ -5,20 +5,26 @@ import * as Haptics from 'expo-haptics';
 import { ServiceOrder } from './types';
 
 interface RoomBatchDeliveryCardProps {
+  batchKey: string;
   roomNumber: string;
   guestName?: string;
+  slotLabel: string;
+  isScheduled?: boolean;
   inProgressItems: ServiceOrder[];
   deliveringItems: ServiceOrder[];
   totalDeliveringPrice: number;
   isDark: boolean;
   isActionLoading: boolean;
-  onStartBatchDelivery: (roomNumber: string, items: ServiceOrder[]) => void;
-  onCompleteBatchDelivery: (roomNumber: string, items: ServiceOrder[]) => void;
+  onStartBatchDelivery: (batchKey: string, roomNumber: string, slotLabel: string, items: ServiceOrder[]) => void;
+  onCompleteBatchDelivery: (batchKey: string, roomNumber: string, slotLabel: string, items: ServiceOrder[]) => void;
 }
 
 export const RoomBatchDeliveryCard: React.FC<RoomBatchDeliveryCardProps> = ({
+  batchKey,
   roomNumber,
   guestName,
+  slotLabel,
+  isScheduled = false,
   inProgressItems,
   deliveringItems,
   totalDeliveringPrice,
@@ -63,6 +69,43 @@ export const RoomBatchDeliveryCard: React.FC<RoomBatchDeliveryCardProps> = ({
         </View>
       </View>
 
+      {/* Khung giờ giao của mâm (tách Giao ngay vs Hẹn giờ) */}
+      <View style={styles.slotRow}>
+        <View
+          style={[
+            styles.slotBadge,
+            isScheduled
+              ? {
+                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7',
+                  borderColor: isDark ? 'rgba(245, 158, 11, 0.45)' : '#F59E0B',
+                }
+              : {
+                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                  borderColor: isDark ? 'rgba(16, 185, 129, 0.4)' : '#6EE7B7',
+                },
+          ]}
+        >
+          <Ionicons
+            name={isScheduled ? 'alarm-outline' : 'flash-outline'}
+            size={11}
+            color={isScheduled ? (isDark ? '#FBBF24' : '#B45309') : (isDark ? '#34D399' : '#047857')}
+            style={{ marginRight: 4 }}
+          />
+          <Text
+            style={[
+              styles.slotBadgeText,
+              {
+                color: isScheduled
+                  ? (isDark ? '#FBBF24' : '#B45309')
+                  : (isDark ? '#34D399' : '#047857'),
+              },
+            ]}
+          >
+            {slotLabel}
+          </Text>
+        </View>
+      </View>
+
       {/* Danh sách tóm tắt các món của phòng */}
       <View style={styles.itemsSummaryBox}>
         {deliveringItems.map((it) => (
@@ -94,7 +137,7 @@ export const RoomBatchDeliveryCard: React.FC<RoomBatchDeliveryCardProps> = ({
             style={[styles.btnStartDelivery, isActionLoading && { opacity: 0.65 }]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              onStartBatchDelivery(roomNumber, inProgressItems);
+              onStartBatchDelivery(batchKey, roomNumber, slotLabel, inProgressItems);
             }}
             disabled={isActionLoading}
             activeOpacity={0.8}
@@ -116,7 +159,7 @@ export const RoomBatchDeliveryCard: React.FC<RoomBatchDeliveryCardProps> = ({
             ]}
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-              onCompleteBatchDelivery(roomNumber, deliveringItems);
+              onCompleteBatchDelivery(batchKey, roomNumber, slotLabel, deliveringItems);
             }}
             disabled={isActionLoading}
             activeOpacity={0.8}
@@ -185,6 +228,23 @@ const styles = StyleSheet.create({
   },
   countBadgeText: {
     color: '#0A0F1D',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  slotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  slotBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 7,
+    borderWidth: 1,
+  },
+  slotBadgeText: {
     fontSize: 11,
     fontWeight: '800',
   },
