@@ -618,16 +618,9 @@ export default function Profile() {
                                                 <Phone className="w-4 h-4" />
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                                        Số điện thoại
-                                                    </span>
-                                                    {formData.phoneNumber && (
-                                                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">
-                                                            Đã liên kết
-                                                        </span>
-                                                    )}
-                                                </div>
+                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                                                    Số điện thoại
+                                                </span>
                                                 {formData.phoneNumber ? (
                                                     <span className="font-bold text-slate-900 text-sm block mt-0.5 font-mono">
                                                         {formData.phoneNumber}
@@ -646,16 +639,9 @@ export default function Profile() {
                                                 <Mail className="w-4 h-4" />
                                             </div>
                                             <div className="min-w-0 flex-1">
-                                                <div className="flex items-center justify-between">
-                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                                                        Địa chỉ Email
-                                                    </span>
-                                                    {formData.email && (
-                                                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200/60">
-                                                            Đã xác minh
-                                                        </span>
-                                                    )}
-                                                </div>
+                                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                                                    Địa chỉ Email
+                                                </span>
                                                 <span className="font-bold text-slate-900 text-sm block mt-0.5 truncate">
                                                     {formData.email || 'Chưa cập nhật'}
                                                 </span>
