@@ -38,7 +38,8 @@ import {
     MessageSquare,
     Wrench,
     Shirt,
-    Search
+    Search,
+    Car
 } from 'lucide-react';
 import { useAuth } from '../../store/authStore';
 import { authService } from '../../services/authService';
@@ -2129,12 +2130,46 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                                             </span>
                                                                         </div>
 
-                                                                        {sr.note && (
-                                                                            <p className="text-[10px] text-slate-500 italic mt-1.5 bg-white/70 p-1.5 rounded border border-slate-100 line-clamp-1 flex items-center gap-1">
-                                                                                <MessageSquare className="w-3 h-3 text-slate-400 shrink-0" />
-                                                                                <span>&ldquo;{sr.note}&rdquo;</span>
-                                                                            </p>
-                                                                        )}
+                                                                        {(() => {
+                                                                            const rawNote = sr.note || '';
+                                                                            const tagMatch = rawNote.match(/\[TRANSPORT_JSON\]([\s\S]*?)\[\/TRANSPORT_JSON\]/);
+                                                                            let tInfo = sr.transport_info || null;
+                                                                            if (!tInfo && tagMatch) {
+                                                                                try { tInfo = JSON.parse(tagMatch[1].trim()); } catch {}
+                                                                            }
+                                                                            const cleanNote = rawNote.replace(/\[TRANSPORT_JSON\][\s\S]*?\[\/TRANSPORT_JSON\]/g, '').trim();
+                                                                            const transportParts = tInfo
+                                                                                ? [
+                                                                                    tInfo.trip_type === 'pickup' ? 'Đón sân bay' : tInfo.trip_type === 'dropoff' ? 'Tiễn sân bay' : tInfo.trip_type === 'round_trip' ? 'Khứ hồi' : null,
+                                                                                    tInfo.flight_code ? `Chuyến ${tInfo.flight_code}` : null,
+                                                                                    tInfo.vehicle_plate ? `Xe ${tInfo.vehicle_plate}` : tInfo.vehicle_type || null,
+                                                                                    tInfo.driver_name || null,
+                                                                                ].filter(Boolean)
+                                                                                : [];
+                                                                            const transportLine = transportParts.join(' • ');
+                                                                            return (
+                                                                                <>
+                                                                                    {transportLine && (
+                                                                                        <p
+                                                                                            className="text-[10px] text-sky-700 font-semibold mt-1.5 bg-sky-50/90 px-1.5 py-1 rounded border border-sky-200/80 flex items-center gap-1 min-w-0"
+                                                                                            title={transportLine}
+                                                                                        >
+                                                                                            <Car className="w-3 h-3 text-sky-600 shrink-0" />
+                                                                                            <span className="truncate">{transportLine}</span>
+                                                                                        </p>
+                                                                                    )}
+                                                                                    {cleanNote && (
+                                                                                        <p
+                                                                                            className="text-[10px] text-slate-500 italic mt-1.5 bg-white/70 p-1.5 rounded border border-slate-100 flex items-center gap-1 min-w-0"
+                                                                                            title={cleanNote}
+                                                                                        >
+                                                                                            <MessageSquare className="w-3 h-3 text-slate-400 shrink-0" />
+                                                                                            <span className="truncate">&ldquo;{cleanNote}&rdquo;</span>
+                                                                                        </p>
+                                                                                    )}
+                                                                                </>
+                                                                            );
+                                                                        })()}
 
                                                                         {sr.total_price > 0 && (
                                                                             <div className="text-[10px] text-rose-600 font-bold mt-1 text-right">

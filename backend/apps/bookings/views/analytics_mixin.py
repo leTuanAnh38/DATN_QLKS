@@ -713,6 +713,7 @@ class BookingAnalyticsMixin:
             output_field=IntegerField()
         )
         recent_requests_qs = all_service_requests.order_by(status_order, '-created_at')[:6]
+        from ...services.transport_utils import strip_transport_tag, parse_transport_info
         recent_service_requests = []
         for sr in recent_requests_qs:
             r_num = sr.booking.room.room_number if sr.booking and sr.booking.room else None
@@ -732,6 +733,9 @@ class BookingAnalyticsMixin:
                 if not srv_image:
                     srv_image = sr.service.image_url or ''
 
+            clean_note = strip_transport_tag(sr.note)
+            t_info = parse_transport_info(sr.note)
+
             recent_service_requests.append({
                 'id': sr.id,
                 'service_id': sr.service.id if sr.service else None,
@@ -744,7 +748,8 @@ class BookingAnalyticsMixin:
                 'total_price': float(sr.total_price or 0),
                 'status': sr.status,
                 'status_display': sr.get_status_display(),
-                'note': sr.note or '',
+                'note': clean_note,
+                'transport_info': t_info,
                 'time_str': time_str,
                 'datetime_str': datetime_str,
                 'created_at': sr.created_at.isoformat() if sr.created_at else None

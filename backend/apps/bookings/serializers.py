@@ -457,6 +457,7 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_pending_services(self, obj):
         # Lấy các yêu cầu dịch vụ đang chuẩn bị hoặc chờ phục vụ để Lễ tân theo dõi tiến độ
+        from ..services.transport_utils import strip_transport_tag, parse_transport_info
         pending_list = []
         for req in sorted((r for r in obj.service_requests.all() if r.status in ('pending', 'in_progress')), key=lambda r: _ts(r.created_at)):
             clean_item_name = (req.service.name if req.service else 'Dịch vụ phòng').strip()
@@ -470,7 +471,8 @@ class BookingSerializer(serializers.ModelSerializer):
                 'status': req.status,
                 'status_display': req.get_status_display(),
                 'is_paid': getattr(req, 'is_paid', False),
-                'note': req.note,
+                'note': strip_transport_tag(req.note),
+                'transport_info': parse_transport_info(req.note),
                 'request_time': req.request_time.isoformat() if req.request_time else (req.created_at.isoformat() if req.created_at else None)
             })
         return pending_list
@@ -480,6 +482,7 @@ class BookingSerializer(serializers.ModelSerializer):
         Danh sách tất cả dịch vụ đi kèm / đặt kèm của đơn đặt phòng.
         Bao gồm cả các dịch vụ được khách chọn trong lúc booking trực tuyến.
         """
+        from ..services.transport_utils import strip_transport_tag, parse_transport_info
         services_list = []
         request = self.context.get('request')
         for req in sorted(obj.service_requests.all(), key=lambda r: _ts(r.created_at)):
@@ -511,7 +514,8 @@ class BookingSerializer(serializers.ModelSerializer):
                 'is_paid': getattr(req, 'is_paid', False),
                 'request_time': req.request_time.isoformat() if req.request_time else None,
                 'image': img_url,
-                'note': req.note or ''
+                'note': strip_transport_tag(req.note),
+                'transport_info': parse_transport_info(req.note)
             })
         return services_list
 
