@@ -1454,7 +1454,7 @@ export default function ServicesMenu() {
                 <ServiceDetailModal
                     item={detailItem}
                     onClose={() => setDetailItem(null)}
-                    onAddToCart={detailItem && !isTransportService(detailItem) ? (svc, qty) => addToCart(svc, qty) : undefined}
+                    onAddToCart={detailItem && !isTransportItem(detailItem) ? (svc, qty) => addToCart(svc, qty) : undefined}
                     onOrderNow={(svc, qty) => handleOpenOrderModal(svc, qty)}
                     cartQuantity={detailItem ? (cart.find((c) => c.id === detailItem.id)?.quantity || 0) : 0}
                     starCount={starCount}
