@@ -1255,10 +1255,10 @@ export default function ServicesMenu() {
                                                     <span className="truncate">{displayCatLabel}</span>
                                                 </span>
 
-                                                {/* Badge Đặt trước Check-in cho dịch vụ xe đưa đón */}
+                                                {/* Badge hỗ trợ đặt trước & tại phòng cho dịch vụ xe đưa đón */}
                                                 {isItemTransport && !inCart && (
                                                     <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-sky-600/90 backdrop-blur-md text-white text-[10px] font-bold shadow-md border border-white/20 whitespace-nowrap">
-                                                        Đặt trước Check-in
+                                                        Đặt trước & tại phòng
                                                     </span>
                                                 )}
 
@@ -1454,7 +1454,7 @@ export default function ServicesMenu() {
                 <ServiceDetailModal
                     item={detailItem}
                     onClose={() => setDetailItem(null)}
-                    onAddToCart={(svc, qty) => addToCart(svc, qty)}
+                    onAddToCart={detailItem && !isTransportService(detailItem) ? (svc, qty) => addToCart(svc, qty) : undefined}
                     onOrderNow={(svc, qty) => handleOpenOrderModal(svc, qty)}
                     cartQuantity={detailItem ? (cart.find((c) => c.id === detailItem.id)?.quantity || 0) : 0}
                     starCount={starCount}
