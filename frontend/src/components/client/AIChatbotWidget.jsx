@@ -64,6 +64,7 @@ const SPEECH_LANG_MAP = {
 function cleanTextForSpeech(text) {
     if (!text) return '';
     return text
+        .replace(/<br\s*\/?>/gi, ', ') // Chuyển thẻ xuống dòng HTML thành khoảng nghỉ tự nhiên
         .replace(/\|.*\|/g, ' ') // Bỏ dòng bảng markdown
         .replace(/[*_#`~]/g, '') // Bỏ ký tự markdown
         .replace(/https?:\/\/\S+/g, '') // Bỏ đường link URL
@@ -515,13 +516,23 @@ const I18N_DICT = {
 };
 
 /**
- * Hàm phân giải Inline Markdown (in đậm **text**, mã code `code`, in nghiêng *text*)
+ * Hàm phân giải Inline Markdown (xuống dòng <br>, gạch ngang ~~text~~, in đậm **text**, mã code `code`, in nghiêng *text*)
  */
 function renderInlineMarkdown(text) {
     if (!text) return null;
-    const tokens = text.split(/(\*\*.*?\*\*|`[^`]+`|\*[^*\s][^*]*?\*)/g);
+    const tokens = String(text).split(/(<br\s*\/?>|~~.*?~~|\*\*.*?\*\*|`[^`]+`|\*[^*\s][^*]*?\*)/gi);
     return tokens.map((tok, idx) => {
         if (!tok) return null;
+        if (/^<br\s*\/?>$/i.test(tok)) {
+            return <br key={idx} />;
+        }
+        if (tok.startsWith('~~') && tok.endsWith('~~') && tok.length > 4) {
+            return (
+                <del key={idx} className="line-through text-slate-400 font-normal">
+                    {tok.slice(2, -2)}
+                </del>
+            );
+        }
         if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
             return (
                 <strong key={idx} className="font-semibold text-slate-900">
@@ -597,7 +608,7 @@ function renderFormattedContent(text) {
                                 <tr className="bg-sky-50/95 text-sky-900 border-b border-sky-200/80">
                                     {headerCells.map((hCell, hIdx) => (
                                         <th key={hIdx} className="py-2 px-2.5 font-bold whitespace-nowrap">
-                                            {hCell.replace(/\*\*/g, '')}
+                                            {hCell.replace(/\*\*/g, '').replace(/<br\s*\/?>/gi, ' ')}
                                         </th>
                                     ))}
                                 </tr>
