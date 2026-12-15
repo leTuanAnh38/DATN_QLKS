@@ -102,9 +102,21 @@ def generate_system_prompt(
                 f"    * Món/Dịch vụ: {sr['service_name']} x{sr['quantity']} ({sr['total_formatted']}) -> Trạng thái: {sr['status_label']} (Đặt lúc {sr['created_time']})"
                 for sr in st['service_orders']
             ]) or "    * Hiện chưa có đơn gọi món/dịch vụ nào."
+            other_active_rooms = [
+                f"P.{s['room_number']} (#{s['booking_code']} - {s['category_name']})"
+                for s in (u.get('active_stays') or [])
+                if s.get('booking_id') != st.get('booking_id')
+            ]
+            multi_room_note = (
+                f"- Các phòng khác khách đang lưu trú cùng lúc: {', '.join(other_active_rooms)} "
+                f"(hiện đang tập trung thao tác cho Phòng {st['room_number']}; nếu khách muốn xem/đặt cho phòng khác, hãy nhắc rõ số phòng hoặc hướng dẫn đổi phòng ngay trên thanh trên cùng).\n"
+                if other_active_rooms
+                else ""
+            )
             active_stay_str = (
                 f"\n[ĐẶC QUYỀN KHÁCH ĐANG LƯU TRÚ (IN-HOUSE GUEST CONCIERGE)]:\n"
-                f"- Phòng đang ở: Phòng {st['room_number']} (Tầng {st['floor']} - {st['category_name']}) | Mã đơn: #{st['booking_code']}\n"
+                f"- Phòng đang chọn hỗ trợ: Phòng {st['room_number']} (Tầng {st['floor']} - {st['category_name']}) | Mã đơn: #{st['booking_code']}\n"
+                f"{multi_room_note}"
                 f"- Wifi riêng tốc độ cao: Tên mạng `{st['wifi_ssid']}` | Mật khẩu: `{st['wifi_pass']}`\n"
                 f"- HÓA ĐƠN TẠM TÍNH HIỆN TẠI (PROVISIONAL FOLIO):\n"
                 f"  + Tiền phòng thuần ({st['check_in_date']} - {st['check_out_date']}): {st['room_total_formatted']}\n"

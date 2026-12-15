@@ -356,7 +356,7 @@ def evaluate_queried_promo(message):
     }
 
 
-def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, message=''):
+def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, message='', preferred_booking_id=None):
     """
     Thu thập ngữ cảnh Database thời gian thực để cấp dữ liệu thực tế cho AI Prompt và Fallback:
     1. Thông tin chung & Chính sách vận hành từ HotelSetting (giờ nhận/trả, phụ thu, hủy miễn phí, số sao).
@@ -655,7 +655,8 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
                 'discount_percent': discount_pct_num,
                 'loyalty_points': points,
                 'recent_bookings': [],
-                'active_stay': None
+                'active_stay': None,
+                'active_stays': []
             }
 
             prefetch_fields = (
@@ -664,15 +665,58 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
                 'service_requests__assigned_staff',
                 'payments',
             )
-            checked_in_bk = Booking.objects.filter(
-                guest=user, status='checked_in'
-            ).select_related('category', 'room', 'invoice', 'group_booking', 'applied_promotion').prefetch_related(*prefetch_fields).order_by('-created_at').first()
+            checked_in_bks = list(
+                Booking.objects.filter(guest=user, status='checked_in')
+                .select_related('category', 'room', 'invoice', 'group_booking', 'applied_promotion')
+                .prefetch_related(*prefetch_fields)
+                .order_by('-created_at')
+            )
+
+            # Ưu tiên chọn đúng phòng khách nhắc trong tin nhắn ("phòng 201") -> booking_id khách đang chọn trên thanh Concierge -> đơn mới nhất
+            msg_room_match = re.search(r'(?:phòng|p\.|room)\s*(\d{3,4})\b', (message or '').strip().lower())
+            msg_room_num = msg_room_match.group(1) if msg_room_match else None
+            pref_bk_id = None
+            if preferred_booking_id not in (None, ''):
+                try:
+                    pref_bk_id = int(preferred_booking_id)
+                except (TypeError, ValueError):
+                    pref_bk_id = None
+
+            checked_in_bk = None
+            if msg_room_num:
+                checked_in_bk = next(
+                    (b for b in checked_in_bks if b.room and str(b.room.room_number) == msg_room_num),
+                    None
+                )
+            if not checked_in_bk and pref_bk_id:
+                checked_in_bk = next((b for b in checked_in_bks if b.id == pref_bk_id), None)
+            if not checked_in_bk and checked_in_bks:
+                checked_in_bk = checked_in_bks[0]
+
+            active_stays_list = []
+            selected_stay_details = None
+            for cbk in checked_in_bks:
+                st_detail = build_active_stay_details(cbk, lang=lang)
+                if not st_detail:
+                    continue
+                if checked_in_bk and cbk.id == checked_in_bk.id:
+                    selected_stay_details = st_detail
+                if cbk.room:
+                    active_stays_list.append({
+                        'booking_id': st_detail['booking_id'],
+                        'booking_code': st_detail['booking_code'],
+                        'room_number': st_detail['room_number'],
+                        'category_name': st_detail['category_name'],
+                        'is_checked_in': st_detail['is_checked_in'],
+                        'grand_total_formatted': st_detail['grand_total_formatted'],
+                    })
+            user_data['active_stays'] = active_stays_list
 
             recent_bks = list(
                 Booking.objects.filter(guest=user)
                 .select_related('category', 'room', 'invoice', 'group_booking', 'applied_promotion')
                 .prefetch_related(*prefetch_fields)
-                .order_by('-created_at')[:3]
+                .order_by('-created_at')[:5]
             )
 
             status_map = {
@@ -706,7 +750,9 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
                 })
 
             target_stay_bk = checked_in_bk or (recent_bks[0] if recent_bks and str(recent_bks[0].status).lower() in ['confirmed', 'paid'] else None)
-            if target_stay_bk:
+            if selected_stay_details:
+                user_data['active_stay'] = selected_stay_details
+            elif target_stay_bk:
                 user_data['active_stay'] = build_active_stay_details(target_stay_bk, lang=lang)
 
             context_data['user_context'] = user_data

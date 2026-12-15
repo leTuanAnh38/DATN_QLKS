@@ -89,9 +89,23 @@ def _resolve_verified_checked_in_booking(
             ).select_related('room', 'guest').order_by('-created_at').first()
         else:
             qs = Booking.objects.filter(guest=user, **base_filters).select_related('room', 'guest').order_by('-created_at')
+            pref_bk_id = None
+            raw_pref_id = None
+            try:
+                raw_pref_id = request.data.get('booking_id') if hasattr(request, 'data') else None
+            except Exception:
+                raw_pref_id = None
+            if raw_pref_id not in (None, ''):
+                try:
+                    pref_bk_id = int(raw_pref_id)
+                except (TypeError, ValueError):
+                    pref_bk_id = None
+
             if requested_room_num:
-                active_bk = qs.filter(room__room_number=requested_room_num).first() or qs.first()
-            else:
+                active_bk = qs.filter(room__room_number=requested_room_num).first()
+            if not active_bk and pref_bk_id:
+                active_bk = qs.filter(pk=pref_bk_id).first()
+            if not active_bk:
                 active_bk = qs.first()
     else:
         raw_code, norm_code, phone_num = extract_code_and_phone(message)

@@ -7,12 +7,16 @@ import api from './api';
  * @param {string} lang - Ngôn ngữ giao diện hiện tại ('vi' | 'en' | 'ko' | 'zh')
  * @returns {Promise<Object>} { success: true, reply: '...', source: '...' }
  */
-export const askChatbot = async (message, history = [], lang = 'vi') => {
-    const response = await api.post('/chatbot/ask/', {
+export const askChatbot = async (message, history = [], lang = 'vi', bookingId = null) => {
+    const payload = {
         message,
         history,
         lang,
-    });
+    };
+    if (bookingId) {
+        payload.booking_id = bookingId;
+    }
+    const response = await api.post('/chatbot/ask/', payload);
     return response.data;
 };
 
@@ -29,8 +33,12 @@ export const confirmChatbotAction = async (payload) => {
  * Lấy trạng thái lưu trú CHECKED_IN hiện tại để hiện ngay thanh In-House Bar khi mở khung chat
  * @param {string} lang - Ngôn ngữ hiện tại ('vi' | 'en' | 'ko' | 'zh')
  */
-export const getChatbotStatus = async (lang = 'vi') => {
-    const response = await api.get('/chatbot/status/', { params: { lang } });
+export const getChatbotStatus = async (lang = 'vi', bookingId = null) => {
+    const params = { lang };
+    if (bookingId) {
+        params.booking_id = bookingId;
+    }
+    const response = await api.get('/chatbot/status/', { params });
     return response.data;
 };
 

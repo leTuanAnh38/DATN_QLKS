@@ -164,6 +164,7 @@ class ChatbotAskView(APIView):
         message = str(request.data.get('message') or '').strip()
         history = request.data.get('history', [])
         preferred_lang = request.data.get('lang')
+        preferred_booking_id = request.data.get('booking_id')
 
         if not message:
             return Response(
@@ -195,9 +196,14 @@ class ChatbotAskView(APIView):
         date_info = extract_dates_from_conversation(message, history=sanitized_history)
         guest_count = extract_guest_count(message, history=sanitized_history)
 
-        # 1. Thu thập ngữ cảnh Database thời gian thực theo đúng ngày & số khách
+        # 1. Thu thập ngữ cảnh Database thời gian thực theo đúng ngày, số khách & phòng đang chọn
         hotel_context = build_hotel_context(
-            request, date_info=date_info, lang=detected_lang, guest_count=guest_count, message=message
+            request,
+            date_info=date_info,
+            lang=detected_lang,
+            guest_count=guest_count,
+            message=message,
+            preferred_booking_id=preferred_booking_id,
         )
         maintenance_action = handle_inhouse_maintenance_request(message, request, history=sanitized_history)
         housekeeping_action = None if maintenance_action else handle_inhouse_housekeeping_request(
@@ -232,15 +238,19 @@ class ChatbotAskView(APIView):
         )
 
         active_stay_summary = None
-        if hotel_context.get('user_context') and hotel_context['user_context'].get('active_stay'):
-            st = hotel_context['user_context']['active_stay']
-            active_stay_summary = {
-                'booking_code': st['booking_code'],
-                'room_number': st['room_number'],
-                'category_name': st['category_name'],
-                'is_checked_in': st['is_checked_in'],
-                'grand_total_formatted': st['grand_total_formatted']
-            }
+        active_stays_list = []
+        if hotel_context.get('user_context'):
+            active_stays_list = hotel_context['user_context'].get('active_stays') or []
+            if hotel_context['user_context'].get('active_stay'):
+                st = hotel_context['user_context']['active_stay']
+                active_stay_summary = {
+                    'booking_id': st['booking_id'],
+                    'booking_code': st['booking_code'],
+                    'room_number': st['room_number'],
+                    'category_name': st['category_name'],
+                    'is_checked_in': st['is_checked_in'],
+                    'grand_total_formatted': st['grand_total_formatted']
+                }
 
         # Nếu tìm thấy đơn đặt phòng/đoàn đã xác thực, bổ sung vào system prompt cho AI
         if tracked_bookings:
@@ -263,6 +273,7 @@ class ChatbotAskView(APIView):
                     st = build_active_stay_details(bk_obj, lang=detected_lang)
                     if st:
                         active_stay_summary = {
+                            'booking_id': st['booking_id'],
                             'booking_code': st['booking_code'],
                             'room_number': st['room_number'],
                             'category_name': st['category_name'],
@@ -287,6 +298,7 @@ class ChatbotAskView(APIView):
                 'is_custom_date': date_info['is_custom_date']
             },
             'active_stay': active_stay_summary,
+            'active_stays': active_stays_list,
             'housekeeping_triggered': bool(housekeeping_action and not housekeeping_action.get('requires_auth')),
             'maintenance_ticket': (
                 {
@@ -754,35 +766,57 @@ class ChatbotStatusView(APIView):
     def get(self, request, *args, **kwargs):
         user = getattr(request, 'user', None)
         if not (user and user.is_authenticated):
-            return Response({'success': True, 'active_stay': None})
+            return Response({'success': True, 'active_stay': None, 'active_stays': []})
 
         lang = str(request.query_params.get('lang') or 'vi').strip().lower()
         if lang not in ('vi', 'en', 'ko', 'zh'):
             lang = 'vi'
 
-        checked_in_bk = (
+        pref_bk_id = None
+        raw_pref = request.query_params.get('booking_id')
+        if raw_pref not in (None, ''):
+            try:
+                pref_bk_id = int(raw_pref)
+            except (TypeError, ValueError):
+                pref_bk_id = None
+
+        checked_in_bks = list(
             Booking.objects.filter(guest=user, status='checked_in', room__isnull=False)
             .select_related('category', 'room', 'invoice', 'group_booking', 'applied_promotion')
             .prefetch_related('extra_services', 'service_requests__service', 'service_requests__assigned_staff', 'payments')
             .order_by('-created_at')
-            .first()
         )
-        if not checked_in_bk:
-            return Response({'success': True, 'active_stay': None})
+        if not checked_in_bks:
+            return Response({'success': True, 'active_stay': None, 'active_stays': []})
 
-        st = build_active_stay_details(checked_in_bk, lang=lang)
-        if not st:
-            return Response({'success': True, 'active_stay': None})
-
-        return Response({
-            'success': True,
-            'active_stay': {
+        active_stays = []
+        selected_stay = None
+        for bk in checked_in_bks:
+            st = build_active_stay_details(bk, lang=lang)
+            if not st:
+                continue
+            item = {
+                'booking_id': st['booking_id'],
                 'booking_code': st['booking_code'],
                 'room_number': st['room_number'],
                 'category_name': st['category_name'],
                 'is_checked_in': st['is_checked_in'],
                 'grand_total_formatted': st['grand_total_formatted'],
             }
+            active_stays.append(item)
+            if pref_bk_id and bk.id == pref_bk_id:
+                selected_stay = item
+
+        if not active_stays:
+            return Response({'success': True, 'active_stay': None, 'active_stays': []})
+
+        if not selected_stay:
+            selected_stay = active_stays[0]
+
+        return Response({
+            'success': True,
+            'active_stay': selected_stay,
+            'active_stays': active_stays,
         })
 
 

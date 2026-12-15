@@ -761,6 +761,7 @@ export default function AIChatbotWidget() {
     }, [isOpen]);
     const [selectedLang, setSelectedLang] = useState('vi');
     const [activeStayInfo, setActiveStayInfo] = useState(null);
+    const [activeStaysList, setActiveStaysList] = useState([]);
     const [actionStates, setActionStates] = useState({});
     const [handoffForms, setHandoffForms] = useState({});
     const [serviceOrderDrafts, setServiceOrderDrafts] = useState({});
@@ -801,6 +802,7 @@ export default function AIChatbotWidget() {
 
             if (!userId && wasLoggedIn) {
                 setActiveStayInfo(null);
+                setActiveStaysList([]);
                 const guestKey = getStorageKey(null);
                 try {
                     sessionStorage.removeItem(guestKey);
@@ -819,6 +821,7 @@ export default function AIChatbotWidget() {
                 ]);
             } else {
                 setActiveStayInfo(null);
+                setActiveStaysList([]);
                 setMessages(loadMessagesForKey(getStorageKey(userId), selectedLang));
             }
         }
@@ -885,8 +888,13 @@ export default function AIChatbotWidget() {
         let cancelled = false;
         getChatbotStatus(selectedLang)
             .then((res) => {
-                if (!cancelled && res?.active_stay) {
-                    setActiveStayInfo(res.active_stay);
+                if (!cancelled) {
+                    if (Array.isArray(res?.active_stays)) {
+                        setActiveStaysList(res.active_stays);
+                    }
+                    if (res?.active_stay) {
+                        setActiveStayInfo(res.active_stay);
+                    }
                 }
             })
             .catch(() => {
@@ -1324,7 +1332,7 @@ export default function AIChatbotWidget() {
                 text: m.text
             }));
 
-            const data = await askChatbot(query, history, selectedLang);
+            const data = await askChatbot(query, history, selectedLang, activeStayInfo?.booking_id || null);
 
             const hotlineNum = settings?.hotline || '1900 8899';
             const botTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -1337,6 +1345,9 @@ export default function AIChatbotWidget() {
                 setSelectedLang(data.detected_lang);
             }
 
+            if (Array.isArray(data?.active_stays) && data.active_stays.length > 0) {
+                setActiveStaysList(data.active_stays);
+            }
             if (data?.active_stay) {
                 setActiveStayInfo(data.active_stay);
             }
@@ -1752,11 +1763,41 @@ export default function AIChatbotWidget() {
                     {/* B. THANH ĐẶC QUYỀN KHÁCH ĐANG LƯU TRÚ (IN-HOUSE GUEST CONCIERGE BAR - TÔNG SÁNG) */}
                     {activeStayInfo && activeStayInfo.is_checked_in && (
                         <div className="bg-amber-50/90 border-b border-amber-200/80 px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-800">
-                            <div className="flex items-center gap-1.5 truncate">
+                            <div className="flex items-center gap-1.5 min-w-0">
                                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
-                                <span className="font-semibold text-amber-900 truncate">
-                                    {currentDict.inhouse_badge(activeStayInfo.room_number)}
-                                </span>
+                                {activeStaysList.length > 1 ? (
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        <select
+                                            aria-label="Chọn phòng đang lưu trú"
+                                            value={String(activeStayInfo.booking_id || activeStayInfo.booking_code || '')}
+                                            onChange={(e) => {
+                                                const picked = activeStaysList.find(
+                                                    (s) => String(s.booking_id || s.booking_code) === e.target.value
+                                                );
+                                                if (picked) {
+                                                    setActiveStayInfo(picked);
+                                                }
+                                            }}
+                                            className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-[11px] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-amber-400 max-w-[180px] truncate"
+                                        >
+                                            {activeStaysList.map((st) => (
+                                                <option
+                                                    key={st.booking_id || st.booking_code}
+                                                    value={String(st.booking_id || st.booking_code)}
+                                                >
+                                                    P.{st.room_number} • #{st.booking_code}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded-md border border-amber-200 whitespace-nowrap shrink-0">
+                                            {activeStaysList.length} phòng
+                                        </span>
+                                    </div>
+                                ) : (
+                                    <span className="font-semibold text-amber-900 truncate">
+                                        {currentDict.inhouse_badge(activeStayInfo.room_number)}
+                                    </span>
+                                )}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
                                 <button
