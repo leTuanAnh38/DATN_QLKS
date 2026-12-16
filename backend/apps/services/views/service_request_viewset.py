@@ -664,6 +664,13 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                     'message': 'Yêu cầu dịch vụ này đã hoàn thành và được tính vào hóa đơn phòng, không thể thay đổi trạng thái.'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
+            # Chặn khôi phục / đổi trạng thái đơn đã hủy (terminal state — giữ nguyên lịch sử audit & tránh sai lệch SLA)
+            if service_req.status == 'cancelled' and new_status != 'cancelled':
+                return Response({
+                    'success': False,
+                    'message': 'Yêu cầu dịch vụ này đã bị hủy và đóng sổ, không thể khôi phục. Vui lòng tạo yêu cầu mới nếu khách cần đặt lại.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
             # Chặn hủy nếu yêu cầu dịch vụ đã thanh toán (tránh xóa Payment mất đối soát)
             if new_status == 'cancelled' and service_req.is_paid:
                 return Response({

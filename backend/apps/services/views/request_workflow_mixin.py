@@ -330,6 +330,12 @@ class ServiceRequestWorkflowMixin:
         if perm_resp is not None:
             return perm_resp
 
+        if service_req.status in ['completed', 'cancelled']:
+            return Response({
+                'success': False,
+                'message': 'Yêu cầu dịch vụ này đã đóng (hoàn thành hoặc đã hủy), không thể tiếp nhận.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         # Chốt chặn chống tranh chấp / ghi đè đơn (Race Condition Claim Guard):
         # Nếu đơn đã có nhân viên hiện trường khác tiếp nhận (và không có cờ force), từ chối ghi đè.
         # Riêng các đơn cũ còn 'pending' nhưng trước đó lỡ bị gán cho nhóm quầy/điều phối (Lễ tân, Quản lý, Admin, Thu ngân)
@@ -421,6 +427,11 @@ class ServiceRequestWorkflowMixin:
                 'message': 'Chỉ Quản lý hoặc Lễ tân mới có quyền phân công nhân viên thực hiện dịch vụ.'
             }, status=status.HTTP_403_FORBIDDEN)
         service_req = self.get_object()
+        if service_req.status in ['completed', 'cancelled']:
+            return Response({
+                'success': False,
+                'message': 'Yêu cầu dịch vụ này đã đóng (hoàn thành hoặc đã hủy), không thể phân công nhân viên.'
+            }, status=status.HTTP_400_BAD_REQUEST)
         staff_id = request.data.get('staff_id')
         if not staff_id:
             return Response({

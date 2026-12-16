@@ -156,6 +156,58 @@ class ServiceRequestTests(APITestCase):
         self.assertEqual(legacy_sr.status, 'in_progress')
         self.assertEqual(legacy_sr.assigned_staff_id, self.service_staff.id)
 
+    # Kiểm tra đơn dịch vụ đã hủy (cancelled) là trạng thái khóa vĩnh viễn: không thể khôi phục, tiếp nhận hay phân công lại
+    def test_cancelled_service_request_cannot_be_restored_claimed_or_assigned(self):
+        receptionist = User.objects.create_user(
+            username='cancel_lock_receptionist',
+            email='cancel_lock_rec@example.com',
+            password='Password123!',
+            role='receptionist',
+            is_staff=True,
+        )
+        cancelled_sr = ServiceRequest.objects.create(
+            booking=self.booking,
+            service=self.service_item,
+            quantity=1,
+            unit_price=self.service_item.price,
+            total_price=self.service_item.price,
+            status='cancelled',
+        )
+
+        # 1. Admin / Lễ tân cố PATCH khôi phục về pending -> bị chặn 400
+        self.client.force_authenticate(user=receptionist)
+        res_restore = self.client.patch(
+            f'/api/services/requests/{cancelled_sr.id}/',
+            {'status': 'pending'},
+            format='json',
+        )
+        self.assertEqual(res_restore.status_code, 400)
+        cancelled_sr.refresh_from_db()
+        self.assertEqual(cancelled_sr.status, 'cancelled')
+
+        # 2. Lễ tân cố phân công nhân viên (/assign/) cho đơn đã hủy -> bị chặn 400
+        res_assign = self.client.post(
+            f'/api/services/requests/{cancelled_sr.id}/assign/',
+            {'staff_id': self.service_staff.id},
+            format='json',
+        )
+        self.assertEqual(res_assign.status_code, 400)
+        cancelled_sr.refresh_from_db()
+        self.assertEqual(cancelled_sr.status, 'cancelled')
+        self.assertIsNone(cancelled_sr.assigned_staff_id)
+
+        # 3. Nhân viên phục vụ cố tiếp nhận (/claim/) đơn đã hủy -> bị chặn 400
+        self.client.force_authenticate(user=self.service_staff)
+        res_claim = self.client.post(
+            f'/api/services/requests/{cancelled_sr.id}/claim/',
+            {},
+            format='json',
+        )
+        self.assertEqual(res_claim.status_code, 400)
+        cancelled_sr.refresh_from_db()
+        self.assertEqual(cancelled_sr.status, 'cancelled')
+        self.assertIsNone(cancelled_sr.assigned_staff_id)
+
     # Kiểm tra đặt xe đưa đón sân bay cho đơn đã thanh toán CHƯA check-in (chưa gán phòng), đồng thời vẫn chặn F&B
     def test_pre_checkin_transport_booking_allowed_and_driver_dispatch_notifies_guest(self):
         from ..notifications.models import Notification
