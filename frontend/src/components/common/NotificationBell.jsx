@@ -252,12 +252,20 @@ export default function NotificationBell({ theme = 'light' }) {
 
     // Xác định đường dẫn điều hướng (hỗ trợ cả các thông báo cũ trong DB chưa có action_url)
     const resolveTargetUrl = (notif) => {
-        if (notif?.action_url) return notif.action_url;
-
         const isStaff = user && ['admin', 'owner', 'manager', 'receptionist', 'cashier', 'housekeeper', 'service_staff', 'technician'].includes(user.role);
         const titleLower = (notif?.title || '').toLowerCase();
         const messageLower = (notif?.message || '').toLowerCase();
         const type = notif?.notification_type || '';
+
+        if (
+            isStaff &&
+            (!notif?.action_url || notif.action_url === '/admin') &&
+            (titleLower.includes('đánh giá') || messageLower.includes('gửi đánh giá'))
+        ) {
+            return '/admin?tab=reviews';
+        }
+
+        if (notif?.action_url) return notif.action_url;
 
         // Nếu là khách hàng
         if (!isStaff) {

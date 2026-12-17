@@ -145,7 +145,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
                     title=notif_title,
                     message=notif_msg,
                     notification_type='system',
-                    action_url='/admin',
+                    action_url='/admin?tab=reviews',
                     priority=notif_priority
                 )
                 for sup in supervisors
