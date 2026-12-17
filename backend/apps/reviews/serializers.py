@@ -41,6 +41,9 @@ class ReviewSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+        extra_kwargs = {
+            'comment': {'required': False, 'allow_blank': True},
+        }
 
     def get_guest_name(self, obj):
         if obj.guest:
@@ -62,6 +65,7 @@ class ReviewSerializer(serializers.ModelSerializer):
 
 class ReviewCreateSerializer(serializers.ModelSerializer):
     booking_id = serializers.IntegerField(write_only=True)
+    comment = serializers.CharField(required=False, allow_blank=True, default='')
 
     class Meta:
         model = Review
@@ -117,9 +121,22 @@ class ReviewCreateSerializer(serializers.ModelSerializer):
         return self.validate_score(value, "giá trị")
 
     def validate_comment(self, value):
-        if not value or not str(value).strip():
-            raise serializers.ValidationError("Vui lòng nhập nội dung cảm nhận của bạn.")
-        return str(value).strip()
+        return str(value or '').strip()
+
+    def validate(self, attrs):
+        cleanliness = attrs.get('cleanliness_score', 5)
+        service = attrs.get('service_score', 5)
+        location = attrs.get('location_score', 5)
+        value = attrs.get('value_score', 5)
+        avg_score = round((cleanliness + service + location + value) / 4.0, 1)
+        comment_text = str(attrs.get('comment') or '').strip()
+        attrs['comment'] = comment_text
+
+        if avg_score <= 3.0 and not comment_text:
+            raise serializers.ValidationError({
+                'comment': 'Với đánh giá từ 3.0 sao trở xuống, vui lòng nhập nội dung góp ý để khách sạn kịp thời khắc phục.'
+            })
+        return attrs
 
     def create(self, validated_data):
         booking = self.context['validated_booking']

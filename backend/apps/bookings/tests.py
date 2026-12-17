@@ -1075,6 +1075,51 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(res_grp_after.status_code, 200)
         self.assertEqual(res_grp_after.data['overpaid_amount'], 0.0)
 
+    # Kiểm tra đoàn ALL_INCLUSIVE có dịch vụ phát sinh sau khi quyết toán không bị báo nhầm dư cọc cần hoàn
+    def test_all_inclusive_group_checkout_with_incidentals_does_not_flag_false_overpaid_deposit(self):
+        from ..bookings.models import BookingExtraService
+        from ..payments.models import Payment
+
+        group, subs = self._create_group_with_subs(is_deposit_paid=True, status='checked_in', days_until=0, count=3)
+        group.billing_type = 'ALL_INCLUSIVE'
+        group.total_amount = Decimal('4650000')
+        group.deposit_amount = Decimal('2325000')
+        group.save(update_fields=['billing_type', 'total_amount', 'deposit_amount'])
+
+        Payment.objects.create(
+            group_booking=group,
+            amount=Decimal('2325000'),
+            payment_method='TRANSFER',
+            payment_status='COMPLETED',
+            transaction_id='TXN-DEP-ALLINC-1',
+        )
+
+        # Phát sinh dịch vụ 180.000đ trên phòng 1 (chưa thanh toán, sẽ gom vào Master Invoice đoàn)
+        BookingExtraService.objects.create(
+            booking=subs[0],
+            service_name='Phở Bò Bắp Hoa Thố Đá Hoàng Gia',
+            quantity=1,
+            price=Decimal('180000'),
+            is_paid=False,
+        )
+
+        self.client.force_authenticate(user=self.receptionist)
+        res_co = self.client.post(
+            f'/api/bookings/groups/{group.id}/check-out/',
+            {'payment_method': 'transfer', 'confirm_settle': True},
+            format='json',
+        )
+        self.assertEqual(res_co.status_code, 200)
+        self.assertEqual(res_co.data['overpaid_amount'], 0.0)
+
+        grp_data = res_co.data['group_booking']
+        self.assertEqual(grp_data['status'], 'completed')
+        self.assertEqual(grp_data['overpaid_amount'], 0.0)
+        self.assertEqual(grp_data['remaining_balance'], 0.0)
+        self.assertEqual(grp_data['grand_total_amount'], 4830000.0)
+        self.assertEqual(grp_data['incidentals_total'], 180000.0)
+        self.assertEqual(grp_data['deposit_status'], 'Đã thanh toán 100%')
+
     # Kiểm tra đơn đoàn chưa cọc quá hạn HotelSetting.auto_cancel_minutes sẽ tự hủy & nhả phòng, còn đoàn đã cọc không bị ảnh hưởng
     def test_overdue_tentative_group_auto_cancels_by_hotel_setting_and_releases_rooms(self):
         from ..bookings.models import HotelSetting

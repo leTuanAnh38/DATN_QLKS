@@ -770,9 +770,15 @@ export default function RoomReviewsSection({
                                 </div>
 
                                 {/* Nội dung đánh giá */}
-                                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal pt-1">
-                                    "{rev.comment}"
-                                </p>
+                                {rev.comment && rev.comment.trim() ? (
+                                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed font-normal pt-1">
+                                        "{rev.comment}"
+                                    </p>
+                                ) : (
+                                    <p className="text-xs text-slate-400 italic pt-1">
+                                        Khách hàng đã chấm điểm sao (không kèm bình luận)
+                                    </p>
+                                )}
 
                                 {/* Phản hồi từ Ban quản lý khách sạn nếu có */}
                                 {rev.admin_reply && (

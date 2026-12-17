@@ -579,7 +579,11 @@ export default function ReviewManagement() {
                                             <td className="py-2.5 px-3 max-w-[360px]">
                                                 <div className="space-y-1.5">
                                                     <p className="text-[12.5px] text-slate-800 leading-relaxed font-normal">
-                                                        "{review.comment}"
+                                                        {review.comment && review.comment.trim() ? (
+                                                            `"${review.comment}"`
+                                                        ) : (
+                                                            <span className="text-slate-400 italic">Khách chỉ chấm điểm sao (không kèm bình luận)</span>
+                                                        )}
                                                     </p>
 
                                                     {review.admin_reply && !isReplying && (
@@ -812,7 +816,11 @@ export default function ReviewManagement() {
 
                                     {/* Lời nhận xét của khách */}
                                     <div className="text-xs text-slate-800 leading-relaxed bg-white p-3 rounded-xl border border-slate-200 italic">
-                                        "{review.comment}"
+                                        {review.comment && review.comment.trim() ? (
+                                            `"${review.comment}"`
+                                        ) : (
+                                            <span className="text-slate-400">Khách chỉ chấm điểm sao (không kèm bình luận)</span>
+                                        )}
                                     </div>
 
                                     {/* Phản hồi từ khách sạn */}
@@ -962,7 +970,9 @@ export default function ReviewManagement() {
                         </div>
 
                         <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 text-xs text-slate-600 italic">
-                            "{deleteConfirmReview.comment}"
+                            {deleteConfirmReview.comment && deleteConfirmReview.comment.trim()
+                                ? `"${deleteConfirmReview.comment}"`
+                                : 'Đánh giá sao nhanh (không kèm bình luận)'}
                         </div>
 
                         <div className="flex items-center gap-3 pt-2">

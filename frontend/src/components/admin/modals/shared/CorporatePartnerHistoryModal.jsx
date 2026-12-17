@@ -125,9 +125,12 @@ export default function CorporatePartnerHistoryModal({
     const displayDiscount = parseFloat(partner.discount_percent) || 0;
 
     return (
+        <>
         <div
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn"
-            onClick={onClose}
+            onClick={(e) => {
+                if (e.target === e.currentTarget) onClose?.();
+            }}
         >
             <div
                 className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl xl:max-w-6xl max-h-[88vh] flex flex-col overflow-hidden"
@@ -359,7 +362,7 @@ export default function CorporatePartnerHistoryModal({
                                                 {/* Cột 4: Tổng tiền & Cọc (Không xuống dòng số tiền) */}
                                                 <td className="px-4 py-3.5 text-right whitespace-nowrap">
                                                     <div className="font-bold text-slate-900 text-xs font-mono">
-                                                        {new Intl.NumberFormat('vi-VN').format(booking.total_amount)} đ
+                                                        {new Intl.NumberFormat('vi-VN').format(booking.grand_total_amount ?? booking.total_amount)} đ
                                                     </div>
                                                     <div className="text-[11px] mt-0.5">
                                                         {booking.is_deposit_paid ? (
@@ -416,16 +419,24 @@ export default function CorporatePartnerHistoryModal({
                     />
                 </div>
             </div>
-
-            {/* MODAL CHI TIẾT ĐƠN ĐOÀN CỤ THỂ (GROUP DETAIL MODAL) */}
-            {selectedGroupForDetail && (
-                <GroupDetailModal
-                    group={selectedGroupForDetail}
-                    isOpen={Boolean(selectedGroupForDetail)}
-                    onClose={() => setSelectedGroupForDetail(null)}
-                    onRefresh={fetchHistory}
-                />
-            )}
         </div>
+
+        {/* MODAL CHI TIẾT ĐƠN ĐOÀN CỤ THỂ (GROUP DETAIL MODAL - Tách ra ngoài backdrop để không bị bubble click đóng modal cha) */}
+        {selectedGroupForDetail && (
+            <GroupDetailModal
+                group={selectedGroupForDetail}
+                isOpen={Boolean(selectedGroupForDetail)}
+                onClose={() => setSelectedGroupForDetail(null)}
+                onRefresh={(updatedGroup, shouldClose = false) => {
+                    fetchHistory();
+                    if (shouldClose) {
+                        setSelectedGroupForDetail(null);
+                    } else if (updatedGroup?.id) {
+                        setSelectedGroupForDetail(updatedGroup);
+                    }
+                }}
+            />
+        )}
+        </>
     );
 }

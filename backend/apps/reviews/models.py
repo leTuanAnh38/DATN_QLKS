@@ -50,7 +50,7 @@ class Review(models.Model):
         verbose_name="Điểm trung bình"
     )
 
-    comment = models.TextField(verbose_name="Nội dung đánh giá")
+    comment = models.TextField(blank=True, default='', verbose_name="Nội dung đánh giá")
     admin_reply = models.TextField(
         blank=True,
         null=True,

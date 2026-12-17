@@ -113,7 +113,11 @@ export default function ViewReviewModal({
                         Nội dung nhận xét:
                     </span>
                     <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs sm:text-sm text-slate-800 leading-relaxed font-normal break-words">
-                        "{review.comment}"
+                        {review.comment && review.comment.trim() ? (
+                            `"${review.comment}"`
+                        ) : (
+                            <span className="text-slate-400 italic">Đánh giá sao nhanh (không kèm bình luận)</span>
+                        )}
                     </div>
                     <span className="text-[10px] text-slate-400 block pt-0.5">
                         Gửi lúc: {formatDateTimeDisplay(review.created_at)}

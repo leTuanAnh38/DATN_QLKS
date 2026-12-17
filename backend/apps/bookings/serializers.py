@@ -1170,6 +1170,8 @@ class GroupBookingSerializer(serializers.ModelSerializer):
     remaining_balance = serializers.SerializerMethodField()
     overpaid_amount = serializers.SerializerMethodField()
     refunded_amount = serializers.SerializerMethodField()
+    grand_total_amount = serializers.SerializerMethodField()
+    incidentals_total = serializers.SerializerMethodField()
     cancel_request = serializers.SerializerMethodField()
     cancel_policy = serializers.SerializerMethodField()
 
@@ -1179,7 +1181,8 @@ class GroupBookingSerializer(serializers.ModelSerializer):
             'id', 'group_code', 'group_name', 'corporate_partner',
             'corporate_partner_details', 'leader_name', 'leader_phone',
             'leader_email', 'check_in_date', 'check_out_date', 'nights',
-            'total_amount', 'deposit_amount', 'is_deposit_paid',
+            'total_amount', 'grand_total_amount', 'incidentals_total',
+            'deposit_amount', 'is_deposit_paid',
             'deposit_status', 'remaining_balance', 'overpaid_amount', 'refunded_amount',
             'billing_type', 'billing_type_display',
             'status', 'status_display', 'note', 'internal_note',
@@ -1236,8 +1239,10 @@ class GroupBookingSerializer(serializers.ModelSerializer):
                 refunded = float(sum(v.amount for v in refunded_vouchers))
 
         net_paid = max(0.0, paid - refunded)
+        base_total = float(obj.total_amount or 0)
         extra = 0.0
-        if getattr(obj, 'billing_type', 'ROOM_ONLY') == 'ALL_INCLUSIVE':
+        is_all_inclusive = getattr(obj, 'billing_type', 'ROOM_ONLY') == 'ALL_INCLUSIVE'
+        if is_all_inclusive:
             sub_ids = list(obj.sub_bookings.exclude(status='cancelled').values_list('id', flat=True))
             if sub_ids:
                 unpaid_bes = BookingExtraService.objects.filter(
@@ -1245,8 +1250,42 @@ class GroupBookingSerializer(serializers.ModelSerializer):
                     is_paid=False
                 ).exclude(service_name__icontains='[Đặt kèm đoàn]')
                 extra = float(sum((b.price or 0) * (b.quantity or 1) for b in unpaid_bes))
-        contract_total = float(obj.total_amount or 0) + extra
+
+        contract_total = base_total + extra
+
+        # Sau khi đoàn đã hoàn tất quyết toán (completed), các dịch vụ phát sinh ALL_INCLUSIVE đã được đánh dấu
+        # is_paid=True và cộng dồn vào Master Invoice. Phải đối chiếu với master_invoice.total_amount để không
+        # báo nhầm khoản thanh toán dịch vụ phát sinh thành "dư cọc cần hoàn".
+        if obj.status in ['completed', 'checked_out']:
+            master_inv = None
+            try:
+                master_inv = obj.master_invoice
+            except Exception:
+                master_inv = None
+            if master_inv is None:
+                from ..payments.models import Invoice
+                master_inv = Invoice.objects.filter(group_booking=obj).first()
+
+            if master_inv is not None and float(master_inv.total_amount or 0) > 0:
+                contract_total = max(contract_total, float(master_inv.total_amount))
+            elif is_all_inclusive:
+                sub_ids = list(obj.sub_bookings.exclude(status='cancelled').values_list('id', flat=True))
+                if sub_ids:
+                    all_inc_bes = BookingExtraService.objects.filter(
+                        booking_id__in=sub_ids
+                    ).exclude(service_name__icontains='[Đặt kèm đoàn]')
+                    all_inc_extra = float(sum((b.price or 0) * (b.quantity or 1) for b in all_inc_bes))
+                    contract_total = max(contract_total, base_total + all_inc_extra)
+
         return net_paid, contract_total
+
+    def get_grand_total_amount(self, obj):
+        _, contract_total = self._compute_group_financial_snapshot(obj)
+        return contract_total
+
+    def get_incidentals_total(self, obj):
+        _, contract_total = self._compute_group_financial_snapshot(obj)
+        return max(0.0, contract_total - float(obj.total_amount or 0))
 
     def get_deposit_status(self, obj):
         if obj.is_deposit_paid:

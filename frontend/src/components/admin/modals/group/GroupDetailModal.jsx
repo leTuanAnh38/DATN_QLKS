@@ -212,9 +212,19 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
         return sum;
     }, [groupData?.billing_type, groupData?.status, subBookings]);
 
+    const displayIncidentalsTotal = useMemo(() => {
+        const backendInc = Number(groupData?.incidentals_total || 0);
+        return Math.max(backendInc, unpaidIncidentalsTotal);
+    }, [groupData?.incidentals_total, unpaidIncidentalsTotal]);
+
+    const displayGrandTotal = useMemo(() => {
+        const backendGrand = Number(groupData?.grand_total_amount || 0);
+        return Math.max(backendGrand, totalContractAmount + displayIncidentalsTotal);
+    }, [groupData?.grand_total_amount, totalContractAmount, displayIncidentalsTotal]);
+
     const totalSettlementDue = useMemo(() => {
-        return totalContractAmount + unpaidIncidentalsTotal;
-    }, [totalContractAmount, unpaidIncidentalsTotal]);
+        return displayGrandTotal;
+    }, [displayGrandTotal]);
 
     const remainingSettlementBalance = useMemo(() => {
         return Math.max(0, totalSettlementDue - depositAmount);
@@ -939,7 +949,10 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
 
     return (
         <>
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2.5 sm:p-3.5 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+            className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2.5 sm:p-3.5 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={(e) => e.stopPropagation()}
+        >
             <div className="bg-white rounded-2xl border border-slate-200 max-w-5xl w-full shadow-2xl text-left max-h-[88vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 relative">
                 {/* TOAST THÔNG BÁO NỔI */}
                 {modalToast && (
@@ -1184,7 +1197,12 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
 
                             <div className="p-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
                                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Tổng tiền hợp đồng</span>
-                                <div className="text-sm sm:text-base font-black text-indigo-700 mt-0.5">{formatCurrency(groupData.total_amount)}</div>
+                                <div className="text-sm sm:text-base font-black text-indigo-700 mt-0.5">{formatCurrency(displayGrandTotal)}</div>
+                                {displayIncidentalsTotal > 0 && (
+                                    <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
+                                        Phòng: {formatCurrency(totalContractAmount)} + Phát sinh: {formatCurrency(displayIncidentalsTotal)}
+                                    </div>
+                                )}
                             </div>
 
                             <div className="p-3 bg-white rounded-xl border border-slate-200/80 shadow-2xs">
@@ -1193,7 +1211,7 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                                 </span>
                                 <div className="flex items-center gap-1.5 mt-0.5">
                                     <span className="text-xs font-bold text-slate-900">
-                                        {formatCurrency(isCompleted ? groupData.total_amount : groupData.deposit_amount)}
+                                        {formatCurrency(isCompleted ? displayGrandTotal : groupData.deposit_amount)}
                                     </span>
                                     <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded inline-flex items-center gap-1 ${
                                         isCompleted
@@ -2273,20 +2291,21 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                     </div>
                 )}
 
-                {/* MODAL LẬP PHIẾU CHI HOÀN CỌC TRỰC TIẾP CHO ĐOÀN */}
-                <CreateCashOutModal
-                    isOpen={isRefundModalOpen}
-                    onClose={() => setIsRefundModalOpen(false)}
-                    activeShift={activeShift}
-                    initialGroup={groupData}
-                    initialVoucherType={refundModalDefaults?.voucherType}
-                    initialAmount={refundModalDefaults?.amount}
-                    initialPaymentMethod={refundModalDefaults?.paymentMethod}
-                    initialReason={refundModalDefaults?.reason}
-                    onCashOutCreated={handleRefundCreated}
-                />
             </div>
         </div>
+
+        {/* MODAL LẬP PHIẾU CHI HOÀN CỌC TRỰC TIẾP CHO ĐOÀN (Tách ra ngoài thẻ card overflow-hidden/transform để phủ toàn màn hình) */}
+        <CreateCashOutModal
+            isOpen={isRefundModalOpen}
+            onClose={() => setIsRefundModalOpen(false)}
+            activeShift={activeShift}
+            initialGroup={groupData}
+            initialVoucherType={refundModalDefaults?.voucherType}
+            initialAmount={refundModalDefaults?.amount}
+            initialPaymentMethod={refundModalDefaults?.paymentMethod}
+            initialReason={refundModalDefaults?.reason}
+            onCashOutCreated={handleRefundCreated}
+        />
 
         {/* MODAL CHECK-OUT PHÒNG LẺ ĐẦY ĐỦ BẢNG KÊ FOLIO & CHỌN PHƯƠNG THỨC THANH TOÁN */}
         {singleRoomCheckOutBooking && (

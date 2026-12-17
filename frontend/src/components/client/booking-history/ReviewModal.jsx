@@ -23,6 +23,7 @@ export default function ReviewModal({
     if (!booking) return null;
 
     const avgScore = ((cleanlinessScore + serviceScore + locationScore + valueScore) / 4);
+    const requiresComment = Number(avgScore.toFixed(1)) <= 3.0;
 
     return (
         <div
@@ -71,12 +72,14 @@ export default function ReviewModal({
                                     {avgScore.toFixed(1)}
                                 </span>
                                 <span className="text-xs text-slate-400 font-medium">/ 5.0</span>
-                                <span className="text-xs text-amber-800 font-bold ml-1">
+                                <span className={`text-xs font-bold ml-1 ${requiresComment ? 'text-rose-600' : 'text-amber-800'}`}>
                                     {avgScore >= 4.5
                                         ? '• Tuyệt vời'
                                         : avgScore >= 4.0
                                         ? '• Rất tốt'
-                                        : '• Hài lòng'}
+                                        : avgScore > 3.0
+                                        ? '• Hài lòng'
+                                        : '• Cần cải thiện'}
                                 </span>
                             </div>
                         </div>
@@ -146,18 +149,39 @@ export default function ReviewModal({
 
                 {/* Ô nhập nội dung cảm nhận */}
                 <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                        Cảm nhận chi tiết của bạn <span className="text-rose-500">*</span>
+                    <label className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        <span>
+                            {requiresComment ? (
+                                <>
+                                    Góp ý chi tiết để khách sạn cải thiện <span className="text-rose-500">*</span>
+                                </>
+                            ) : (
+                                <>
+                                    Cảm nhận chi tiết của bạn{' '}
+                                    <span className="normal-case font-medium text-slate-400">(Tùy chọn)</span>
+                                </>
+                            )}
+                        </span>
                     </label>
                     <textarea
                         rows={3}
                         value={reviewComment}
                         onChange={(e) => setReviewComment(e.target.value)}
-                        placeholder="Hãy chia sẻ trải nghiệm thực tế về phòng nghỉ, nhân viên phục vụ, ẩm thực và tiện nghi tại khách sạn..."
-                        className="w-full p-3 bg-slate-50 focus:bg-white border border-slate-200 focus:border-amber-500 rounded-2xl text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500/20 transition leading-relaxed"
+                        placeholder={
+                            requiresComment
+                                ? 'Vui lòng cho biết điểm chưa hài lòng (phòng nghỉ, vệ sinh, phục vụ...) để khách sạn kịp thời khắc phục...'
+                                : 'Bạn có thể bỏ trống để gửi điểm sao nhanh, hoặc chia sẻ thêm trải nghiệm về phòng nghỉ và dịch vụ...'
+                        }
+                        className={`w-full p-3 bg-slate-50 focus:bg-white border rounded-2xl text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 transition leading-relaxed ${
+                            requiresComment && !reviewComment.trim()
+                                ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/20'
+                                : 'border-slate-200 focus:border-amber-500 focus:ring-amber-500/20'
+                        }`}
                     />
-                    <span className="text-[11px] text-slate-400 block">
-                        Đánh giá của bạn giúp khách sạn không ngừng nâng cao chất lượng dịch vụ và hỗ trợ du khách khác tham khảo.
+                    <span className={`text-[11px] block ${requiresComment ? 'text-rose-600 font-medium' : 'text-slate-400'}`}>
+                        {requiresComment
+                            ? 'Đánh giá từ 3.0 sao trở xuống cần nhập góp ý ngắn gọn để Ban quản lý nắm rõ và hỗ trợ khắc phục.'
+                            : 'Đánh giá trên 3.0 sao có thể gửi ngay chỉ với điểm sao hoặc kèm lời nhận xét để hỗ trợ du khách khác.'}
                     </span>
                 </div>
 

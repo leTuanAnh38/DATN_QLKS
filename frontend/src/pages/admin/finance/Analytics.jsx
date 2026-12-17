@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     ResponsiveContainer,
     AreaChart,
@@ -32,6 +33,7 @@ import {
     Clock,
     Layers,
     ChevronDown,
+    ChevronRight,
     Building2,
     Crown,
     ExternalLink,
@@ -55,6 +57,7 @@ import {
 } from 'lucide-react';
 import { reportService } from '../../../services/reportService';
 import UserAvatar from '../../../components/common/UserAvatar';
+import CorporatePartnerHistoryModal from '../../../components/admin/modals/shared/CorporatePartnerHistoryModal';
 
 // Format tiền tệ VNĐ (ví dụ: 15.000.000 ₫)
 const formatVND = (value) => {
@@ -133,6 +136,8 @@ const CustomPieTooltip = ({ active, payload }) => {
 };
 
 export default function Analytics({ onNavigateToCustomer }) {
+    const navigate = useNavigate();
+
     // State Bộ lọc thời gian: 'day' | 'week' | 'month' | 'year'
     const [timeFilter, setTimeFilter] = useState('month');
     const [chartType, setChartType] = useState('area'); // 'area' | 'bar'
@@ -148,6 +153,16 @@ export default function Analytics({ onNavigateToCustomer }) {
     const [isExportOpen, setIsExportOpen] = useState(false);
     const [activeSection, setActiveSection] = useState('business'); // 'business' | 'customers' | 'chatbot'
     const [chatbotLogFilter, setChatbotLogFilter] = useState('all'); // 'all' | 'handoff' | 'fallback'
+    const [selectedPartnerForHistory, setSelectedPartnerForHistory] = useState(null);
+
+    const handleOpenCustomerDetail = useCallback((customerId) => {
+        if (!customerId) return;
+        if (typeof onNavigateToCustomer === 'function') {
+            onNavigateToCustomer(customerId);
+        } else {
+            navigate(`/admin/customers/${customerId}`);
+        }
+    }, [onNavigateToCustomer, navigate]);
 
     // Fetch dữ liệu báo cáo
     const loadReportData = useCallback(async (showRefreshing = false) => {
@@ -1348,7 +1363,9 @@ export default function Analytics({ onNavigateToCustomer }) {
                                     return (
                                         <tr
                                             key={customer.id}
-                                            className="hover:bg-slate-50/80 transition group"
+                                            onClick={() => handleOpenCustomerDetail(customer.id)}
+                                            title="Bấm để xem hồ sơ chi tiết & lịch sử lưu trú của khách hàng"
+                                            className="hover:bg-blue-50/40 transition group cursor-pointer"
                                         >
                                             {/* Thứ hạng */}
                                             <td className="py-3.5 px-5 text-center">
@@ -1408,12 +1425,17 @@ export default function Analytics({ onNavigateToCustomer }) {
 
                                             {/* Tổng chi tiêu */}
                                             <td className="py-3.5 px-5 text-right">
-                                                <div className="font-bold text-emerald-600 text-sm font-sans tabular-nums">
-                                                    {formatVND(customer.total_spent)}
+                                                <div className="inline-flex items-center justify-end gap-2">
+                                                    <div>
+                                                        <div className="font-bold text-emerald-600 text-sm font-sans tabular-nums">
+                                                            {formatVND(customer.total_spent)}
+                                                        </div>
+                                                        <span className="text-[10px] text-slate-400 group-hover:text-blue-600 transition">
+                                                            Đã thanh toán • Xem hồ sơ
+                                                        </span>
+                                                    </div>
+                                                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition shrink-0" />
                                                 </div>
-                                                <span className="text-[10px] text-slate-400">
-                                                    Đã thanh toán
-                                                </span>
                                             </td>
                                         </tr>
                                     );
@@ -1487,7 +1509,9 @@ export default function Analytics({ onNavigateToCustomer }) {
                                     return (
                                         <tr
                                             key={partner.id}
-                                            className="hover:bg-slate-50/80 transition group"
+                                            onClick={() => setSelectedPartnerForHistory(partner)}
+                                            title="Bấm để xem lịch sử các đơn đặt đoàn của doanh nghiệp này"
+                                            className="hover:bg-indigo-50/40 transition group cursor-pointer"
                                         >
                                             {/* Thứ hạng */}
                                             <td className="py-3.5 px-5 text-center">
@@ -1549,12 +1573,17 @@ export default function Analytics({ onNavigateToCustomer }) {
 
                                             {/* Tổng doanh thu */}
                                             <td className="py-3.5 px-5 text-right">
-                                                <div className="font-bold text-indigo-700 text-sm font-sans tabular-nums">
-                                                    {formatVND(partner.total_revenue)}
+                                                <div className="inline-flex items-center justify-end gap-2">
+                                                    <div>
+                                                        <div className="font-bold text-indigo-700 text-sm font-sans tabular-nums">
+                                                            {formatVND(partner.total_revenue)}
+                                                        </div>
+                                                        <span className="text-[10px] text-slate-400 group-hover:text-indigo-600 transition">
+                                                            Hóa đơn tổng đoàn • Xem lịch sử
+                                                        </span>
+                                                    </div>
+                                                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition shrink-0" />
                                                 </div>
-                                                <span className="text-[10px] text-slate-400">
-                                                    Hóa đơn tổng đoàn
-                                                </span>
                                             </td>
                                         </tr>
                                     );
@@ -1858,6 +1887,13 @@ export default function Analytics({ onNavigateToCustomer }) {
                 </div>
             </div>
             </div>
+
+            {/* MODAL LỊCH SỬ ĐƠN ĐẶT ĐOÀN CỦA DOANH NGHIỆP B2B (DRILL-DOWN TỪ TOP DOANH NGHIỆP) */}
+            <CorporatePartnerHistoryModal
+                isOpen={Boolean(selectedPartnerForHistory)}
+                partner={selectedPartnerForHistory}
+                onClose={() => setSelectedPartnerForHistory(null)}
+            />
         </div>
     );
 }

@@ -599,13 +599,16 @@ export default function PromotionManagement() {
                                             {/* 1. MÃ CODE + #ID */}
                                             <td className="py-2.5 px-3 whitespace-nowrap">
                                                 <div className="flex items-center gap-1.5">
+                                                    <span className="font-mono text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">
+                                                        #{item.id}
+                                                    </span>
                                                     <span className="font-mono font-bold text-xs text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md tracking-wider">
                                                         {item.code}
                                                     </span>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleCopyCode(item.code)}
-                                                        className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                                                        className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer shrink-0"
                                                         title="Copy mã voucher"
                                                     >
                                                         {copiedCode === item.code ? (
@@ -615,7 +618,6 @@ export default function PromotionManagement() {
                                                         )}
                                                     </button>
                                                 </div>
-                                                <span className="font-mono text-[10px] text-slate-400 mt-0.5 block">#{item.id}</span>
                                             </td>
 
                                             {/* 2. TÊN CHƯƠNG TRÌNH */}

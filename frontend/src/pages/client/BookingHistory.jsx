@@ -284,8 +284,9 @@ export default function BookingHistory() {
     // Gửi đánh giá
     const handleSubmitReview = async () => {
         if (!reviewModalBooking) return;
-        if (!reviewComment.trim()) {
-            showToast('error', 'Vui lòng nhập nội dung cảm nhận của bạn.');
+        const avgScore = Number(((cleanlinessScore + serviceScore + locationScore + valueScore) / 4).toFixed(1));
+        if (avgScore <= 3.0 && !reviewComment.trim()) {
+            showToast('error', 'Với đánh giá từ 3.0 sao trở xuống, vui lòng nhập nội dung góp ý để khách sạn kịp thời khắc phục.');
             return;
         }
 
