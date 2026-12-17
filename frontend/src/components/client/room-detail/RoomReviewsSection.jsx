@@ -129,8 +129,12 @@ export default function RoomReviewsSection({
             showReviewToast('error', 'Không tìm thấy thông tin đơn đặt phòng để đánh giá.');
             return;
         }
-        if (!reviewComment.trim()) {
-            showReviewToast('error', 'Vui lòng nhập nội dung nhận xét hoặc chia sẻ trải nghiệm của bạn.');
+        const avgScore = Number(((cleanlinessScore + serviceScore + locationScore + valueScore) / 4).toFixed(1));
+        if (avgScore <= 3.0 && !reviewComment.trim()) {
+            showReviewToast(
+                'error',
+                'Với đánh giá từ 3.0 sao trở xuống, vui lòng nhập nội dung góp ý để khách sạn kịp thời khắc phục.'
+            );
             return;
         }
 
@@ -523,18 +527,46 @@ export default function RoomReviewsSection({
                     </div>
 
                     {/* Nhận xét cảm nhận */}
-                    <div className="space-y-2">
-                        <label className="block text-xs font-bold text-slate-700">
-                            Chia sẻ chi tiết cảm nhận của quý khách:
-                        </label>
-                        <textarea
-                            rows={4}
-                            value={reviewComment}
-                            onChange={(e) => setReviewComment(e.target.value)}
-                            placeholder="Phòng nghỉ, dịch vụ phòng, tầm nhìn và sự chu đáo của nhân viên đáp ứng kỳ vọng của bạn như thế nào?..."
-                            className="w-full p-4 rounded-2xl border border-slate-200 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 text-base sm:text-sm text-slate-800 outline-none transition bg-white"
-                        />
-                    </div>
+                    {(() => {
+                        const avgScore = Number(((cleanlinessScore + serviceScore + locationScore + valueScore) / 4).toFixed(1));
+                        const requiresComment = avgScore <= 3.0;
+                        return (
+                            <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                    {requiresComment ? (
+                                        <>
+                                            Góp ý chi tiết để khách sạn cải thiện <span className="text-rose-500">*</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            Chia sẻ chi tiết cảm nhận của quý khách{' '}
+                                            <span className="font-medium text-slate-400">(Tùy chọn)</span>
+                                        </>
+                                    )}
+                                </label>
+                                <textarea
+                                    rows={4}
+                                    value={reviewComment}
+                                    onChange={(e) => setReviewComment(e.target.value)}
+                                    placeholder={
+                                        requiresComment
+                                            ? 'Vui lòng cho biết điểm chưa hài lòng (phòng nghỉ, vệ sinh, phục vụ...) để khách sạn kịp thời khắc phục...'
+                                            : 'Bạn có thể bỏ trống để gửi điểm sao nhanh, hoặc chia sẻ thêm về phòng nghỉ, dịch vụ và sự chu đáo của nhân viên...'
+                                    }
+                                    className={`w-full p-4 rounded-2xl border focus:ring-2 text-base sm:text-sm text-slate-800 outline-none transition bg-white ${
+                                        requiresComment && !reviewComment.trim()
+                                            ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-500/20'
+                                            : 'border-slate-200 focus:border-amber-500 focus:ring-amber-500/20'
+                                    }`}
+                                />
+                                <p className={`text-[11px] ${requiresComment ? 'text-rose-600 font-medium' : 'text-slate-400'}`}>
+                                    {requiresComment
+                                        ? 'Đánh giá từ 3.0 sao trở xuống cần nhập góp ý ngắn gọn để Ban quản lý nắm rõ và hỗ trợ khắc phục.'
+                                        : 'Đánh giá trên 3.0 sao có thể gửi ngay chỉ với điểm sao hoặc kèm lời nhận xét.'}
+                                </p>
+                            </div>
+                        );
+                    })()}
 
                     {/* Nút gửi */}
                     <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center sm:justify-end gap-2.5 sm:gap-3 pt-2">
