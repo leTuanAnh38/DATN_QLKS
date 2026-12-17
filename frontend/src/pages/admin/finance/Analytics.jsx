@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
     ResponsiveContainer,
     AreaChart,
@@ -137,6 +137,7 @@ const CustomPieTooltip = ({ active, payload }) => {
 
 export default function Analytics({ onNavigateToCustomer }) {
     const navigate = useNavigate();
+    const location = useLocation();
 
     // State Bộ lọc thời gian: 'day' | 'week' | 'month' | 'year'
     const [timeFilter, setTimeFilter] = useState('month');
@@ -151,18 +152,37 @@ export default function Analytics({ onNavigateToCustomer }) {
     const [lastUpdated, setLastUpdated] = useState(null);
 
     const [isExportOpen, setIsExportOpen] = useState(false);
-    const [activeSection, setActiveSection] = useState('business'); // 'business' | 'customers' | 'chatbot'
+    const [activeSection, setActiveSection] = useState(() => {
+        const params = new URLSearchParams(location.search || '');
+        const sectionParam = params.get('section');
+        if (['business', 'customers', 'chatbot'].includes(sectionParam)) {
+            return sectionParam;
+        }
+        return 'business';
+    }); // 'business' | 'customers' | 'chatbot'
     const [chatbotLogFilter, setChatbotLogFilter] = useState('all'); // 'all' | 'handoff' | 'fallback'
     const [selectedPartnerForHistory, setSelectedPartnerForHistory] = useState(null);
 
+    useEffect(() => {
+        const params = new URLSearchParams(location.search || '');
+        const sectionParam = params.get('section');
+        if (['business', 'customers', 'chatbot'].includes(sectionParam)) {
+            setActiveSection(sectionParam);
+        }
+    }, [location.search]);
+
     const handleOpenCustomerDetail = useCallback((customerId) => {
         if (!customerId) return;
+        const navState = {
+            backTo: `/admin/analytics?section=${activeSection || 'customers'}`,
+            backLabel: 'Báo cáo & Top VIP',
+        };
         if (typeof onNavigateToCustomer === 'function') {
-            onNavigateToCustomer(customerId);
+            onNavigateToCustomer(customerId, navState);
         } else {
-            navigate(`/admin/customers/${customerId}`);
+            navigate(`/admin/customers/${customerId}`, { state: navState });
         }
-    }, [onNavigateToCustomer, navigate]);
+    }, [onNavigateToCustomer, navigate, activeSection]);
 
     // Fetch dữ liệu báo cáo
     const loadReportData = useCallback(async (showRefreshing = false) => {

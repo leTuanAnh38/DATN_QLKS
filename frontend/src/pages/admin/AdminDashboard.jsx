@@ -1098,7 +1098,11 @@ export default function HotelAdminDashboard({ initialTab }) {
                     {/* BÁO CÁO & THỐNG KÊ DOANH THU CHUYÊN SÂU */}
                     {['analytics', 'reports'].includes(activeTab) && (
                         canViewAnalytics ? (
-                            <Analytics onNavigateToCustomer={(id) => navigate(`/admin/customers/${id}`)} />
+                            <Analytics
+                                onNavigateToCustomer={(id, navState) =>
+                                    navigate(`/admin/customers/${id}`, navState ? { state: navState } : undefined)
+                                }
+                            />
                         ) : renderAccessDenied('Tài khoản của bạn không có quyền xem Báo cáo doanh thu & Thống kê.')
                     )}
 

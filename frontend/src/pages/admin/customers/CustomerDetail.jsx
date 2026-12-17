@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
     ArrowLeft,
     RotateCw,
@@ -133,7 +133,10 @@ const mapTierCode = (tier) => {
 export default function CustomerDetail({ customerId: propCustomerId }) {
     const { id: routeId } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const customerId = propCustomerId || routeId;
+    const backTo = location.state?.backTo || '/admin?tab=guests';
+    const backLabel = location.state?.backLabel || 'Khách hàng & CRM';
 
     // State hồ sơ khách hàng
     const [customer, setCustomer] = useState(null);
@@ -279,9 +282,9 @@ export default function CustomerDetail({ customerId: propCustomerId }) {
                 <div className="flex items-center gap-2 min-w-0">
                     <button
                         type="button"
-                        onClick={() => navigate('/admin?tab=guests')}
+                        onClick={() => navigate(backTo)}
                         className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 hover:text-slate-900 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer shadow-2xs shrink-0"
-                        title="Quay lại danh sách khách hàng"
+                        title={`Quay lại ${backLabel}`}
                     >
                         <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
                         <span>Quay lại</span>
@@ -289,10 +292,10 @@ export default function CustomerDetail({ customerId: propCustomerId }) {
                     <nav className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500 min-w-0">
                         <button
                             type="button"
-                            onClick={() => navigate('/admin?tab=guests')}
+                            onClick={() => navigate(backTo)}
                             className="hover:text-blue-600 font-medium transition cursor-pointer shrink-0"
                         >
-                            Khách hàng & CRM
+                            {backLabel}
                         </button>
                         <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span className="font-bold text-slate-800 truncate">
@@ -323,7 +326,7 @@ export default function CustomerDetail({ customerId: propCustomerId }) {
                     <div className="flex-1 font-medium">{profileError}</div>
                     <button
                         type="button"
-                        onClick={() => navigate('/admin?tab=guests')}
+                        onClick={() => navigate(backTo)}
                         className="underline font-bold hover:text-rose-900"
                     >
                         Trở về danh sách
