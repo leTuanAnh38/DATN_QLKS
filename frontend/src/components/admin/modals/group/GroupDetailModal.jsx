@@ -12,6 +12,7 @@ import paymentService from '../../../../services/paymentService';
 import { useAuth } from '../../../../store/authStore';
 import api from '../../../../services/api';
 import HotelInvoiceModal from '../shared/HotelInvoiceModal';
+import CheckOutModal from '../shared/CheckOutModal';
 import CreateCashOutModal from '../shift/CreateCashOutModal';
 
 const formatCurrency = (val) => {
@@ -40,6 +41,8 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
     );
 
     const [localGroup, setLocalGroup] = useState(group);
+    const [singleRoomCheckOutBooking, setSingleRoomCheckOutBooking] = useState(null);
+    const [singleRoomInvoiceBooking, setSingleRoomInvoiceBooking] = useState(null);
     const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
     const [refundModalDefaults, setRefundModalDefaults] = useState(null);
     const [activeShift, setActiveShift] = useState(null);
@@ -49,6 +52,13 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
             setLocalGroup(group);
         }
     }, [group]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setSingleRoomCheckOutBooking(null);
+            setSingleRoomInvoiceBooking(null);
+        }
+    }, [isOpen, group?.id]);
 
     const groupData = localGroup || group;
 
@@ -152,6 +162,8 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
     const isCompleted = ['completed', 'checked_out'].includes(groupData?.status);
     const isCancelled = groupData?.status === 'cancelled';
     const hasInHouseRoom = groupData?.status === 'checked_in' || subBookings.some(b => b.status === 'checked_in');
+    const hasCheckedOutRoom = subBookings.some(b => ['completed', 'checked_out'].includes(b.status));
+    const hasStayActivity = hasInHouseRoom || hasCheckedOutRoom;
 
     const inHouseSubBookings = useMemo(() => {
         return (subBookings || []).filter(b => b.status === 'checked_in');
@@ -390,39 +402,47 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
         });
     };
 
-    // Check-out từng phòng lẻ trong đoàn (Thực thi)
-    const executeSingleRoomCheckOut = async (bookingId, roomNumber) => {
-        closeConfirm();
-        try {
-            setIsActionLoading(true);
-            const res = await bookingService.checkOut(bookingId, { payment_method: 'transfer', confirm_settle: true });
-            if (res.success) {
-                setActionMessage({ type: 'success', text: `Check-out phòng ${roomNumber || bookingId} thành công! Phòng đã chuyển sang trạng thái Dọn dẹp.` });
-                if (typeof onRefresh === 'function') onRefresh(null, false);
-            } else {
-                setActionMessage({ type: 'error', text: res.message || 'Lỗi khi check-out phòng.' });
-            }
-        } catch (err) {
-            setActionMessage({ type: 'error', text: 'Lỗi kết nối máy chủ.' });
-        } finally {
-            setIsActionLoading(false);
-        }
+    // Mở CheckOutModal đầy đủ cho phòng lẻ trong đoàn (xem bảng kê Folio, kiểm phòng, chọn Tiền mặt/QR/Thẻ)
+    const handleSingleRoomCheckOut = (subBooking) => {
+        if (!subBooking?.id) return;
+        setSingleRoomCheckOutBooking({
+            ...subBooking,
+            group_booking: groupData?.id,
+            group_booking_id: groupData?.id,
+            group_booking_code: groupData?.group_code,
+            group_code: groupData?.group_code,
+            group_billing_type: groupData?.billing_type,
+            billing_type: groupData?.billing_type,
+            is_company_all_inclusive: groupData?.billing_type === 'ALL_INCLUSIVE',
+            check_in_date: subBooking.check_in_date || groupData?.check_in_date,
+            check_out_date: subBooking.check_out_date || groupData?.check_out_date,
+        });
     };
 
-    // Check-out từng phòng lẻ trong đoàn (Mở hộp thoại nền trắng)
-    const handleSingleRoomCheckOut = (bookingId, roomNumber) => {
-        const isAllInclusive = groupData?.billing_type === 'ALL_INCLUSIVE';
-        showConfirm({
-            title: 'Xác Nhận Check-out Phòng Lẻ',
-            message: `Xác nhận làm thủ tục trả phòng cho phòng ${roomNumber || bookingId}?`,
-            detail: isAllInclusive
-                ? `Tiền phòng & mọi dịch vụ phát sinh của phòng này đã được CÔNG TY BẢO LÃNH CHI TRẢ TOÀN BỘ theo HĐ đoàn #${groupData.group_code}. Khách không cần thanh toán tại quầy lễ tân.`
-                : `Tiền phòng đã bảo lãnh theo HĐ đoàn #${groupData.group_code}. Khách lưu trú chỉ thanh toán dịch vụ phát sinh cá nhân (nếu có) tại quầy lễ tân. Sau khi trả phòng, phòng sẽ chuyển sang trạng thái "Cần dọn dẹp".`,
-            confirmText: 'Xác Nhận Trả Phòng',
-            confirmType: 'amber',
-            icon: 'door',
-            onConfirm: () => executeSingleRoomCheckOut(bookingId, roomNumber)
+    const handleSingleRoomCheckOutSuccess = async (resultData) => {
+        const roomLabel =
+            resultData?.room?.room_number ||
+            resultData?.booking?.room_number ||
+            singleRoomCheckOutBooking?.room_number ||
+            singleRoomCheckOutBooking?.booking_code ||
+            '';
+        setSingleRoomCheckOutBooking(null);
+        setActionMessage({
+            type: 'success',
+            text: `Check-out phòng lẻ ${roomLabel ? `P.${roomLabel}` : ''} thành công! Phòng đã chuyển sang trạng thái Dọn dẹp.`
         });
+        try {
+            const fresh = await api.get(`/bookings/groups/${groupData.id}/`);
+            const updated = fresh.data?.data || fresh.data;
+            if (updated?.id) {
+                setLocalGroup(updated);
+                if (typeof onRefresh === 'function') onRefresh(updated, false);
+                return;
+            }
+        } catch {
+            // fallback refresh
+        }
+        if (typeof onRefresh === 'function') onRefresh(null, false);
     };
 
     // Yêu cầu kiểm phòng toàn đoàn (Thực thi)
@@ -552,10 +572,10 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
 
     // Hủy Toàn Bộ Đơn Đoàn (Mở hộp thoại nền trắng)
     const handleCancelGroup = () => {
-        if (hasInHouseRoom) {
+        if (hasStayActivity) {
             setActionMessage({
                 type: 'error',
-                text: 'Đoàn đang lưu trú tại khách sạn (In-house), không thể hủy. Vui lòng thực hiện thủ tục Check-out & Quyết toán.'
+                text: 'Đoàn đã có phòng lưu trú hoặc đã trả phòng, không thể hủy toàn đoàn. Vui lòng thực hiện thủ tục Check-out & Quyết toán.'
             });
             return;
         }
@@ -918,6 +938,7 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
     if (!isOpen || !groupData) return null;
 
     return (
+        <>
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-2.5 sm:p-3.5 backdrop-blur-xs animate-in fade-in duration-200">
             <div className="bg-white rounded-2xl border border-slate-200 max-w-5xl w-full shadow-2xl text-left max-h-[88vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200 relative">
                 {/* TOAST THÔNG BÁO NỔI */}
@@ -1464,8 +1485,8 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                                                             <button
                                                                 type="button"
                                                                 disabled={isActionLoading}
-                                                                onClick={() => handleSingleRoomCheckOut(b.id, b.room_number)}
-                                                                title="Khách về sớm: Trả phòng lẻ (Tiền phòng bảo lãnh theo HĐ đoàn)"
+                                                                onClick={() => handleSingleRoomCheckOut(b)}
+                                                                title="Mở bảng kê Folio & thanh toán để trả phòng lẻ này"
                                                                 className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition flex items-center gap-1 cursor-pointer active:scale-95"
                                                             >
                                                                 <DoorOpen className="w-3 h-3" />
@@ -1727,7 +1748,7 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                             </button>
                         )}
 
-                        {!isCompleted && !isCancelled && (groupData.status === 'checked_in' || hasInHouseRoom) && (
+                        {!isCompleted && !isCancelled && (groupData.status === 'checked_in' || hasStayActivity) && (
                             <button
                                 type="button"
                                 disabled={isActionLoading}
@@ -1739,7 +1760,7 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                             </button>
                         )}
 
-                        {!isCompleted && !isCancelled && !hasInHouseRoom && (
+                        {!isCompleted && !isCancelled && !hasStayActivity && (
                             <button
                                 type="button"
                                 disabled={isActionLoading}
@@ -2266,5 +2287,28 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                 />
             </div>
         </div>
+
+        {/* MODAL CHECK-OUT PHÒNG LẺ ĐẦY ĐỦ BẢNG KÊ FOLIO & CHỌN PHƯƠNG THỨC THANH TOÁN */}
+        {singleRoomCheckOutBooking && (
+            <CheckOutModal
+                booking={singleRoomCheckOutBooking}
+                onClose={() => setSingleRoomCheckOutBooking(null)}
+                showToast={showModalToast}
+                onSuccess={handleSingleRoomCheckOutSuccess}
+                onOpenInvoice={(inv) => {
+                    setSingleRoomCheckOutBooking(null);
+                    setSingleRoomInvoiceBooking(inv);
+                }}
+            />
+        )}
+
+        {/* MODAL IN HÓA ĐƠN PHÒNG LẺ SAU CHECK-OUT */}
+        {singleRoomInvoiceBooking && (
+            <HotelInvoiceModal
+                booking={singleRoomInvoiceBooking}
+                onClose={() => setSingleRoomInvoiceBooking(null)}
+            />
+        )}
+        </>
     );
 }
