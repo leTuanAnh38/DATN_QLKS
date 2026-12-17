@@ -21,12 +21,36 @@ import {
     Link2,
     UploadCloud,
     Sparkles,
-    Tag
+    Tag,
+    Car,
+    Utensils,
+    Coffee,
+    Shirt
 } from 'lucide-react';
 import hotelService from '../../../services/hotelService';
 import { useAuth } from '../../../store/authStore';
 import { useHasPermission } from '../../../utils/permission';
 import { useScrollAfterPageChange } from '../../../utils/scrollUtils';
+
+const renderServiceCategoryIcon = (name = '', icon = '', className = 'w-3 h-3 shrink-0') => {
+    const txt = `${name || ''} ${icon || ''}`.toLowerCase();
+    if (['xe', 'sân bay', 'đưa đón', 'vận chuyển', 'car', 'transport'].some((k) => txt.includes(k))) {
+        return <Car className={className} />;
+    }
+    if (['ẩm thực', 'món', 'ăn', 'dining', 'food', 'buffet'].some((k) => txt.includes(k))) {
+        return <Utensils className={className} />;
+    }
+    if (['đồ uống', 'trà', 'bar', 'drink', 'coffee', 'rượu'].some((k) => txt.includes(k))) {
+        return <Coffee className={className} />;
+    }
+    if (['spa', 'thư giãn', 'massage', 'trị liệu', 'wellness'].some((k) => txt.includes(k))) {
+        return <Sparkles className={className} />;
+    }
+    if (['giặt', 'ủi', 'tiện ích', 'laundry', 'shirt'].some((k) => txt.includes(k))) {
+        return <Shirt className={className} />;
+    }
+    return <Tag className={className} />;
+};
 
 export default function ServiceManagement() {
     const { user } = useAuth();
@@ -790,7 +814,7 @@ export default function ServiceManagement() {
                                 {/* Category Badge */}
                                 <div className="absolute top-3 left-3">
                                     <span className="px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-bold shadow-md flex items-center gap-1.5">
-                                        <Tag className="w-3 h-3 text-amber-400" />
+                                        {renderServiceCategoryIcon(service.category_name, service.category_icon, 'w-3 h-3 text-amber-400 shrink-0')}
                                         <span>{service.category_name}</span>
                                     </span>
                                 </div>
@@ -908,8 +932,8 @@ export default function ServiceManagement() {
                                             </div>
                                         </td>
                                         <td className="py-2 px-3 whitespace-nowrap">
-                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
-                                                <span>{service.category_icon || '•'}</span>
+                                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
+                                                {renderServiceCategoryIcon(service.category_name, service.category_icon, 'w-3 h-3 text-slate-500 shrink-0')}
                                                 <span>{service.category_name}</span>
                                             </span>
                                         </td>
@@ -1105,7 +1129,7 @@ export default function ServiceManagement() {
                                         <option value="">-- Chọn nhóm danh mục --</option>
                                         {categories.map((cat) => (
                                             <option key={cat.id} value={cat.id}>
-                                                {cat.icon || '•'} {cat.name}
+                                                {cat.name}
                                             </option>
                                         ))}
                                     </select>

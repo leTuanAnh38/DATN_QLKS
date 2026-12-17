@@ -12,10 +12,70 @@ from ...rooms.models import Room, RoomCategory
 from ...users.models import log_action
 from ...users.views import check_role_permission
 from ...services.models import ServiceItem, ServiceRequest
+from ...services.schedule_utils import parse_and_validate_request_time
+from ...services.transport_utils import (
+    embed_transport_info,
+    extract_transport_payload,
+    is_transport_service_item,
+)
 from ...payments.models import Invoice
 from ..serializers import BookingSerializer
 from ..email_service import send_booking_email_async
 from .helpers import _resolve_or_create_booking_guest_user
+
+
+def _prepare_reservation_services(services_input, check_out_date):
+    """Chuẩn hóa danh sách dịch vụ & đưa đón đặt kèm (có validate giờ hẹn + transport_info)."""
+    services_to_create = []
+    total_services_amount = Decimal('0')
+
+    if not isinstance(services_input, list):
+        return services_to_create, total_services_amount, None
+
+    for s_item in services_input:
+        if not isinstance(s_item, dict):
+            continue
+        try:
+            svc_id = s_item.get('service_id') or s_item.get('service') or s_item.get('id')
+            qty = int(s_item.get('quantity') or 1)
+        except (ValueError, TypeError):
+            continue
+
+        if not svc_id or qty <= 0:
+            continue
+
+        svc_obj = ServiceItem.objects.select_related('category').filter(id=svc_id, is_active=True).first()
+        if not svc_obj:
+            continue
+
+        raw_item_rt = s_item.get('request_time')
+        validated_item_rt = None
+        if raw_item_rt is not None and str(raw_item_rt).strip() != '':
+            validated_item_rt, rt_err = parse_and_validate_request_time(
+                raw_item_rt,
+                check_out_date=check_out_date,
+            )
+            if rt_err:
+                return None, Decimal('0'), rt_err
+
+        transport_info = None
+        if is_transport_service_item(svc_obj):
+            transport_info = extract_transport_payload(s_item) or None
+
+        unit_price = Decimal(str(svc_obj.price or 0))
+        item_total = unit_price * Decimal(str(qty))
+        total_services_amount += item_total
+        services_to_create.append({
+            'service': svc_obj,
+            'quantity': qty,
+            'unit_price': unit_price,
+            'total_price': item_total,
+            'note': str(s_item.get('note') or '').strip(),
+            'request_time': validated_item_rt,
+            'transport_info': transport_info,
+        })
+
+    return services_to_create, total_services_amount, None
 
 
 class BookingReservationMixin:
@@ -197,32 +257,17 @@ class BookingReservationMixin:
                     'message': str(ve)
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Xử lý dịch vụ đặt kèm nếu có
-            services_input = data.get('services') or []
-            services_to_create = []
-            total_services_amount = Decimal('0')
-            if isinstance(services_input, list):
-                for s_item in services_input:
-                    try:
-                        svc_id = s_item.get('service_id') or s_item.get('service') or s_item.get('id')
-                        qty = int(s_item.get('quantity') or 1)
-                        if not svc_id or qty <= 0:
-                            continue
-                        svc_obj = ServiceItem.objects.filter(id=svc_id, is_active=True).first()
-                        if not svc_obj:
-                            continue
-                        unit_price = Decimal(str(svc_obj.price or 0))
-                        item_total = unit_price * Decimal(str(qty))
-                        total_services_amount += item_total
-                        services_to_create.append({
-                            'service': svc_obj,
-                            'quantity': qty,
-                            'unit_price': unit_price,
-                            'total_price': item_total,
-                            'note': str(s_item.get('note') or '').strip()
-                        })
-                    except (ValueError, TypeError):
-                        continue
+            # Xử lý dịch vụ đặt kèm (gồm cả đưa đón sân bay có transport_info + request_time)
+            services_to_create, total_services_amount, svc_err = _prepare_reservation_services(
+                data.get('services') or [],
+                check_out_date=check_out_date,
+            )
+            if svc_err:
+                transaction.set_rollback(True)
+                return Response({
+                    'success': False,
+                    'message': svc_err
+                }, status=status.HTTP_400_BAD_REQUEST)
 
             room_charge = total_amount
             grand_total = room_charge + total_services_amount
@@ -269,6 +314,13 @@ class BookingReservationMixin:
             # Lưu ServiceRequest và BookingExtraService gắn vào Booking
             for s_info in services_to_create:
                 svc = s_info['service']
+                validated_rt = s_info.get('request_time')
+                req_dt = validated_rt if validated_rt else now
+                is_sched = bool(validated_rt)
+                base_note = s_info['note'] or 'Dịch vụ đặt kèm tại quầy Walk-in'
+                if is_transport_service_item(svc) and s_info.get('transport_info'):
+                    base_note = embed_transport_info(base_note, s_info['transport_info'], merge_existing=False)
+
                 ServiceRequest.objects.create(
                     booking=booking,
                     service=svc,
@@ -276,8 +328,9 @@ class BookingReservationMixin:
                     unit_price=s_info['unit_price'],
                     total_price=s_info['total_price'],
                     status='pending',
-                    note=s_info['note'] or 'Dịch vụ đặt kèm tại quầy Walk-in',
-                    request_time=now
+                    is_scheduled=is_sched,
+                    note=base_note,
+                    request_time=req_dt
                 )
                 BookingExtraService.objects.create(
                     booking=booking,
@@ -485,32 +538,17 @@ class BookingReservationMixin:
             price_per_night = Decimal(str(category_instance.promo_price or category_instance.base_price))
             room_charge = price_per_night * Decimal(str(nights))
 
-            # Xử lý dịch vụ đặt kèm nếu có
-            services_input = data.get('services') or []
-            services_to_create = []
-            total_services_amount = Decimal('0')
-            if isinstance(services_input, list):
-                for s_item in services_input:
-                    try:
-                        svc_id = s_item.get('service_id') or s_item.get('service') or s_item.get('id')
-                        qty = int(s_item.get('quantity') or 1)
-                        if not svc_id or qty <= 0:
-                            continue
-                        svc_obj = ServiceItem.objects.filter(id=svc_id, is_active=True).first()
-                        if not svc_obj:
-                            continue
-                        unit_price = Decimal(str(svc_obj.price or 0))
-                        item_total = unit_price * Decimal(str(qty))
-                        total_services_amount += item_total
-                        services_to_create.append({
-                            'service': svc_obj,
-                            'quantity': qty,
-                            'unit_price': unit_price,
-                            'total_price': item_total,
-                            'note': str(s_item.get('note') or '').strip()
-                        })
-                    except (ValueError, TypeError):
-                        continue
+            # Xử lý dịch vụ đặt kèm (gồm cả đưa đón sân bay có transport_info + request_time)
+            services_to_create, total_services_amount, svc_err = _prepare_reservation_services(
+                data.get('services') or [],
+                check_out_date=check_out_date,
+            )
+            if svc_err:
+                transaction.set_rollback(True)
+                return Response({
+                    'success': False,
+                    'message': svc_err
+                }, status=status.HTTP_400_BAD_REQUEST)
 
             total_amount = room_charge + total_services_amount
 
@@ -554,6 +592,13 @@ class BookingReservationMixin:
             # Lưu ServiceRequest và BookingExtraService gắn vào Booking
             for s_info in services_to_create:
                 svc = s_info['service']
+                validated_rt = s_info.get('request_time')
+                req_dt = validated_rt if validated_rt else now
+                is_sched = bool(validated_rt)
+                base_note = s_info['note'] or 'Dịch vụ đặt kèm qua điện thoại/Zalo'
+                if is_transport_service_item(svc) and s_info.get('transport_info'):
+                    base_note = embed_transport_info(base_note, s_info['transport_info'], merge_existing=False)
+
                 ServiceRequest.objects.create(
                     booking=booking,
                     service=svc,
@@ -561,8 +606,9 @@ class BookingReservationMixin:
                     unit_price=s_info['unit_price'],
                     total_price=s_info['total_price'],
                     status='pending',
-                    note=s_info['note'] or 'Dịch vụ đặt kèm qua điện thoại/Zalo',
-                    request_time=now
+                    is_scheduled=is_sched,
+                    note=base_note,
+                    request_time=req_dt
                 )
                 BookingExtraService.objects.create(
                     booking=booking,

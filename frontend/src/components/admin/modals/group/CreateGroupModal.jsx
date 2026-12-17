@@ -1,6 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { getLocalDateString, addDaysToLocalDate } from '../../../../utils/formatters';
 import {
+    formatLocalDateTimeInput,
+    getDefaultTransportPickupTime,
+    validateScheduledDateTime
+} from '../../../../utils/scheduleValidation';
+import {
     Building2,
     X,
     AlertCircle,
@@ -29,13 +34,45 @@ import {
     Lightbulb,
     Scale,
     FileSpreadsheet,
-    Info
+    Info,
+    Car,
+    Plane,
+    MapPin,
+    Utensils,
+    Coffee,
+    Sparkles,
+    Shirt,
+    Tag
 } from 'lucide-react';
 import { bookingService } from '../../../../services/bookingService';
 import { roomService } from '../../../../services/roomService';
 import { hotelService } from '../../../../services/hotelService';
 import { useHasPermission } from '../../../../utils/permission';
 import api from '../../../../services/api';
+import { resolveMediaUrl } from '../../../../utils/mediaUrl';
+
+const FALLBACK_ROOM_THUMB = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=400&q=80';
+const FALLBACK_SERVICE_THUMB = 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=200&q=80';
+
+const renderServiceCategoryIcon = (name = '', icon = '', className = 'w-3 h-3 shrink-0') => {
+    const txt = `${name || ''} ${icon || ''}`.toLowerCase();
+    if (['xe', 'sân bay', 'đưa đón', 'vận chuyển', 'car', 'transport'].some((k) => txt.includes(k))) {
+        return <Car className={className} />;
+    }
+    if (['ẩm thực', 'món', 'ăn', 'dining', 'food', 'buffet'].some((k) => txt.includes(k))) {
+        return <Utensils className={className} />;
+    }
+    if (['đồ uống', 'trà', 'bar', 'drink', 'coffee', 'rượu'].some((k) => txt.includes(k))) {
+        return <Coffee className={className} />;
+    }
+    if (['spa', 'thư giãn', 'massage', 'trị liệu', 'wellness'].some((k) => txt.includes(k))) {
+        return <Sparkles className={className} />;
+    }
+    if (['giặt', 'ủi', 'tiện ích', 'laundry', 'shirt'].some((k) => txt.includes(k))) {
+        return <Shirt className={className} />;
+    }
+    return <Tag className={className} />;
+};
 
 const formatCurrency = (val) => {
     const num = Number(val) || 0;
@@ -73,12 +110,25 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState('');
 
-    // Dịch vụ khách sạn khả dụng để chọn kèm cho từng phòng
+    // Dịch vụ khách sạn khả dụng để chọn kèm cho từng phòng (tách riêng Đưa đón sân bay ở cấp đoàn)
     const [availableServices, setAvailableServices] = useState([]);
     const [isLoadingServices, setIsLoadingServices] = useState(false);
     const [activeServicePickerRoomKey, setActiveServicePickerRoomKey] = useState(null);
     const [serviceSearchQuery, setServiceSearchQuery] = useState('');
     const [selectedServiceCategory, setSelectedServiceCategory] = useState('all');
+
+    // Đưa đón sân bay cấp ĐOÀN (tùy chọn)
+    const [groupTransport, setGroupTransport] = useState({
+        enabled: false,
+        service_id: '',
+        quantity: 1,
+        trip_type: 'pickup',
+        flight_code: '',
+        pickup_time: '',
+        pickup_location: 'Sân bay Quốc tế Đà Nẵng',
+        passengers: 2,
+        luggage: ''
+    });
 
     // Danh sách phân phòng & khách lưu trú từng phòng (Rooming List)
     const [roomingList, setRoomingList] = useState([]);
@@ -508,7 +558,8 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                 name: serviceItem.name,
                                 price: Number(serviceItem.price || 0),
                                 quantity: 1,
-                                category_name: serviceItem.category?.name || serviceItem.category_name || ''
+                                category_name: serviceItem.category?.name || serviceItem.category_name || '',
+                                image: resolveMediaUrl(serviceItem.display_image || serviceItem.image_url || serviceItem.image, null) || FALLBACK_SERVICE_THUMB
                             }
                         ]
                     };
@@ -547,10 +598,37 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
         );
     };
 
-    // Nhóm danh mục dịch vụ để lọc
+    const isGroupTransportService = (svc) => {
+        if (!svc) return false;
+        if (svc.category_type === 'transport') return true;
+        const txt = `${svc.name || ''} ${svc.category_name || svc.category?.name || ''}`.toLowerCase();
+        return ['sân bay', 'xe', 'đưa đón', 'vận chuyển', 'transfer', 'airport', 'shuttle', 'đón tiễn', 'limousine'].some((k) => txt.includes(k));
+    };
+
+    const isDisplayableEmoji = (val) => Boolean(val && !/^[a-z0-9_-]+$/i.test(String(val).trim()));
+
+    const transportServices = useMemo(
+        () => availableServices.filter((svc) => isGroupTransportService(svc)),
+        [availableServices]
+    );
+    const inRoomServices = useMemo(
+        () => availableServices.filter((svc) => !isGroupTransportService(svc)),
+        [availableServices]
+    );
+
+    useEffect(() => {
+        if (transportServices.length > 0 && !groupTransport.service_id) {
+            setGroupTransport((prev) => ({
+                ...prev,
+                service_id: String(transportServices[0].id)
+            }));
+        }
+    }, [transportServices, groupTransport.service_id]);
+
+    // Nhóm danh mục dịch vụ tại phòng để lọc (không lẫn Đưa đón sân bay)
     const serviceCategories = useMemo(() => {
         const map = new Map();
-        availableServices.forEach((svc) => {
+        inRoomServices.forEach((svc) => {
             const catId = svc.category_id || svc.category?.id || svc.category_name || svc.category?.name || 'other';
             const catName = svc.category_name || svc.category?.name || 'Tiện ích khác';
             const catIcon = svc.category_icon || svc.category?.icon || null;
@@ -559,11 +637,11 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
             }
         });
         return Array.from(map.values());
-    }, [availableServices]);
+    }, [inRoomServices]);
 
-    // Danh sách dịch vụ sau khi lọc tìm kiếm & nhóm
+    // Danh sách dịch vụ tại phòng sau khi lọc tìm kiếm & nhóm
     const filteredServices = useMemo(() => {
-        return availableServices.filter((svc) => {
+        return inRoomServices.filter((svc) => {
             if (selectedServiceCategory !== 'all') {
                 const catId = String(svc.category_id || svc.category?.id || '');
                 const catName = svc.category_name || svc.category?.name || '';
@@ -582,7 +660,7 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
             }
             return true;
         });
-    }, [availableServices, selectedServiceCategory, serviceSearchQuery]);
+    }, [inRoomServices, selectedServiceCategory, serviceSearchQuery]);
 
     // Active partner details
     const activePartner = useMemo(() => {
@@ -619,13 +697,20 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
             }
         });
 
-        // Tính tổng tiền dịch vụ của tất cả các phòng
+        // Tính tổng tiền dịch vụ của tất cả các phòng + Đưa đón sân bay cấp đoàn
         let svcTotal = 0;
         roomingList.forEach((r) => {
             (r.services || []).forEach((s) => {
                 svcTotal += Number(s.price || 0) * Number(s.quantity || 1);
             });
         });
+
+        if (groupTransport.enabled && groupTransport.service_id) {
+            const selectedTransSvc = transportServices.find((s) => String(s.id) === String(groupTransport.service_id));
+            if (selectedTransSvc) {
+                svcTotal += Number(selectedTransSvc.price || 0) * Math.max(1, Number(groupTransport.quantity) || 1);
+            }
+        }
 
         const discount = discountPercent > 0 ? (subtotal * discountPercent) / 100 : 0;
         const total = Math.max(0, subtotal - discount + svcTotal);
@@ -637,7 +722,7 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
             totalDiscount: discount,
             grandTotal: total
         };
-    }, [categories, selectedRooms, nights, discountPercent, roomingList]);
+    }, [categories, selectedRooms, nights, discountPercent, roomingList, groupTransport, transportServices]);
 
     // Tự động tính số tiền cọc mặc định (50%) khi tổng giá trị đoàn thay đổi (nếu chưa chỉnh sửa thủ công)
     useEffect(() => {
@@ -771,6 +856,40 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
             }))
         })).filter((r) => r.guests.length > 0 || (r.services && r.services.length > 0));
 
+        let groupTransportPayload = null;
+        if (groupTransport.enabled) {
+            const selectedTransSvc = transportServices.find((s) => String(s.id) === String(groupTransport.service_id));
+            if (!selectedTransSvc) {
+                setError('Vui lòng chọn loại xe đưa đón sân bay cho đoàn.');
+                return;
+            }
+            if (!(groupTransport.pickup_location || '').trim()) {
+                setError('Vui lòng nhập điểm đón / cổng đón cho chuyến xe của đoàn.');
+                return;
+            }
+            const effectivePickupTime = groupTransport.pickup_time || getDefaultTransportPickupTime(checkInDate);
+            const scheduleErr = validateScheduledDateTime(effectivePickupTime, {
+                checkOutDate,
+                isTransport: true,
+            });
+            if (scheduleErr) {
+                setError(scheduleErr);
+                return;
+            }
+            groupTransportPayload = {
+                service_id: Number(selectedTransSvc.id),
+                quantity: Math.max(1, Number(groupTransport.quantity) || 1),
+                request_time: new Date(effectivePickupTime).toISOString(),
+                transport_info: {
+                    trip_type: groupTransport.trip_type || 'pickup',
+                    flight_code: (groupTransport.flight_code || '').trim().toUpperCase(),
+                    pickup_location: (groupTransport.pickup_location || '').trim(),
+                    passengers: Math.max(1, Number(groupTransport.passengers) || totalRoomsCount * 2),
+                    luggage: (groupTransport.luggage || '').trim(),
+                },
+            };
+        }
+
         const payload = {
             group_name: groupName.trim() || `Đoàn khách ${leaderName.trim()}`,
             corporate_partner_id: selectedPartnerId ? Number(selectedPartnerId) : null,
@@ -785,6 +904,7 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
             total_guests_estimated: estimatedGuests ? Number(estimatedGuests) : null,
             rooms: roomsPayload,
             rooming_list: roomingPayload,
+            ...(groupTransportPayload ? { group_transport: groupTransportPayload } : {}),
             deposit_amount: depositVal,
             deposit_payment_method: depositPaymentMethod,
             is_deposit_paid: isDepositPaidNow,
@@ -1107,11 +1227,18 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                     const availInfo = availabilities[cat.id] || availabilities[String(cat.id)];
                                     const availRooms = availInfo ? availInfo.available_rooms : null;
                                     const isSoldOut = availInfo ? (availInfo.is_sold_out || availRooms <= 0) : false;
+                                    const rawThumb =
+                                        cat.feature_image ||
+                                        cat.images?.find((img) => img.is_feature)?.image_url ||
+                                        cat.images?.[0]?.image_url ||
+                                        cat.images?.[0]?.image ||
+                                        null;
+                                    const thumbUrl = resolveMediaUrl(rawThumb, FALLBACK_ROOM_THUMB);
 
                                     return (
                                         <div
                                             key={cat.id}
-                                            className={`p-3.5 rounded-2xl border transition flex items-center justify-between gap-3 ${
+                                            className={`p-3 rounded-2xl border transition flex items-center justify-between gap-3 ${
                                                 isSoldOut
                                                     ? 'bg-slate-50 border-slate-200 opacity-60'
                                                     : qty > 0
@@ -1119,30 +1246,39 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                     : 'bg-white border-slate-200 hover:border-slate-300'
                                             }`}
                                         >
-                                            <div className="min-w-0">
-                                                <h4 className="font-bold text-slate-900 text-xs truncate">{cat.name}</h4>
-                                                <div className="flex items-center gap-2 mt-0.5">
-                                                    <span className="font-black text-indigo-700 text-xs">{formatCurrency(discountedPrice)}/đêm</span>
-                                                    {discountPercent > 0 && (
-                                                        <span className="line-through text-[10px] text-slate-400">{formatCurrency(basePrice)}</span>
-                                                    )}
-                                                </div>
-                                                <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                                                    <span className="text-[10px] text-slate-500">Sức chứa: {cat.capacity || 2} khách</span>
-                                                    <span className="text-slate-300">•</span>
-                                                    {isLoadingAvail ? (
-                                                        <span className="text-[10px] text-indigo-600 animate-pulse font-medium">Đang kiểm tra...</span>
-                                                    ) : isSoldOut ? (
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 flex items-center">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block mr-1"></span>
-                                                            Hết phòng
-                                                        </span>
-                                                    ) : availRooms !== null ? (
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block mr-1"></span>
-                                                            Còn:&nbsp;<strong>{availRooms}</strong>&nbsp;phòng
-                                                        </span>
-                                                    ) : null}
+                                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                <img
+                                                    src={thumbUrl}
+                                                    alt={cat.name}
+                                                    loading="lazy"
+                                                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_ROOM_THUMB; }}
+                                                    className="w-14 h-14 rounded-xl object-cover shrink-0 border border-slate-200/80 bg-slate-100"
+                                                />
+                                                <div className="min-w-0 flex-1">
+                                                    <h4 className="font-bold text-slate-900 text-xs truncate">{cat.name}</h4>
+                                                    <div className="flex items-center gap-2 mt-0.5">
+                                                        <span className="font-black text-indigo-700 text-xs">{formatCurrency(discountedPrice)}/đêm</span>
+                                                        {discountPercent > 0 && (
+                                                            <span className="line-through text-[10px] text-slate-400">{formatCurrency(basePrice)}</span>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                                                        <span className="text-[10px] text-slate-500">Sức chứa: {cat.capacity || 2} khách</span>
+                                                        <span className="text-slate-300">•</span>
+                                                        {isLoadingAvail ? (
+                                                            <span className="text-[10px] text-indigo-600 animate-pulse font-medium">Đang kiểm tra...</span>
+                                                        ) : isSoldOut ? (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 flex items-center">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block mr-1"></span>
+                                                                Hết phòng
+                                                            </span>
+                                                        ) : availRooms !== null ? (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block mr-1"></span>
+                                                                Còn:&nbsp;<strong>{availRooms}</strong>&nbsp;phòng
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
                                                 </div>
                                             </div>
 
@@ -1424,11 +1560,20 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                         {room.services && room.services.length > 0 ? (
                                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                                 {room.services.map((svc) => (
-                                                                    <div key={svc.service_id} className="p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                                                                        <div className="min-w-0 flex-1">
-                                                                            <div className="text-xs font-bold text-slate-900 truncate">{svc.name}</div>
-                                                                            <div className="text-[10px] text-indigo-700 font-semibold">
-                                                                                {formatCurrency(svc.price)} / lần
+                                                                    <div key={svc.service_id} className="p-2 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                            <img
+                                                                                src={resolveMediaUrl(svc.image, FALLBACK_SERVICE_THUMB)}
+                                                                                alt={svc.name}
+                                                                                loading="lazy"
+                                                                                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_SERVICE_THUMB; }}
+                                                                                className="w-9 h-9 rounded-lg object-cover shrink-0 border border-slate-200/80 bg-white"
+                                                                            />
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <div className="text-xs font-bold text-slate-900 truncate">{svc.name}</div>
+                                                                                <div className="text-[10px] text-indigo-700 font-semibold">
+                                                                                    {formatCurrency(svc.price)} / lần
+                                                                                </div>
                                                                             </div>
                                                                         </div>
                                                                         <div className="flex items-center gap-1 shrink-0">
@@ -1494,7 +1639,7 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                                             type="text"
                                                                             value={serviceSearchQuery}
                                                                             onChange={(e) => setServiceSearchQuery(e.target.value)}
-                                                                            placeholder="Tìm nhanh dịch vụ theo tên, tiện ích (Buffet, Spa, Xe, Giặt ủi...)"
+                                                                            placeholder="Tìm nhanh dịch vụ tại phòng (Ẩm thực, Đồ uống, Spa, Giặt ủi...)"
                                                                             className="w-full pl-8 pr-8 py-1.5 bg-white border border-indigo-200/80 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                                                                         />
                                                                         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1521,10 +1666,10 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                                                         : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                                                                                 }`}
                                                                             >
-                                                                                Tất cả ({availableServices.length})
+                                                                                Tất cả ({inRoomServices.length})
                                                                             </button>
                                                                             {serviceCategories.map((cat) => {
-                                                                                const countInCat = availableServices.filter(
+                                                                                const countInCat = inRoomServices.filter(
                                                                                     (s) => String(s.category_id || s.category?.id || '') === String(cat.id) || (s.category_name || s.category?.name) === cat.name
                                                                                 ).length;
                                                                                 return (
@@ -1538,7 +1683,7 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                                                                 : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                                                                                         }`}
                                                                                     >
-                                                                                        {cat.icon ? <span>{cat.icon}</span> : <BellRing className="w-3 h-3" />}
+                                                                                        {renderServiceCategoryIcon(cat.name, cat.icon, 'w-3 h-3 shrink-0')}
                                                                                         <span>{cat.name}</span>
                                                                                         <span className="opacity-70 text-[10px]">({countInCat})</span>
                                                                                     </button>
@@ -1565,10 +1710,10 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                                                         }`}
                                                                                     >
                                                                                         <div className="min-w-0">
-                                                                                            <div className="flex items-center justify-between gap-1 mb-1">
-                                                                                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[130px] flex items-center gap-1">
-                                                                                                    {svcItem.category_icon ? <span>{svcItem.category_icon}</span> : <BellRing className="w-2.5 h-2.5 text-slate-500" />}
-                                                                                                    <span>{svcItem.category?.name || svcItem.category_name || 'Tiện ích'}</span>
+                                                                                            <div className="flex items-center justify-between gap-1 mb-1.5">
+                                                                                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[140px] inline-flex items-center gap-1">
+                                                                                                    {renderServiceCategoryIcon(svcItem.category?.name || svcItem.category_name || 'Tiện ích', svcItem.category_icon, 'w-2.5 h-2.5 text-slate-500 shrink-0')}
+                                                                                                    <span className="truncate">{svcItem.category?.name || svcItem.category_name || 'Tiện ích'}</span>
                                                                                                 </span>
                                                                                                 {qtyInRoom > 0 && (
                                                                                                     <span className="text-[10px] font-black text-indigo-700 bg-indigo-200/80 px-1.5 py-0.2 rounded-full">
@@ -1576,16 +1721,27 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                                                                     </span>
                                                                                                 )}
                                                                                             </div>
-                                                                                            <div className="font-bold text-slate-900 text-xs truncate" title={svcItem.name}>
-                                                                                                {svcItem.name}
-                                                                                            </div>
-                                                                                            {svcItem.description && (
-                                                                                                <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5" title={svcItem.description}>
-                                                                                                    {svcItem.description}
-                                                                                            </div>
-                                                                                            )}
-                                                                                            <div className="text-xs font-black text-indigo-700 mt-1">
-                                                                                                {formatCurrency(svcItem.price)}
+                                                                                            <div className="flex items-start gap-2">
+                                                                                                <img
+                                                                                                    src={resolveMediaUrl(svcItem.display_image || svcItem.image_url || svcItem.image, FALLBACK_SERVICE_THUMB)}
+                                                                                                    alt={svcItem.name}
+                                                                                                    loading="lazy"
+                                                                                                    onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_SERVICE_THUMB; }}
+                                                                                                    className="w-11 h-11 rounded-lg object-cover shrink-0 border border-slate-200/80 bg-slate-100"
+                                                                                                />
+                                                                                                <div className="min-w-0 flex-1">
+                                                                                                    <div className="font-bold text-slate-900 text-xs truncate" title={svcItem.name}>
+                                                                                                        {svcItem.name}
+                                                                                                    </div>
+                                                                                                    {svcItem.description && (
+                                                                                                        <div className="text-[10px] text-slate-400 line-clamp-1 mt-0.5" title={svcItem.description}>
+                                                                                                            {svcItem.description}
+                                                                                                        </div>
+                                                                                                    )}
+                                                                                                    <div className="text-xs font-black text-indigo-700 mt-1">
+                                                                                                        {formatCurrency(svcItem.price)}
+                                                                                                    </div>
+                                                                                                </div>
                                                                                             </div>
                                                                                         </div>
                                                                                         <button
@@ -1644,6 +1800,202 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                         })}
                                     </div>
                                 )}
+                            </div>
+                        )}
+
+                        {/* KHỐI 3.5: ĐƯA ĐÓN SÂN BAY CẤP ĐOÀN (TÙY CHỌN — CÓ ĐẦY ĐỦ THÔNG TIN CHUYẾN BAY & GIỜ ĐÓN) */}
+                        {totalRoomsCount > 0 && transportServices.length > 0 && (
+                            <div className="p-4 bg-white border border-indigo-200/80 rounded-2xl space-y-3.5 shadow-2xs">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div className="flex items-start gap-2.5">
+                                        <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center justify-center shrink-0">
+                                            <Car className="w-4.5 h-4.5" />
+                                        </div>
+                                        <div>
+                                            <h3 className="font-bold text-slate-900 text-sm">
+                                                Đưa Đón Sân Bay Cho Đoàn <span className="text-xs font-medium text-slate-400">(Tùy chọn)</span>
+                                            </h3>
+                                            <p className="text-[11px] text-slate-500 mt-0.5">
+                                                Đăng ký xe đón/tiễn chung cho cả đoàn có đủ mã chuyến bay, giờ đón &amp; điểm đón để Điều vận/Tài xế tiếp nhận.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100/70 transition cursor-pointer select-none shrink-0 self-start sm:self-auto">
+                                        <input
+                                            type="checkbox"
+                                            checked={groupTransport.enabled}
+                                            onChange={(e) => {
+                                                const checked = e.target.checked;
+                                                const defaultPassengers = Math.max(
+                                                    2,
+                                                    Number(estimatedGuests) || totalRoomsCount * 2
+                                                );
+                                                setGroupTransport((prev) => ({
+                                                    ...prev,
+                                                    enabled: checked,
+                                                    service_id: prev.service_id || String(transportServices[0]?.id || ''),
+                                                    pickup_time: prev.pickup_time || getDefaultTransportPickupTime(checkInDate),
+                                                    passengers: prev.passengers || defaultPassengers
+                                                }));
+                                            }}
+                                            className="w-4 h-4 rounded accent-indigo-600 cursor-pointer"
+                                        />
+                                        <span className="text-xs font-bold text-indigo-900">Đăng ký xe cho đoàn</span>
+                                    </label>
+                                </div>
+
+                                {groupTransport.enabled && (() => {
+                                    const selectedTransSvc = transportServices.find((s) => String(s.id) === String(groupTransport.service_id)) || transportServices[0];
+                                    const maxVehicles = Math.min(10, Math.max(2, totalRoomsCount * 2));
+                                    const totalVehiclePrice = Number(selectedTransSvc?.price || 0) * Math.max(1, Number(groupTransport.quantity) || 1);
+                                    return (
+                                        <div className="pt-3 border-t border-slate-100 space-y-3 animate-in fade-in duration-150">
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                                <div className="sm:col-span-2">
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Loại xe đưa đón</label>
+                                                    <div className="flex items-center gap-2.5">
+                                                        {selectedTransSvc && (
+                                                            <img
+                                                                src={resolveMediaUrl(selectedTransSvc.display_image || selectedTransSvc.image_url || selectedTransSvc.image, FALLBACK_SERVICE_THUMB)}
+                                                                alt={selectedTransSvc.name}
+                                                                onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = FALLBACK_SERVICE_THUMB; }}
+                                                                className="w-10 h-10 rounded-xl object-cover shrink-0 border border-indigo-200 bg-slate-100"
+                                                            />
+                                                        )}
+                                                        <select
+                                                            value={groupTransport.service_id}
+                                                            onChange={(e) => setGroupTransport((prev) => ({ ...prev, service_id: e.target.value }))}
+                                                            className="flex-1 min-w-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
+                                                        >
+                                                            {transportServices.map((svc) => (
+                                                                <option key={svc.id} value={String(svc.id)}>
+                                                                    {svc.name} — {formatCurrency(svc.price)} / chuyến
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                                        Số chuyến / xe <span className="font-normal text-slate-400">(tối đa {maxVehicles})</span>
+                                                    </label>
+                                                    <div className="flex items-center justify-between gap-2 px-2 py-1 bg-slate-50 border border-slate-200 rounded-xl">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setGroupTransport((prev) => ({ ...prev, quantity: Math.max(1, (Number(prev.quantity) || 1) - 1) }))}
+                                                            className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-black flex items-center justify-center cursor-pointer"
+                                                        >
+                                                            -
+                                                        </button>
+                                                        <span className="text-xs font-black text-slate-900 tabular-nums">
+                                                            {groupTransport.quantity} chuyến
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setGroupTransport((prev) => ({ ...prev, quantity: Math.min(maxVehicles, (Number(prev.quantity) || 1) + 1) }))}
+                                                            className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-black flex items-center justify-center cursor-pointer"
+                                                        >
+                                                            +
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-3 bg-indigo-50/40 border border-indigo-200/70 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Chiều di chuyển</label>
+                                                    <select
+                                                        value={groupTransport.trip_type}
+                                                        onChange={(e) => {
+                                                            const nextType = e.target.value;
+                                                            setGroupTransport((prev) => ({
+                                                                ...prev,
+                                                                trip_type: nextType,
+                                                                pickup_location: nextType === 'dropoff'
+                                                                    ? 'Sảnh chính Khách sạn'
+                                                                    : (prev.pickup_location === 'Sảnh chính Khách sạn' || !prev.pickup_location
+                                                                        ? 'Sân bay Quốc tế Đà Nẵng'
+                                                                        : prev.pickup_location)
+                                                            }));
+                                                        }}
+                                                        className="w-full px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500"
+                                                    >
+                                                        <option value="pickup">Đón Sân bay / Ga → Khách sạn</option>
+                                                        <option value="dropoff">Tiễn Khách sạn → Sân bay / Ga</option>
+                                                        <option value="round_trip">Khứ hồi (Đón &amp; Tiễn)</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
+                                                        <Plane className="w-3 h-3 text-indigo-600" />
+                                                        <span>Mã chuyến bay / Mã tàu</span>
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={groupTransport.flight_code}
+                                                        onChange={(e) => setGroupTransport((prev) => ({ ...prev, flight_code: e.target.value.toUpperCase() }))}
+                                                        placeholder="VD: VN123, VJ620..."
+                                                        className="w-full px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-mono font-bold uppercase text-slate-900 focus:outline-none focus:border-indigo-500"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Ngày giờ đón dự kiến</label>
+                                                    <input
+                                                        type="datetime-local"
+                                                        value={groupTransport.pickup_time || getDefaultTransportPickupTime(checkInDate)}
+                                                        min={formatLocalDateTimeInput(new Date())}
+                                                        max={checkOutDate ? `${String(checkOutDate).split('T')[0]}T23:59` : undefined}
+                                                        onChange={(e) => setGroupTransport((prev) => ({ ...prev, pickup_time: e.target.value }))}
+                                                        className="w-full px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:border-indigo-500"
+                                                    />
+                                                </div>
+                                                <div className="sm:col-span-2">
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1 flex items-center gap-1">
+                                                        <MapPin className="w-3 h-3 text-indigo-600" />
+                                                        <span>Điểm đón / Cổng đón <span className="text-rose-500">*</span></span>
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={groupTransport.pickup_location}
+                                                        onChange={(e) => setGroupTransport((prev) => ({ ...prev, pickup_location: e.target.value }))}
+                                                        placeholder="VD: Cổng đến Quốc nội - Sân bay Quốc tế Đà Nẵng"
+                                                        className="w-full px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Số khách &amp; Hành lý</label>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            max={100}
+                                                            value={groupTransport.passengers}
+                                                            onChange={(e) => setGroupTransport((prev) => ({ ...prev, passengers: Math.max(1, Number(e.target.value) || 1) }))}
+                                                            className="w-14 px-2 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-bold text-slate-900 text-center focus:outline-none focus:border-indigo-500"
+                                                            title="Số hành khách"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={groupTransport.luggage}
+                                                            onChange={(e) => setGroupTransport((prev) => ({ ...prev, luggage: e.target.value }))}
+                                                            placeholder="VD: 6 vali..."
+                                                            className="flex-1 min-w-0 px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between text-xs">
+                                                <span className="text-[11px] text-slate-500 italic">
+                                                    * Tự động cộng vào Tổng giá trị hợp đồng đoàn &amp; gửi lệnh tới Điều vận / Tài xế.
+                                                </span>
+                                                <span className="font-black text-indigo-700 whitespace-nowrap tabular-nums">
+                                                    +{formatCurrency(totalVehiclePrice)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
                             </div>
                         )}
 
@@ -1765,7 +2117,9 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
 
                             {totalServicesAmount > 0 && (
                                 <div className="flex justify-between items-center text-xs text-indigo-600 font-semibold">
-                                    <span>Tổng dịch vụ tiện ích đặt kèm ({roomingList.reduce((acc, r) => acc + (r.services?.length || 0), 0)} dịch vụ):</span>
+                                    <span>
+                                        Tổng dịch vụ &amp; đưa đón đặt kèm ({roomingList.reduce((acc, r) => acc + (r.services?.length || 0), 0) + (groupTransport.enabled ? 1 : 0)} hạng mục):
+                                    </span>
                                     <span>+{formatCurrency(totalServicesAmount)}</span>
                                 </div>
                             )}

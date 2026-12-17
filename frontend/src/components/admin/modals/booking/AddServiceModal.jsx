@@ -10,11 +10,23 @@ import {
     Plus, 
     Minus, 
     CheckCircle2, 
-    Hourglass 
+    Hourglass,
+    Car,
+    Plane,
+    MapPin
 } from 'lucide-react';
 import { hotelService } from '../../../../services/hotelService';
 import { bookingService } from '../../../../services/bookingService';
 import { validateScheduledDateTime } from '../../../../utils/scheduleValidation';
+import { resolveMediaUrl } from '../../../../utils/mediaUrl';
+
+const FALLBACK_SERVICE_THUMB = 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=200&q=80';
+
+const isTransportServiceItem = (svc) => {
+    if (!svc) return false;
+    const text = `${svc.category_name || svc.category?.name || ''} ${svc.name || ''}`.toLowerCase();
+    return ['đưa đón', 'vận chuyển', 'sân bay', 'limousine', 'maybach', 'taxi', 'shuttle', 'airport', 'transport', 'xe đưa', 'xe đón'].some((kw) => text.includes(kw));
+};
 
 const formatToLocalDateTimeString = (date) => {
     if (!date) return '';
@@ -60,10 +72,18 @@ export default function AddServiceModal({
         is_scheduled: false,
         scheduled_time: ''
     });
+    const [transportInfo, setTransportInfo] = useState({
+        trip_type: 'dropoff',
+        flight_code: '',
+        pickup_location: 'Sảnh chính Khách sạn TA Đà Nẵng',
+        passengers: 2,
+        luggage: '2 kiện'
+    });
 
     useEffect(() => {
         if (!isOpen) return;
 
+        const isCheckedIn = booking?.status === 'checked_in';
         setServiceMode('menu');
         setServiceSearchKeyword('');
         setServiceCategoryFilter('all');
@@ -76,6 +96,13 @@ export default function AddServiceModal({
             service_status: 'completed',
             is_scheduled: false,
             scheduled_time: ''
+        });
+        setTransportInfo({
+            trip_type: isCheckedIn ? 'dropoff' : 'pickup',
+            flight_code: '',
+            pickup_location: isCheckedIn ? 'Sảnh chính Khách sạn TA Đà Nẵng' : 'Sân bay Quốc tế Đà Nẵng (DAD)',
+            passengers: 2,
+            luggage: '2 kiện'
         });
 
         if (serviceCatalog.length === 0) {
@@ -120,12 +147,30 @@ export default function AddServiceModal({
         });
     }, [serviceCatalog, serviceCategoryFilter, serviceSearchKeyword]);
 
+    const selectedMenuItem = useMemo(
+        () => serviceCatalog.find((s) => String(s.id) === String(serviceForm.service_id)),
+        [serviceCatalog, serviceForm.service_id]
+    );
+    const isSelectedTransport = useMemo(
+        () => serviceMode === 'menu' && isTransportServiceItem(selectedMenuItem),
+        [serviceMode, selectedMenuItem]
+    );
+
     const handleServiceSelect = (id) => {
         const item = serviceCatalog.find((s) => String(s.id) === String(id));
+        const isTrans = isTransportServiceItem(item);
+        const defaultTime = formatToLocalDateTimeString(new Date(Date.now() + 60 * 60 * 1000));
         setServiceForm((prev) => ({
             ...prev,
             service_id: id,
-            price: item ? item.price : ''
+            price: item ? item.price : '',
+            ...(isTrans
+                ? {
+                    service_status: 'pending',
+                    is_scheduled: true,
+                    scheduled_time: prev.scheduled_time || defaultTime
+                }
+                : {})
         }));
     };
 
@@ -148,10 +193,10 @@ export default function AddServiceModal({
             return;
         }
 
-        if (serviceMode === 'menu' && serviceForm.service_status === 'pending' && serviceForm.is_scheduled) {
+        if (serviceMode === 'menu' && serviceForm.service_status === 'pending' && (serviceForm.is_scheduled || isSelectedTransport)) {
             const scheduleErr = validateScheduledDateTime(serviceForm.scheduled_time, {
                 checkOutDate: booking?.check_out_date,
-                isTransport: false,
+                isTransport: isSelectedTransport,
             });
             if (scheduleErr) {
                 showToast?.('error', scheduleErr);
@@ -171,10 +216,19 @@ export default function AddServiceModal({
                 payload.service_id = serviceForm.service_id;
                 if (serviceForm.price !== '') payload.price = Number(serviceForm.price);
                 if (serviceForm.service_status === 'pending') {
-                    payload.is_scheduled = !!serviceForm.is_scheduled;
-                    if (serviceForm.is_scheduled && serviceForm.scheduled_time) {
+                    payload.is_scheduled = !!(serviceForm.is_scheduled || isSelectedTransport);
+                    if ((serviceForm.is_scheduled || isSelectedTransport) && serviceForm.scheduled_time) {
                         payload.request_time = new Date(serviceForm.scheduled_time).toISOString();
                     }
+                }
+                if (isSelectedTransport) {
+                    payload.transport_info = {
+                        trip_type: transportInfo.trip_type || 'dropoff',
+                        flight_code: (transportInfo.flight_code || '').trim().toUpperCase(),
+                        pickup_location: (transportInfo.pickup_location || '').trim(),
+                        passengers: Math.max(1, Number(transportInfo.passengers) || 1),
+                        luggage: (transportInfo.luggage || '').trim()
+                    };
                 }
             } else {
                 payload.custom_name = serviceForm.custom_name.trim();
@@ -316,6 +370,7 @@ export default function AddServiceModal({
                                         <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-2xl bg-white shadow-inner">
                                             {filteredCatalog.map((item) => {
                                                 const isSelected = String(serviceForm.service_id) === String(item.id);
+                                                const thumb = resolveMediaUrl(item.display_image || item.image_url || item.image, FALLBACK_SERVICE_THUMB);
                                                 return (
                                                     <div
                                                         key={item.id}
@@ -331,7 +386,16 @@ export default function AddServiceModal({
                                                                 name="service_selection"
                                                                 checked={isSelected}
                                                                 onChange={() => handleServiceSelect(item.id)}
-                                                                className="w-4 h-4 text-purple-600 focus:ring-purple-500 cursor-pointer"
+                                                                className="w-4 h-4 text-purple-600 focus:ring-purple-500 cursor-pointer shrink-0"
+                                                            />
+                                                            <img
+                                                                src={thumb}
+                                                                alt={item.name}
+                                                                onError={(e) => {
+                                                                    e.currentTarget.onerror = null;
+                                                                    e.currentTarget.src = FALLBACK_SERVICE_THUMB;
+                                                                }}
+                                                                className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
                                                             />
                                                             <div className="truncate">
                                                                 <span className="block truncate font-bold text-slate-900 text-xs">
@@ -469,6 +533,101 @@ export default function AddServiceModal({
                                 />
                             </div>
                         </div>
+
+                        {/* Form thông tin chuyến xe đưa đón (hiện khi chọn dịch vụ Đưa đón & Vận chuyển) */}
+                        {isSelectedTransport && (
+                            <div className="p-3.5 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+                                <div className="flex items-center gap-2 font-bold text-sky-900 text-xs">
+                                    <Car className="w-4 h-4 text-sky-600" />
+                                    <span>Thông tin hành trình xe đưa đón sân bay</span>
+                                </div>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {[
+                                        { value: 'pickup', label: 'Đón sân bay' },
+                                        { value: 'dropoff', label: 'Tiễn sân bay' },
+                                        { value: 'round_trip', label: 'Khứ hồi' }
+                                    ].map((opt) => (
+                                        <button
+                                            key={opt.value}
+                                            type="button"
+                                            onClick={() => {
+                                                const defLoc = opt.value === 'dropoff'
+                                                    ? 'Sảnh chính Khách sạn TA Đà Nẵng'
+                                                    : 'Sân bay Quốc tế Đà Nẵng (DAD)';
+                                                setTransportInfo((prev) => ({
+                                                    ...prev,
+                                                    trip_type: opt.value,
+                                                    pickup_location:
+                                                        !prev.pickup_location ||
+                                                        prev.pickup_location === 'Sảnh chính Khách sạn TA Đà Nẵng' ||
+                                                        prev.pickup_location === 'Sân bay Quốc tế Đà Nẵng (DAD)'
+                                                            ? defLoc
+                                                            : prev.pickup_location
+                                                }));
+                                            }}
+                                            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                                transportInfo.trip_type === opt.value
+                                                    ? 'bg-sky-600 text-white border-sky-600'
+                                                    : 'bg-white text-slate-600 border-sky-200 hover:bg-sky-100/50'
+                                            }`}
+                                        >
+                                            {opt.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5 flex items-center gap-1">
+                                            <Plane className="w-3 h-3 text-sky-600" />
+                                            <span>Mã chuyến bay</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            placeholder="VD: VN156 / VJ628"
+                                            value={transportInfo.flight_code}
+                                            onChange={(e) => setTransportInfo((prev) => ({ ...prev, flight_code: e.target.value.toUpperCase() }))}
+                                            className="w-full px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-xs font-mono font-bold text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5 flex items-center gap-1">
+                                            <MapPin className="w-3 h-3 text-sky-600" />
+                                            <span>Điểm đón</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            placeholder="Sảnh chính KS / Ga T1 Sân bay..."
+                                            value={transportInfo.pickup_location}
+                                            onChange={(e) => setTransportInfo((prev) => ({ ...prev, pickup_location: e.target.value }))}
+                                            className="w-full px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-xs text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Số hành khách</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="30"
+                                            value={transportInfo.passengers}
+                                            onChange={(e) => setTransportInfo((prev) => ({ ...prev, passengers: Math.max(1, parseInt(e.target.value, 10) || 1) }))}
+                                            className="w-full px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-xs font-bold text-slate-900"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-0.5">Hành lý</label>
+                                        <input
+                                            type="text"
+                                            placeholder="VD: 2 vali lớn"
+                                            value={transportInfo.luggage}
+                                            onChange={(e) => setTransportInfo((prev) => ({ ...prev, luggage: e.target.value }))}
+                                            className="w-full px-2.5 py-1.5 bg-white border border-sky-200 rounded-lg text-xs text-slate-900"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
                         {/* Tùy chọn trạng thái dịch vụ */}
                         {serviceMode === 'menu' && (

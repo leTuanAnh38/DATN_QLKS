@@ -97,6 +97,16 @@ class BookingExtraServicesMixin:
 
                 auto_note = note or f"Lễ tân {staff_name} tiếp nhận tại quầy / qua điện thoại"
 
+                from ...services.transport_utils import (
+                    embed_transport_info,
+                    extract_transport_payload,
+                    is_transport_service_item,
+                )
+                is_transport_svc = is_transport_service_item(service_item)
+                transport_payload = extract_transport_payload(request.data) if is_transport_svc else {}
+                if is_transport_svc and transport_payload:
+                    auto_note = embed_transport_info(auto_note, transport_payload, merge_existing=False)
+
                 req_time_input = request.data.get('request_time')
                 is_scheduled_input = request.data.get('is_scheduled', False)
                 if isinstance(is_scheduled_input, str):
@@ -120,6 +130,7 @@ class BookingExtraServicesMixin:
                     booking=booking,
                     service=service_item,
                     quantity=quantity,
+                    unit_price=unit_price,
                     total_price=total_price,
                     status=service_status,
                     note=auto_note,

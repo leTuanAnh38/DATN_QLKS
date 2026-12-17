@@ -209,7 +209,7 @@ export default function CorporateConfirmationModal({
                             )}
                             {totalServicesAmount > 0 && (
                                 <div className="flex justify-between gap-2 text-amber-700 font-medium">
-                                    <span className="min-w-0">Phí dịch vụ chọn kèm các phòng:</span>
+                                    <span className="min-w-0">Phí dịch vụ &amp; Đưa đón chọn kèm:</span>
                                     <span className="whitespace-nowrap shrink-0">+{formatCurrency(totalServicesAmount)}</span>
                                 </div>
                             )}

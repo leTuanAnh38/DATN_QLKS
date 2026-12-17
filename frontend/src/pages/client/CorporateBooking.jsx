@@ -13,6 +13,11 @@ import { bookingService } from '../../services/bookingService';
 import { useAuth } from '../../store/authStore';
 import api from '../../services/api';
 import { useHotelSettings } from '../../store/hotelSettingStore';
+import {
+    formatLocalDateTimeInput,
+    getDefaultTransportPickupTime,
+    validateScheduledDateTime
+} from '../../utils/scheduleValidation';
 import { 
     Building2, 
     Tag, 
@@ -45,8 +50,34 @@ import {
     FileSpreadsheet,
     Info,
     AlertTriangle,
-    Car
+    Car,
+    Plane,
+    MapPin,
+    Utensils,
+    Coffee,
+    Sparkles,
+    Shirt
 } from 'lucide-react';
+
+const renderCorpCategoryIcon = (name = '', icon = '', className = 'w-3 h-3 shrink-0') => {
+    const txt = `${name || ''} ${icon || ''}`.toLowerCase();
+    if (['xe', 'sân bay', 'đưa đón', 'vận chuyển', 'car', 'transport'].some((k) => txt.includes(k))) {
+        return <Car className={className} />;
+    }
+    if (['ẩm thực', 'món', 'ăn', 'dining', 'food', 'buffet'].some((k) => txt.includes(k))) {
+        return <Utensils className={className} />;
+    }
+    if (['đồ uống', 'trà', 'bar', 'drink', 'coffee', 'rượu'].some((k) => txt.includes(k))) {
+        return <Coffee className={className} />;
+    }
+    if (['spa', 'thư giãn', 'massage', 'trị liệu', 'wellness'].some((k) => txt.includes(k))) {
+        return <Sparkles className={className} />;
+    }
+    if (['giặt', 'ủi', 'tiện ích', 'laundry', 'shirt'].some((k) => txt.includes(k))) {
+        return <Shirt className={className} />;
+    }
+    return <Tag className={className} />;
+};
 
 const formatCurrency = (val) => {
     const num = Number(val) || 0;
@@ -85,12 +116,25 @@ export default function CorporateBooking() {
     const [categories, setCategories] = useState([]);
     const [isLoadingCategories, setIsLoadingCategories] = useState(true);
 
-    // Dịch vụ khách sạn khả dụng để chọn kèm cho từng phòng
+    // Dịch vụ khách sạn khả dụng để chọn kèm cho từng phòng (tách riêng Đưa đón sân bay ở cấp đoàn)
     const [availableServices, setAvailableServices] = useState([]);
     const [isLoadingServices, setIsLoadingServices] = useState(false);
     const [activeServicePickerRoomKey, setActiveServicePickerRoomKey] = useState(null);
     const [serviceSearchQuery, setServiceSearchQuery] = useState('');
     const [selectedServiceCategory, setSelectedServiceCategory] = useState('all');
+
+    // Đưa đón sân bay cấp ĐOÀN (tùy chọn — có đầy đủ thông tin chuyến bay, giờ đón, điểm đón)
+    const [groupTransport, setGroupTransport] = useState({
+        enabled: false,
+        service_id: '',
+        quantity: 1,
+        trip_type: 'pickup',
+        flight_code: '',
+        pickup_time: '',
+        pickup_location: 'Sân bay Quốc tế Đà Nẵng',
+        passengers: 2,
+        luggage: ''
+    });
 
     // Hình thức thanh toán: 'DEPOSIT_50' (Cọc 50%) hoặc 'FULL' (Thanh toán tất cả 100%)
     const [paymentOption, setPaymentOption] = useState('DEPOSIT_50');
@@ -682,64 +726,61 @@ export default function CorporateBooking() {
         return ['sân bay', 'xe', 'đưa đón', 'vận chuyển', 'transfer', 'airport', 'shuttle', 'đón tiễn', 'limousine'].some((k) => txt.includes(k));
     };
 
-    // Danh sách nhóm dịch vụ duy nhất để lọc (tách & ưu tiên "Đưa đón & Vận chuyển" lên đầu)
+    // Tách riêng dịch vụ Đưa đón sân bay (cấp đoàn) và dịch vụ tại phòng (cấp phòng)
+    const transportServices = useMemo(
+        () => availableServices.filter((svc) => isCorpTransportService(svc)),
+        [availableServices]
+    );
+    const inRoomServices = useMemo(
+        () => availableServices.filter((svc) => !isCorpTransportService(svc)),
+        [availableServices]
+    );
+
+    useEffect(() => {
+        if (transportServices.length > 0 && !groupTransport.service_id) {
+            setGroupTransport((prev) => ({
+                ...prev,
+                service_id: String(transportServices[0].id)
+            }));
+        }
+    }, [transportServices, groupTransport.service_id]);
+
+    // Danh sách nhóm dịch vụ tại phòng duy nhất để lọc (không lẫn Đưa đón sân bay)
     const serviceCategories = useMemo(() => {
         const map = new Map();
-        availableServices.forEach((svc) => {
-            const isTrans = isCorpTransportService(svc);
-            const catId = isTrans
-                ? 'transport'
-                : (svc.category_id || svc.category?.id || svc.category_name || svc.category?.name || 'other');
-            const catName = isTrans
-                ? 'Đưa đón & Vận chuyển'
-                : (svc.category_name || svc.category?.name || 'Tiện ích khác');
-            const catIcon = isTrans ? 'car' : (svc.category_icon || svc.category?.icon || '');
+        inRoomServices.forEach((svc) => {
+            const catId = svc.category_id || svc.category?.id || svc.category_name || svc.category?.name || 'other';
+            const catName = svc.category_name || svc.category?.name || 'Tiện ích khác';
+            const catIcon = svc.category_icon || svc.category?.icon || '';
             if (!map.has(catId)) {
-                map.set(catId, { id: catId, name: catName, icon: catIcon, isTransport: isTrans });
+                map.set(catId, { id: catId, name: catName, icon: catIcon, isTransport: false });
             }
         });
-        return Array.from(map.values()).sort((a, b) => {
-            if (a.isTransport && !b.isTransport) return -1;
-            if (!a.isTransport && b.isTransport) return 1;
-            return 0;
-        });
-    }, [availableServices]);
+        return Array.from(map.values());
+    }, [inRoomServices]);
 
-    // Danh sách dịch vụ sau khi lọc theo từ khóa tìm kiếm và nhóm dịch vụ
+    // Danh sách dịch vụ tại phòng sau khi lọc theo từ khóa tìm kiếm và nhóm dịch vụ
     const filteredServices = useMemo(() => {
-        const raw = availableServices.filter((svc) => {
+        return inRoomServices.filter((svc) => {
             if (selectedServiceCategory !== 'all') {
-                const isTrans = isCorpTransportService(svc);
-                if (selectedServiceCategory === 'transport') {
-                    if (!isTrans) return false;
-                } else {
-                    if (isTrans) return false;
-                    const catId = String(svc.category_id || svc.category?.id || '');
-                    const catName = svc.category_name || svc.category?.name || '';
-                    if (catId !== String(selectedServiceCategory) && catName !== selectedServiceCategory) {
-                        return false;
-                    }
+                const catId = String(svc.category_id || svc.category?.id || '');
+                const catName = svc.category_name || svc.category?.name || '';
+                if (catId !== String(selectedServiceCategory) && catName !== selectedServiceCategory) {
+                    return false;
                 }
             }
             if (serviceSearchQuery.trim()) {
                 const q = serviceSearchQuery.trim().toLowerCase();
                 const nameMatch = (svc.name || '').toLowerCase().includes(q);
                 const descMatch = (svc.description || '').toLowerCase().includes(q);
-                const catMatch = ((isCorpTransportService(svc) ? 'đưa đón & vận chuyển ' : '') + (svc.category_name || svc.category?.name || '')).toLowerCase().includes(q);
+                const catMatch = (svc.category_name || svc.category?.name || '').toLowerCase().includes(q);
                 if (!nameMatch && !descMatch && !catMatch) {
                     return false;
                 }
             }
             return true;
         });
-        return [...raw].sort((a, b) => {
-            const aTrans = isCorpTransportService(a);
-            const bTrans = isCorpTransportService(b);
-            if (aTrans && !bTrans) return -1;
-            if (!aTrans && bTrans) return 1;
-            return 0;
-        });
-    }, [availableServices, selectedServiceCategory, serviceSearchQuery]);
+    }, [inRoomServices, selectedServiceCategory, serviceSearchQuery]);
 
     const handleAllocatedGuestFieldChange = (roomKey, guestIdx, field, value) => {
         setRoomingList((prev) =>
@@ -824,13 +865,22 @@ export default function CorporateBooking() {
             }
         });
 
-        // Tính tổng tiền dịch vụ đã chọn cho tất cả các phòng
+        // Tính tổng tiền dịch vụ đã chọn cho tất cả các phòng + Đưa đón sân bay cấp đoàn
         let servicesTotal = 0;
         roomingList.forEach((r) => {
             (r.services || []).forEach((s) => {
                 servicesTotal += Number(s.price || 0) * Number(s.quantity || 1);
             });
         });
+
+        let groupTransportCost = 0;
+        if (groupTransport.enabled && groupTransport.service_id) {
+            const selectedTransSvc = transportServices.find((s) => String(s.id) === String(groupTransport.service_id));
+            if (selectedTransSvc) {
+                groupTransportCost = Number(selectedTransSvc.price || 0) * Math.max(1, Number(groupTransport.quantity) || 1);
+                servicesTotal += groupTransportCost;
+            }
+        }
 
         const discount = discountPercent > 0 ? (subtotal * discountPercent) / 100 : 0;
         const total = Math.max(0, subtotal - discount + servicesTotal);
@@ -845,7 +895,7 @@ export default function CorporateBooking() {
             grandTotal: total,
             depositAmount: deposit
         };
-    }, [categories, selectedRooms, nights, discountPercent, roomingList, paymentOption, hotelSettings.group_deposit_percent]);
+    }, [categories, selectedRooms, nights, discountPercent, roomingList, groupTransport, transportServices, paymentOption, hotelSettings.group_deposit_percent]);
 
     // Handle room qty
     const handleRoomQtyChange = (catId, delta) => {
@@ -922,6 +972,40 @@ export default function CorporateBooking() {
             }))
         })).filter((r) => r.guests.length > 0 || (r.services && r.services.length > 0));
 
+        let groupTransportPayload = null;
+        if (groupTransport.enabled) {
+            const selectedTransSvc = transportServices.find((s) => String(s.id) === String(groupTransport.service_id));
+            if (!selectedTransSvc) {
+                setSubmitError('Vui lòng chọn loại xe đưa đón sân bay cho đoàn.');
+                return;
+            }
+            if (!(groupTransport.pickup_location || '').trim()) {
+                setSubmitError('Vui lòng nhập điểm đón / cổng đón cho chuyến xe của đoàn.');
+                return;
+            }
+            const effectivePickupTime = groupTransport.pickup_time || getDefaultTransportPickupTime(checkInDate);
+            const scheduleErr = validateScheduledDateTime(effectivePickupTime, {
+                checkOutDate,
+                isTransport: true,
+            });
+            if (scheduleErr) {
+                setSubmitError(scheduleErr);
+                return;
+            }
+            groupTransportPayload = {
+                service_id: Number(selectedTransSvc.id),
+                quantity: Math.max(1, Number(groupTransport.quantity) || 1),
+                request_time: new Date(effectivePickupTime).toISOString(),
+                transport_info: {
+                    trip_type: groupTransport.trip_type || 'pickup',
+                    flight_code: (groupTransport.flight_code || '').trim().toUpperCase(),
+                    pickup_location: (groupTransport.pickup_location || '').trim(),
+                    passengers: Math.max(1, Number(groupTransport.passengers) || totalRoomsCount * 2),
+                    luggage: (groupTransport.luggage || '').trim(),
+                },
+            };
+        }
+
         const payload = {
             group_name: groupName.trim() || `Đoàn khách ${leaderName.trim()}`,
             corporate_code: appliedPartner ? appliedPartner.corporate_code : null,
@@ -934,6 +1018,7 @@ export default function CorporateBooking() {
             check_out_date: checkOutDate,
             rooms: roomsPayload,
             rooming_list: roomingPayload,
+            ...(groupTransportPayload ? { group_transport: groupTransportPayload } : {}),
             payment_option: paymentOption,
             deposit_amount: depositAmount,
             billing_type: billingType,
@@ -1763,7 +1848,7 @@ export default function CorporateBooking() {
                                                         </div>
                                                     ) : (
                                                         <div className="text-[11px] text-slate-400 italic">
-                                                            Chưa chọn dịch vụ nào cho phòng này (như Buffet sáng, Spa, Minibar, Đưa đón sân bay...).
+                                                            Chưa chọn dịch vụ tại phòng nào (Ẩm thực, Đồ uống, Spa, Giặt ủi...). Riêng xe đưa đón sân bay chọn ở mục Đưa đón đoàn bên dưới.
                                                         </div>
                                                     )}
 
@@ -1797,7 +1882,7 @@ export default function CorporateBooking() {
                                                                         type="text"
                                                                         value={serviceSearchQuery}
                                                                         onChange={(e) => setServiceSearchQuery(e.target.value)}
-                                                                        placeholder="Tìm nhanh dịch vụ theo tên, tiện ích (Buffet, Spa, Xe, Giặt ủi...)"
+                                                                        placeholder="Tìm nhanh dịch vụ tại phòng (Ẩm thực, Đồ uống, Spa, Giặt ủi...)"
                                                                         className="w-full pl-8 pr-8 py-1.5 bg-white border border-slate-200 rounded-xl text-base sm:text-xs text-slate-800 placeholder:text-xs placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                                                     />
                                                                     <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -1824,13 +1909,10 @@ export default function CorporateBooking() {
                                                                                     : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                                                                             }`}
                                                                         >
-                                                                            Tất cả ({availableServices.length})
+                                                                            Tất cả ({inRoomServices.length})
                                                                         </button>
                                                                         {serviceCategories.map((cat) => {
-                                                                            const countInCat = availableServices.filter((s) => {
-                                                                                const isTrans = isCorpTransportService(s);
-                                                                                if (cat.isTransport) return isTrans;
-                                                                                if (isTrans) return false;
+                                                                            const countInCat = inRoomServices.filter((s) => {
                                                                                 return String(s.category_id || s.category?.id || '') === String(cat.id) || (s.category_name || s.category?.name) === cat.name;
                                                                             }).length;
                                                                             return (
@@ -1844,7 +1926,7 @@ export default function CorporateBooking() {
                                                                                             : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
                                                                                     }`}
                                                                                 >
-                                                                                    {cat.isTransport && <Car className="w-3 h-3 shrink-0" />}
+                                                                                    {renderCorpCategoryIcon(cat.name, cat.icon, 'w-3 h-3 shrink-0')}
                                                                                     <span>{cat.name}</span>
                                                                                     <span className="opacity-70 text-[10px]">({countInCat})</span>
                                                                                 </button>
@@ -1878,11 +1960,7 @@ export default function CorporateBooking() {
                                                                                             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded truncate max-w-[210px] sm:max-w-[140px] inline-flex items-center gap-1 ${
                                                                                                 isTransItem ? 'bg-sky-100/80 text-sky-800' : 'bg-slate-100 text-slate-600'
                                                                                             }`}>
-                                                                                                {isTransItem ? (
-                                                                                                    <Car className="w-2.5 h-2.5 text-sky-600 shrink-0" />
-                                                                                                ) : (
-                                                                                                    <Tag className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                                                                                                )}
+                                                                                                {renderCorpCategoryIcon(catDisplay, svcItem.category_icon, 'w-2.5 h-2.5 text-slate-400 shrink-0')}
                                                                                                 <span className="truncate">{catDisplay}</span>
                                                                                             </span>
                                                                                             {qtyInRoom > 0 && (
@@ -1960,6 +2038,207 @@ export default function CorporateBooking() {
                                     })}
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {/* ĐƯA ĐÓN SÂN BAY CẤP ĐOÀN (TÙY CHỌN — CÓ ĐẦY ĐỦ THÔNG TIN CHUYẾN BAY & GIỜ ĐÓN) */}
+                    {totalRoomsCount > 0 && transportServices.length > 0 && (
+                        <div className="bg-white rounded-3xl p-4 sm:p-8 border border-slate-200 shadow-md space-y-4">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="flex items-start gap-3">
+                                    <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
+                                        <Car className="w-5 h-5" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm sm:text-base font-black text-slate-900">
+                                            Đưa Đón Sân Bay Cho Đoàn <span className="text-xs font-semibold text-slate-400">(Tùy chọn)</span>
+                                        </h3>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                            Đặt xe đón/tiễn chung theo lịch bay của đoàn và cộng thẳng vào hợp đồng đoàn (Master Folio).
+                                        </p>
+                                    </div>
+                                </div>
+                                <label className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100/70 transition cursor-pointer select-none shrink-0 self-start sm:self-auto">
+                                    <input
+                                        type="checkbox"
+                                        checked={groupTransport.enabled}
+                                        onChange={(e) => {
+                                            const checked = e.target.checked;
+                                            const defaultPassengers = Math.max(
+                                                2,
+                                                roomingList.reduce((acc, r) => acc + Math.max(1, (r.guests || []).filter((g) => (g.full_name || '').trim()).length), 0) || totalRoomsCount * 2
+                                            );
+                                            setGroupTransport((prev) => ({
+                                                ...prev,
+                                                enabled: checked,
+                                                service_id: prev.service_id || String(transportServices[0]?.id || ''),
+                                                pickup_time: prev.pickup_time || getDefaultTransportPickupTime(checkInDate),
+                                                passengers: prev.passengers || defaultPassengers
+                                            }));
+                                        }}
+                                        className="w-4 h-4 rounded accent-sky-600 cursor-pointer"
+                                    />
+                                    <span className="text-xs font-bold text-sky-900">Đăng ký xe cho đoàn</span>
+                                </label>
+                            </div>
+
+                            {groupTransport.enabled && (() => {
+                                const selectedTransSvc = transportServices.find((s) => String(s.id) === String(groupTransport.service_id)) || transportServices[0];
+                                const maxVehicles = Math.min(10, Math.max(2, totalRoomsCount * 2));
+                                const totalVehiclePrice = Number(selectedTransSvc?.price || 0) * Math.max(1, Number(groupTransport.quantity) || 1);
+                                return (
+                                    <div className="pt-4 border-t border-slate-100 space-y-4 animate-in fade-in duration-150">
+                                        {/* Chọn loại xe & số chuyến */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                            <div className="sm:col-span-2">
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Loại xe đưa đón</label>
+                                                <div className="flex items-center gap-2.5">
+                                                    {selectedTransSvc && (
+                                                        <img
+                                                            src={selectedTransSvc.display_image || selectedTransSvc.image_url || selectedTransSvc.image || 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=200&q=80'}
+                                                            alt={selectedTransSvc.name}
+                                                            className="w-10 h-10 rounded-xl object-cover shrink-0 border border-sky-200 bg-slate-100"
+                                                        />
+                                                    )}
+                                                    <select
+                                                        value={groupTransport.service_id}
+                                                        onChange={(e) => setGroupTransport((prev) => ({ ...prev, service_id: e.target.value }))}
+                                                        className="flex-1 min-w-0 min-h-[42px] sm:min-h-0 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:border-sky-500"
+                                                    >
+                                                        {transportServices.map((svc) => (
+                                                            <option key={svc.id} value={String(svc.id)}>
+                                                                {svc.name} — {formatCurrency(svc.price)} / chuyến
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                                    Số xe / chuyến <span className="font-normal text-slate-400">(tối đa {maxVehicles})</span>
+                                                </label>
+                                                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setGroupTransport((prev) => ({ ...prev, quantity: Math.max(1, (Number(prev.quantity) || 1) - 1) }))}
+                                                        className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-black flex items-center justify-center cursor-pointer"
+                                                    >
+                                                        -
+                                                    </button>
+                                                    <span className="text-xs font-black text-slate-900 tabular-nums">
+                                                        {groupTransport.quantity} chuyến
+                                                    </span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setGroupTransport((prev) => ({ ...prev, quantity: Math.min(maxVehicles, (Number(prev.quantity) || 1) + 1) }))}
+                                                        className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-black flex items-center justify-center cursor-pointer"
+                                                    >
+                                                        +
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Chi tiết hành trình */}
+                                        <div className="p-4 bg-sky-50/50 border border-sky-200/80 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Chiều di chuyển</label>
+                                                <select
+                                                    value={groupTransport.trip_type}
+                                                    onChange={(e) => {
+                                                        const nextType = e.target.value;
+                                                        setGroupTransport((prev) => ({
+                                                            ...prev,
+                                                            trip_type: nextType,
+                                                            pickup_location: nextType === 'dropoff'
+                                                                ? 'Sảnh chính Khách sạn'
+                                                                : (prev.pickup_location === 'Sảnh chính Khách sạn' || !prev.pickup_location
+                                                                    ? 'Sân bay Quốc tế Đà Nẵng'
+                                                                    : prev.pickup_location)
+                                                        }));
+                                                    }}
+                                                    className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-sky-500"
+                                                >
+                                                    <option value="pickup">Đón Sân bay / Ga → Khách sạn</option>
+                                                    <option value="dropoff">Tiễn Khách sạn → Sân bay / Ga</option>
+                                                    <option value="round_trip">Khứ hồi (Đón &amp; Tiễn)</option>
+                                                </select>
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                                                    <Plane className="w-3 h-3 text-sky-600" />
+                                                    <span>Mã chuyến bay / Mã tàu</span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={groupTransport.flight_code}
+                                                    onChange={(e) => setGroupTransport((prev) => ({ ...prev, flight_code: e.target.value.toUpperCase() }))}
+                                                    placeholder="VD: VN123, VJ620..."
+                                                    className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-mono font-bold uppercase text-slate-900 focus:outline-none focus:border-sky-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Ngày giờ đón dự kiến</label>
+                                                <input
+                                                    type="datetime-local"
+                                                    value={groupTransport.pickup_time || getDefaultTransportPickupTime(checkInDate)}
+                                                    min={formatLocalDateTimeInput(new Date())}
+                                                    max={checkOutDate ? `${String(checkOutDate).split('T')[0]}T23:59` : undefined}
+                                                    onChange={(e) => setGroupTransport((prev) => ({ ...prev, pickup_time: e.target.value }))}
+                                                    className="w-full min-w-0 max-w-full appearance-none min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-sky-500"
+                                                />
+                                            </div>
+
+                                            <div className="sm:col-span-2">
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center gap-1">
+                                                    <MapPin className="w-3 h-3 text-sky-600" />
+                                                    <span>Điểm đón / Cổng đón <span className="text-rose-500">*</span></span>
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={groupTransport.pickup_location}
+                                                    onChange={(e) => setGroupTransport((prev) => ({ ...prev, pickup_location: e.target.value }))}
+                                                    placeholder="VD: Cổng đến Quốc nội - Sân bay Quốc tế Đà Nẵng"
+                                                    className="w-full min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">Số khách &amp; Hành lý</label>
+                                                <div className="flex items-center gap-2">
+                                                    <input
+                                                        type="number"
+                                                        min={1}
+                                                        max={100}
+                                                        value={groupTransport.passengers}
+                                                        onChange={(e) => setGroupTransport((prev) => ({ ...prev, passengers: Math.max(1, Number(e.target.value) || 1) }))}
+                                                        className="w-16 min-h-[42px] sm:min-h-0 px-2.5 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-bold text-slate-900 text-center focus:outline-none focus:border-sky-500"
+                                                        title="Số hành khách"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={groupTransport.luggage}
+                                                        onChange={(e) => setGroupTransport((prev) => ({ ...prev, luggage: e.target.value }))}
+                                                        placeholder="VD: 6 vali lớn..."
+                                                        className="flex-1 min-w-0 min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs text-slate-800 focus:outline-none focus:border-sky-500"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs pt-1">
+                                            <p className="text-[11px] text-slate-500 italic">
+                                                * Nếu có thành viên / phòng VIP bay giờ riêng, sau khi đặt đoàn xong vẫn có thể đặt thêm chuyến xe lẻ tại mục Dịch vụ.
+                                            </p>
+                                            <div className="font-black text-sky-700 whitespace-nowrap shrink-0 tabular-nums">
+                                                Phí đưa đón đoàn: +{formatCurrency(totalVehiclePrice)}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                         </div>
                     )}
 

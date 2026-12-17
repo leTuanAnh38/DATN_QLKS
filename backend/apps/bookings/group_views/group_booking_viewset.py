@@ -498,6 +498,52 @@ class GroupBookingViewSet(GroupBookingStayMixin, viewsets.ModelViewSet):
             if total_rooms_count == 0:
                 return Response({'success': False, 'message': 'Vui lòng chọn số lượng phòng hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
 
+            # 4.1. Xử lý dịch vụ Đưa đón sân bay cấp ĐOÀN (group_transport - tùy chọn)
+            group_transport_entry = None
+            raw_group_transport = data.get('group_transport')
+            if isinstance(raw_group_transport, dict) and raw_group_transport.get('service_id'):
+                from ...services.transport_utils import is_transport_service_item, extract_transport_payload, embed_transport_info
+                from ...services.schedule_utils import parse_and_validate_request_time
+
+                gt_svc_id = raw_group_transport.get('service_id')
+                gt_svc = ServiceItem.objects.select_related('category').filter(pk=gt_svc_id, is_active=True).first()
+                if not gt_svc or not is_transport_service_item(gt_svc):
+                    return Response({
+                        'success': False,
+                        'message': 'Dịch vụ đưa đón sân bay được chọn không tồn tại hoặc không thuộc nhóm vận chuyển.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+                try:
+                    gt_qty = int(raw_group_transport.get('quantity', 1))
+                except (ValueError, TypeError):
+                    return Response({'success': False, 'message': 'Số lượng xe đưa đón không hợp lệ.'}, status=status.HTTP_400_BAD_REQUEST)
+                if gt_qty < 1 or gt_qty > 20:
+                    return Response({'success': False, 'message': 'Số lượng xe đưa đón cho đoàn phải từ 1 đến 20 chuyến.'}, status=status.HTTP_400_BAD_REQUEST)
+
+                raw_gt_rt = raw_group_transport.get('request_time')
+                validated_gt_rt, gt_rt_err = parse_and_validate_request_time(
+                    raw_gt_rt,
+                    check_out_date=check_out,
+                )
+                if gt_rt_err:
+                    return Response({'success': False, 'message': gt_rt_err}, status=status.HTTP_400_BAD_REQUEST)
+
+                gt_transport_info = extract_transport_payload(raw_group_transport)
+                gt_unit_price = Decimal(str(gt_svc.price or 0))
+                gt_total_price = gt_unit_price * Decimal(str(gt_qty))
+
+                group_transport_entry = {
+                    'service': gt_svc,
+                    'quantity': gt_qty,
+                    'unit_price': gt_unit_price,
+                    'total_price': gt_total_price,
+                    'request_time': validated_gt_rt,
+                    'transport_info': gt_transport_info,
+                    'embed_fn': embed_transport_info,
+                }
+                total_services_amount += gt_total_price
+                total_group_amount += gt_total_price
+
             # Tính tiền đặt cọc quy định theo 2 lựa chọn thanh toán:
             # - 'DEPOSIT_PERCENT': Đặt cọc theo tỷ lệ quy định hệ thống (mặc định 50%)
             # - 'FULL': Thanh toán toàn bộ 100% tổng đơn
@@ -640,6 +686,48 @@ class GroupBookingViewSet(GroupBookingStayMixin, viewsets.ModelViewSet):
                     )
 
                 created_sub_bookings.append(single_booking)
+
+            # 6.1. Gắn dịch vụ Đưa đón sân bay cấp ĐOÀN (nếu có) vào đơn phòng đại diện của đoàn
+            if group_transport_entry and created_sub_bookings:
+                lead_booking = created_sub_bookings[0]
+                gt_svc = group_transport_entry['service']
+                gt_req_time = group_transport_entry['request_time']
+                if not gt_req_time:
+                    try:
+                        naive_dt = datetime.combine(check_in, datetime.min.time().replace(hour=13))
+                        gt_req_time = timezone.make_aware(naive_dt)
+                    except Exception:
+                        gt_req_time = timezone.now()
+
+                gt_base_note = f"Xe đưa đón sân bay cho đoàn #{group_booking.group_code} ({group_booking.group_name})"
+                if group_transport_entry['transport_info']:
+                    gt_base_note = group_transport_entry['embed_fn'](
+                        gt_base_note,
+                        group_transport_entry['transport_info'],
+                        merge_existing=False,
+                    )
+
+                ServiceRequest.objects.create(
+                    booking=lead_booking,
+                    service=gt_svc,
+                    quantity=group_transport_entry['quantity'],
+                    unit_price=group_transport_entry['unit_price'],
+                    total_price=group_transport_entry['total_price'],
+                    status='pending',
+                    is_paid=is_deposit_paid,
+                    note=gt_base_note,
+                    request_time=gt_req_time,
+                    is_scheduled=True,
+                )
+                BookingExtraService.objects.create(
+                    booking=lead_booking,
+                    service_name=f"{gt_svc.name} [Đặt kèm đoàn]",
+                    quantity=group_transport_entry['quantity'],
+                    price=group_transport_entry['unit_price'],
+                    is_paid=is_deposit_paid,
+                )
+                lead_booking.total_amount = Decimal(str(lead_booking.total_amount or 0)) + group_transport_entry['total_price']
+                lead_booking.save(update_fields=['total_amount'])
 
             # 7. Tạo Master Invoice cho toàn đoàn (chi tiết tiền phòng, dịch vụ, chiết khấu)
             is_full_payment = (payment_option in ['FULL', '100', 'ALL'])

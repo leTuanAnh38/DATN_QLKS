@@ -1120,6 +1120,92 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(grp_data['incidentals_total'], 180000.0)
         self.assertEqual(grp_data['deposit_status'], 'Đã thanh toán 100%')
 
+    # Kiểm tra đặt đoàn kèm xe đưa đón sân bay cấp đoàn (group_transport): lưu transport_info, cộng Master Invoice và chặn giờ quá khứ
+    def test_group_booking_with_group_level_transport_stores_info_and_blocks_past_time(self):
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+        from ..services.transport_utils import parse_transport_info
+        from ..rooms.models import Room
+
+        for num in ['401', '402']:
+            Room.objects.create(room_number=num, category=self.cat_std, floor=4, status='available')
+
+        cat_transport = ServiceCategory.objects.create(name='Đưa đón & Vận chuyển')
+        shuttle = ServiceItem.objects.create(
+            category=cat_transport,
+            name='Xe Maybach Đưa Đón Sân Bay',
+            price=Decimal('500000'),
+            is_active=True,
+        )
+
+        c_in = self.today + timedelta(days=3)
+        c_out = c_in + timedelta(days=2)
+        base_payload = {
+            'group_name': 'Đoàn Công ty MICE Test',
+            'leader_name': 'Nguyễn Văn Trưởng Đoàn',
+            'leader_phone': '0905111222',
+            'leader_email': 'leader_mice@example.com',
+            'check_in_date': c_in.strftime('%Y-%m-%d'),
+            'check_out_date': c_out.strftime('%Y-%m-%d'),
+            'rooms': [{'category_id': self.cat_std.id, 'quantity': 2}],
+            'payment_option': 'DEPOSIT_50',
+        }
+
+        self.client.force_authenticate(user=self.leader)
+
+        # 1. Giờ đón xe trong quá khứ -> bị chặn 400
+        past_payload = {
+            **base_payload,
+            'group_transport': {
+                'service_id': shuttle.id,
+                'quantity': 1,
+                'request_time': (timezone.now() - timedelta(hours=2)).isoformat(),
+                'transport_info': {
+                    'trip_type': 'pickup',
+                    'flight_code': 'vn789',
+                    'pickup_location': 'Sân bay Quốc tế Đà Nẵng',
+                    'passengers': 4,
+                },
+            },
+        }
+        res_past = self.client.post('/api/bookings/groups/', past_payload, format='json')
+        self.assertEqual(res_past.status_code, 400)
+
+        # 2. Giờ đón xe hợp lệ (2 chuyến x 500k = 1,000,000đ) -> tạo thành công 201 và lưu đủ transport_info
+        valid_pickup = timezone.now() + timedelta(days=3)
+        valid_payload = {
+            **base_payload,
+            'group_transport': {
+                'service_id': shuttle.id,
+                'quantity': 2,
+                'request_time': valid_pickup.isoformat(),
+                'transport_info': {
+                    'trip_type': 'pickup',
+                    'flight_code': 'vn789',
+                    'pickup_location': 'Cổng đến Quốc nội - Sân bay Đà Nẵng',
+                    'passengers': 4,
+                    'luggage': '4 vali lớn',
+                },
+            },
+        }
+        res_ok = self.client.post('/api/bookings/groups/', valid_payload, format='json')
+        self.assertEqual(res_ok.status_code, 201)
+        group_id = res_ok.data['group_booking']['id']
+        group = GroupBooking.objects.get(pk=group_id)
+
+        # 2 phòng x 2 đêm x 1,000,000 = 4,000,000 + 2 chuyến xe x 500,000 = 5,000,000
+        self.assertEqual(group.total_amount, Decimal('5000000'))
+        self.assertEqual(group.master_invoice.service_charge, Decimal('1000000'))
+        self.assertEqual(group.master_invoice.total_amount, Decimal('5000000'))
+
+        sr = ServiceRequest.objects.filter(booking__group_booking=group, service=shuttle).first()
+        self.assertIsNotNone(sr)
+        self.assertEqual(sr.quantity, 2)
+        self.assertTrue(sr.is_scheduled)
+        t_info = parse_transport_info(sr.note)
+        self.assertEqual(t_info['flight_code'], 'VN789')
+        self.assertEqual(t_info['trip_type'], 'pickup')
+        self.assertEqual(t_info['passengers'], 4)
+
     # Kiểm tra đơn đoàn chưa cọc quá hạn HotelSetting.auto_cancel_minutes sẽ tự hủy & nhả phòng, còn đoàn đã cọc không bị ảnh hưởng
     def test_overdue_tentative_group_auto_cancels_by_hotel_setting_and_releases_rooms(self):
         from ..bookings.models import HotelSetting
@@ -1277,6 +1363,157 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(res_detail.status_code, 200)
         self.assertEqual(res_detail.data['refunded_amount'], 2500000.0)
         self.assertEqual(res_detail.data['refund_bank_info']['summary'], 'MB Bank - 0987654321 - NGUYEN LEADER')
+
+    # Kiểm tra Walk-in và Đặt trước (Phone/Zalo) lưu đầy đủ transport_info + request_time và chặn giờ đón trong quá khứ
+    def test_walk_in_and_advance_reservation_support_transport_info_and_block_past_time(self):
+        from ..services.transport_utils import parse_transport_info
+
+        admin = User.objects.create_user(
+            username='admin_walkin_transport',
+            email='admin_walkin_transport@example.com',
+            password='Password123!',
+            role='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        room = Room.objects.create(room_number='801', floor=8, category=self.cat_std, status='available')
+        transport_cat = ServiceCategory.objects.create(
+            name='Đưa đón & Vận chuyển',
+            icon='car',
+        )
+        car_svc = ServiceItem.objects.create(
+            category=transport_cat,
+            name='Đưa Đón Sân Bay Bằng Xe Maybach',
+            price=Decimal('500000'),
+            is_active=True,
+        )
+
+        self.client.force_authenticate(user=admin)
+        tomorrow = self.today + timedelta(days=1)
+        future_rt = (timezone.now() + timedelta(hours=3)).isoformat()
+        past_rt = (timezone.now() - timedelta(hours=2)).isoformat()
+
+        # 1. Walk-in với giờ đón ở quá khứ -> 400 (và không tạo booking rác)
+        res_bad = self.client.post(
+            '/api/bookings/walk-in/',
+            {
+                'guest_name': 'Khách Walkin Quá Khứ',
+                'guest_phone': '0911000111',
+                'identity_card': '048099001111',
+                'room_id': room.id,
+                'check_out_date': tomorrow.isoformat(),
+                'services': [{
+                    'service_id': car_svc.id,
+                    'quantity': 1,
+                    'request_time': past_rt,
+                    'transport_info': {'trip_type': 'dropoff', 'flight_code': 'VN111'},
+                }],
+            },
+            format='json',
+        )
+        self.assertEqual(res_bad.status_code, 400)
+        self.assertEqual(Booking.objects.filter(identity_card='048099001111').count(), 0)
+
+        # 2. Walk-in hợp lệ với xe tiễn sân bay -> lưu transport_info + is_scheduled=True + cộng tiền vào Invoice
+        res_walkin = self.client.post(
+            '/api/bookings/walk-in/',
+            {
+                'guest_name': 'Khách Walkin Hợp Lệ',
+                'guest_phone': '0911000222',
+                'identity_card': '048099002222',
+                'room_id': room.id,
+                'check_out_date': tomorrow.isoformat(),
+                'services': [{
+                    'service_id': car_svc.id,
+                    'quantity': 1,
+                    'request_time': future_rt,
+                    'note': 'Tiễn ra sân bay',
+                    'transport_info': {
+                        'trip_type': 'dropoff',
+                        'flight_code': 'VN156',
+                        'pickup_location': 'Sảnh chính Khách sạn TA Đà Nẵng',
+                        'passengers': 2,
+                        'luggage': '3 kiện',
+                    },
+                }],
+            },
+            format='json',
+        )
+        self.assertEqual(res_walkin.status_code, 201)
+        walkin_bk_id = res_walkin.data['booking']['id']
+        walkin_sr = ServiceRequest.objects.get(booking_id=walkin_bk_id, service=car_svc)
+        self.assertTrue(walkin_sr.is_scheduled)
+        t_info = parse_transport_info(walkin_sr.note)
+        self.assertEqual(t_info['trip_type'], 'dropoff')
+        self.assertEqual(t_info['flight_code'], 'VN156')
+        self.assertEqual(t_info['passengers'], 2)
+
+        # 3. Advance reservation hợp lệ với xe đón sân bay
+        adv_in = self.today + timedelta(days=3)
+        adv_out = adv_in + timedelta(days=2)
+        adv_rt = (timezone.now() + timedelta(days=3)).isoformat()
+        res_adv = self.client.post(
+            '/api/bookings/advance-reservation/',
+            {
+                'guest_name': 'Khách Đặt Trước Zalo',
+                'guest_phone': '0911000333',
+                'identity_card': '048099003333',
+                'category_id': self.cat_std.id,
+                'check_in_date': adv_in.isoformat(),
+                'check_out_date': adv_out.isoformat(),
+                'services': [{
+                    'service_id': car_svc.id,
+                    'quantity': 2,
+                    'request_time': adv_rt,
+                    'note': 'Đón sân bay 2 chuyến',
+                    'transport_info': {
+                        'trip_type': 'pickup',
+                        'flight_code': 'VJ628',
+                        'pickup_location': 'Sân bay Quốc tế Đà Nẵng (DAD)',
+                        'passengers': 4,
+                        'luggage': '4 kiện',
+                    },
+                }],
+            },
+            format='json',
+        )
+        self.assertEqual(res_adv.status_code, 201)
+        adv_bk_id = res_adv.data['booking']['id']
+        adv_sr = ServiceRequest.objects.get(booking_id=adv_bk_id, service=car_svc)
+        self.assertTrue(adv_sr.is_scheduled)
+        adv_t_info = parse_transport_info(adv_sr.note)
+        self.assertEqual(adv_t_info['trip_type'], 'pickup')
+        self.assertEqual(adv_t_info['flight_code'], 'VJ628')
+        self.assertEqual(adv_sr.total_price, Decimal('1000000'))
+
+        # 4. Lễ tân thêm dịch vụ đưa đón vào đơn hiện có qua add-extra-service -> lưu đầy đủ transport_info
+        res_extra = self.client.post(
+            f'/api/bookings/{walkin_bk_id}/add-extra-service/',
+            {
+                'service_id': car_svc.id,
+                'quantity': 1,
+                'service_status': 'pending',
+                'is_scheduled': True,
+                'request_time': future_rt,
+                'note': 'Khách gọi lễ tân đặt thêm xe tiễn',
+                'transport_info': {
+                    'trip_type': 'dropoff',
+                    'flight_code': 'QH102',
+                    'pickup_location': 'Sảnh chính Khách sạn TA Đà Nẵng',
+                    'passengers': 2,
+                    'luggage': '2 kiện',
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(res_extra.status_code, 201)
+        extra_sr = ServiceRequest.objects.filter(booking_id=walkin_bk_id, service=car_svc).order_by('-id').first()
+        self.assertIsNotNone(extra_sr)
+        self.assertTrue(extra_sr.is_scheduled)
+        extra_t_info = parse_transport_info(extra_sr.note)
+        self.assertEqual(extra_t_info['trip_type'], 'dropoff')
+        self.assertEqual(extra_t_info['flight_code'], 'QH102')
+
 
 
 

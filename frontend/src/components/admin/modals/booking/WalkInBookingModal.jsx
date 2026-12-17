@@ -22,11 +22,73 @@ import {
     BellRing,
     Moon,
     Search,
-    Tag
+    Tag,
+    Car,
+    Plane,
+    MapPin,
+    Utensils,
+    Coffee,
+    Shirt
 } from 'lucide-react';
 import roomService from '../../../../services/roomService';
 import { bookingService } from '../../../../services/bookingService';
 import { hotelService } from '../../../../services/hotelService';
+import { resolveMediaUrl } from '../../../../utils/mediaUrl';
+import {
+    formatLocalDateTimeInput,
+    validateScheduledDateTime
+} from '../../../../utils/scheduleValidation';
+
+const FALLBACK_ROOM_THUMB = 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=400&q=80';
+const FALLBACK_SERVICE_THUMB = 'https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=200&q=80';
+
+const isTransportServiceItem = (svc) => {
+    if (!svc) return false;
+    const text = `${svc.category_name || svc.category?.name || ''} ${svc.name || ''}`.toLowerCase();
+    return ['đưa đón', 'vận chuyển', 'sân bay', 'limousine', 'maybach', 'taxi', 'shuttle', 'airport', 'transport', 'xe đưa', 'xe đón'].some((kw) => text.includes(kw));
+};
+
+const renderServiceCategoryIcon = (name = '', icon = '', className = 'w-3 h-3 shrink-0') => {
+    const txt = `${name || ''} ${icon || ''}`.toLowerCase();
+    if (['xe', 'sân bay', 'đưa đón', 'vận chuyển', 'car', 'transport'].some((k) => txt.includes(k))) {
+        return <Car className={className} />;
+    }
+    if (['ẩm thực', 'món', 'ăn', 'dining', 'food', 'buffet'].some((k) => txt.includes(k))) {
+        return <Utensils className={className} />;
+    }
+    if (['đồ uống', 'trà', 'bar', 'drink', 'coffee', 'rượu'].some((k) => txt.includes(k))) {
+        return <Coffee className={className} />;
+    }
+    if (['spa', 'thư giãn', 'massage', 'trị liệu', 'wellness'].some((k) => txt.includes(k))) {
+        return <Sparkles className={className} />;
+    }
+    if (['giặt', 'ủi', 'tiện ích', 'laundry', 'shirt'].some((k) => txt.includes(k))) {
+        return <Shirt className={className} />;
+    }
+    return <Tag className={className} />;
+};
+
+const getServiceThumb = (svc) =>
+    resolveMediaUrl(svc?.display_image || svc?.image_url || svc?.image, FALLBACK_SERVICE_THUMB);
+
+const getCategoryThumb = (cat) => {
+    if (!cat) return FALLBACK_ROOM_THUMB;
+    const raw =
+        cat.feature_image ||
+        cat.images?.find((img) => img.is_feature)?.image_url ||
+        cat.images?.[0]?.image_url ||
+        cat.images?.[0]?.image ||
+        cat.image_url ||
+        cat.image;
+    return resolveMediaUrl(raw, FALLBACK_ROOM_THUMB);
+};
+
+const buildDefaultTransportDatetime = (dateStr, hourStr = '13:00') => {
+    const minStr = formatLocalDateTimeInput(new Date(Date.now() + 15 * 60 * 1000));
+    if (!dateStr) return minStr;
+    const candidate = `${dateStr}T${hourStr}`;
+    return candidate >= minStr ? candidate : minStr;
+};
 
 // Helper format date DD/MM/YYYY
 const formatDateDisplay = (dateStr) => {
@@ -41,6 +103,7 @@ const formatDateDisplay = (dateStr) => {
 };
 
 // Component Chọn Dịch Vụ Đặt Kèm cho Modal Tiếp Đón Khách (Walk-in & Đặt phòng trước)
+// Lưu ý: Không hiển thị nhóm Đưa đón sân bay ở đây (đã tách thành mục Đưa Đón Sân Bay riêng bên dưới)
 function WalkInServicePicker({
     serviceCatalog = [],
     selectedServices = [],
@@ -49,19 +112,18 @@ function WalkInServicePicker({
     onToggleExpand,
     accentColor = 'indigo'
 }) {
-    const [selectedServiceId, setSelectedServiceId] = useState('');
-    const [quantity, setQuantity] = useState(1);
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
 
-    // Danh sách các danh mục dịch vụ duy nhất
+    // Danh sách các danh mục dịch vụ duy nhất (kèm icon)
     const categories = useMemo(() => {
         const catMap = new Map();
         serviceCatalog.forEach((s) => {
             const catName = s.category_name || s.category?.name || 'Tiện ích';
             const catId = String(s.category_id || s.category?.id || catName);
+            const catIcon = s.category_icon || s.category?.icon || '';
             if (!catMap.has(catId)) {
-                catMap.set(catId, { id: catId, name: catName });
+                catMap.set(catId, { id: catId, name: catName, icon: catIcon });
             }
         });
         return Array.from(catMap.values());
@@ -90,39 +152,16 @@ function WalkInServicePicker({
         });
     }, [serviceCatalog, selectedCategory, searchQuery]);
 
-    const handleAdd = () => {
-        if (!selectedServiceId) return;
-        const item = serviceCatalog.find((s) => String(s.id) === String(selectedServiceId));
-        if (!item) return;
-
-        const existingIdx = selectedServices.findIndex((s) => String(s.service_id) === String(selectedServiceId));
-        let updated;
-        if (existingIdx >= 0) {
-            updated = [...selectedServices];
-            updated[existingIdx].quantity += Number(quantity) || 1;
-        } else {
-            updated = [
-                ...selectedServices,
-                {
-                    service_id: item.id,
-                    name: item.name,
-                    price: Number(item.price || 0),
-                    quantity: Number(quantity) || 1
-                }
-            ];
-        }
-        onChangeServices(updated);
-        setSelectedServiceId('');
-        setQuantity(1);
-    };
-
     const handleQuickAdd = (item) => {
         if (!item) return;
         const existingIdx = selectedServices.findIndex((s) => String(s.service_id) === String(item.id));
         let updated;
         if (existingIdx >= 0) {
             updated = [...selectedServices];
-            updated[existingIdx].quantity += 1;
+            updated[existingIdx] = {
+                ...updated[existingIdx],
+                quantity: (Number(updated[existingIdx].quantity) || 1) + 1
+            };
         } else {
             updated = [
                 ...selectedServices,
@@ -130,6 +169,8 @@ function WalkInServicePicker({
                     service_id: item.id,
                     name: item.name,
                     price: Number(item.price || 0),
+                    unit: item.unit || 'suất',
+                    image: getServiceThumb(item),
                     quantity: 1
                 }
             ];
@@ -148,7 +189,7 @@ function WalkInServicePicker({
         if (newQty <= 0) {
             handleRemove(index);
         } else {
-            updated[index].quantity = newQty;
+            updated[index] = { ...updated[index], quantity: newQty };
             onChangeServices(updated);
         }
     };
@@ -164,6 +205,9 @@ function WalkInServicePicker({
     const textColor = isEmerald ? 'text-emerald-800' : 'text-indigo-800';
     const badgeColor = isEmerald ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-indigo-100 text-indigo-800 border-indigo-300';
     const btnColor = isEmerald ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700';
+    const activePillColor = isEmerald ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-indigo-600 text-white border-indigo-600';
+    const selectedRing = isEmerald ? 'border-emerald-300 bg-emerald-50/40' : 'border-indigo-300 bg-indigo-50/40';
+    const qtyBadge = isEmerald ? 'bg-emerald-100 text-emerald-700' : 'bg-indigo-100 text-indigo-700';
 
     return (
         <div className={`rounded-xl border ${borderColor} overflow-hidden bg-white text-xs`}>
@@ -198,7 +242,7 @@ function WalkInServicePicker({
                             type="text"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            placeholder="Tìm nhanh món ăn, spa, xe đón... (VD: bò, tôm, massage, xe...)"
+                            placeholder="Tìm món ăn, đồ uống, spa, giặt ủi..."
                             className="w-full pl-8 pr-7 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs"
                         />
                         <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -214,16 +258,16 @@ function WalkInServicePicker({
                         )}
                     </div>
 
-                    {/* Bộ lọc theo nhóm danh mục dịch vụ (Pills) */}
+                    {/* Bộ lọc theo nhóm danh mục dịch vụ (Pills + Lucide Icons) */}
                     {categories.length > 1 && (
-                        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 text-[10px] no-scrollbar">
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 text-[10px] no-scrollbar">
                             <button
                                 type="button"
                                 onClick={() => setSelectedCategory('all')}
-                                className={`px-2 py-0.5 rounded-full font-bold transition whitespace-nowrap cursor-pointer ${
+                                className={`px-2.5 py-1 rounded-full font-bold transition whitespace-nowrap cursor-pointer border ${
                                     selectedCategory === 'all'
-                                        ? (isEmerald ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white')
-                                        : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                                        ? activePillColor
+                                        : 'bg-white text-slate-600 hover:bg-slate-100 border-slate-200'
                                 }`}
                             >
                                 Tất cả ({serviceCatalog.length})
@@ -232,111 +276,119 @@ function WalkInServicePicker({
                                 const countInCat = serviceCatalog.filter(
                                     (s) => String(s.category_id || s.category?.id || '') === String(cat.id) || (s.category_name || s.category?.name) === cat.name
                                 ).length;
+                                const isActive = selectedCategory === cat.id;
                                 return (
                                     <button
                                         key={cat.id}
                                         type="button"
-                                        onClick={() => setSelectedCategory(selectedCategory === cat.id ? 'all' : cat.id)}
-                                        className={`px-2 py-0.5 rounded-full font-bold transition whitespace-nowrap cursor-pointer ${
-                                            selectedCategory === cat.id
-                                                ? (isEmerald ? 'bg-emerald-600 text-white' : 'bg-indigo-600 text-white')
-                                                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                                        onClick={() => setSelectedCategory(isActive ? 'all' : cat.id)}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold transition whitespace-nowrap cursor-pointer border ${
+                                            isActive
+                                                ? activePillColor
+                                                : 'bg-white text-slate-600 hover:bg-slate-100 border-slate-200'
                                         }`}
                                     >
-                                        {cat.name} ({countInCat})
+                                        {renderServiceCategoryIcon(cat.name, cat.icon, 'w-3 h-3 shrink-0')}
+                                        <span>{cat.name} ({countInCat})</span>
                                     </button>
                                 );
                             })}
                         </div>
                     )}
 
-                    {/* Gợi ý kết quả tìm kiếm nhanh 1-click (khi người dùng gõ từ khóa và có <= 4 kết quả) */}
-                    {searchQuery.trim() && filteredCatalog.length > 0 && filteredCatalog.length <= 4 && (
-                        <div className="space-y-1 bg-white p-2 rounded-lg border border-slate-200 shadow-2xs">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                                Gợi ý kết quả tìm kiếm ({filteredCatalog.length}):
-                            </span>
-                            <div className="space-y-1">
-                                {filteredCatalog.map((s) => (
-                                    <div key={s.id} className="flex items-center justify-between p-1.5 rounded-md hover:bg-slate-50 transition border border-slate-100">
-                                        <div className="min-w-0 flex-1 pr-2">
-                                            <div className="font-bold text-slate-800 text-xs truncate">{s.name}</div>
-                                            <div className="text-[10px] text-amber-600 font-semibold font-mono">
-                                                {Number(s.price || 0).toLocaleString('vi-VN')} đ
-                                                {s.category_name || s.category?.name ? ` • ${s.category_name || s.category?.name}` : ''}
+                    {/* Danh sách thẻ dịch vụ có ảnh thumbnail (thay cho select dễ bị cắt chữ) */}
+                    {filteredCatalog.length === 0 ? (
+                        <div className="py-4 text-center text-[11px] text-slate-400 bg-white rounded-lg border border-dashed border-slate-200">
+                            Không tìm thấy dịch vụ phù hợp.
+                        </div>
+                    ) : (
+                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                            {filteredCatalog.map((s) => {
+                                const existing = selectedServices.find((x) => String(x.service_id) === String(s.id));
+                                const catName = s.category_name || s.category?.name || 'Dịch vụ';
+                                const catIcon = s.category_icon || s.category?.icon || '';
+                                return (
+                                    <div
+                                        key={s.id}
+                                        className={`flex items-center justify-between gap-2 p-2 rounded-lg border transition bg-white ${
+                                            existing ? selectedRing : 'border-slate-200/80 hover:border-slate-300'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                            <img
+                                                src={getServiceThumb(s)}
+                                                alt={s.name}
+                                                onError={(e) => {
+                                                    e.currentTarget.onerror = null;
+                                                    e.currentTarget.src = FALLBACK_SERVICE_THUMB;
+                                                }}
+                                                className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="font-bold text-slate-800 text-xs truncate">
+                                                        {s.name}
+                                                    </span>
+                                                    {existing && (
+                                                        <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${qtyBadge}`}>
+                                                            x{existing.quantity}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1.5 mt-0.5 text-[10px]">
+                                                    <span className="inline-flex items-center gap-1 text-slate-500 truncate">
+                                                        {renderServiceCategoryIcon(catName, catIcon, 'w-2.5 h-2.5 shrink-0')}
+                                                        <span className="truncate">{catName}</span>
+                                                    </span>
+                                                    <span className="text-slate-300">•</span>
+                                                    <span className="text-amber-700 font-bold font-mono shrink-0">
+                                                        {Number(s.price || 0).toLocaleString('vi-VN')}đ/{s.unit || 'suất'}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
                                         <button
                                             type="button"
                                             onClick={() => handleQuickAdd(s)}
-                                            className={`px-2.5 py-1 text-white font-bold text-[11px] rounded-md transition cursor-pointer flex items-center gap-1 active:scale-95 ${btnColor}`}
+                                            className={`px-2.5 py-1.5 text-white font-bold text-[11px] rounded-lg transition cursor-pointer flex items-center gap-1 shrink-0 active:scale-95 ${btnColor}`}
                                         >
                                             <Plus className="w-3 h-3" />
-                                            <span>Thêm (+1)</span>
+                                            <span>{existing ? '+1' : 'Thêm'}</span>
                                         </button>
                                     </div>
-                                ))}
-                            </div>
+                                );
+                            })}
                         </div>
                     )}
 
-                    {/* Hàng chọn dịch vụ dropdown & chọn số lượng */}
-                    <div className="flex gap-2 items-center">
-                        <select
-                            value={selectedServiceId}
-                            onChange={(e) => setSelectedServiceId(e.target.value)}
-                            className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                        >
-                            <option value="">
-                                {filteredCatalog.length === 0
-                                    ? '-- Không tìm thấy dịch vụ phù hợp --'
-                                    : searchQuery.trim() || selectedCategory !== 'all'
-                                        ? `-- Kết quả lọc: ${filteredCatalog.length} dịch vụ --`
-                                        : `-- Chọn dịch vụ / món từ menu (${serviceCatalog.length}) --`}
-                            </option>
-                            {filteredCatalog.map((s) => (
-                                <option key={s.id} value={s.id}>
-                                    {s.category_name || s.category?.name ? `[${s.category_name || s.category?.name}] ` : ''}
-                                    {s.name} ({Number(s.price || 0).toLocaleString('vi-VN')} đ)
-                                </option>
-                            ))}
-                        </select>
-                        <input
-                            type="number"
-                            min="1"
-                            max="99"
-                            value={quantity}
-                            onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                            className="w-14 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-center font-bold"
-                            title="Số lượng"
-                        />
-                        <button
-                            type="button"
-                            onClick={handleAdd}
-                            disabled={!selectedServiceId}
-                            className={`px-3 py-1.5 text-white font-bold rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center gap-1 shrink-0 ${btnColor}`}
-                        >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>Thêm</span>
-                        </button>
-                    </div>
-
+                    {/* Danh sách dịch vụ đã chọn kèm ảnh thumbnail */}
                     {selectedServices.length > 0 ? (
-                        <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-lg overflow-hidden max-h-36 overflow-y-auto bg-white">
+                        <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-lg overflow-hidden max-h-40 overflow-y-auto bg-white">
                             {selectedServices.map((item, idx) => (
-                                <div key={idx} className="p-2 flex items-center justify-between hover:bg-slate-50 transition">
-                                    <div className="min-w-0 flex-1">
-                                        <div className="font-bold text-slate-800 truncate">{item.name}</div>
-                                        <div className="text-[10px] text-slate-400">
-                                            {Number(item.price).toLocaleString('vi-VN')} đ/suất
+                                <div key={`${item.service_id}-${idx}`} className="p-2 flex items-center justify-between gap-2 hover:bg-slate-50 transition">
+                                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        <img
+                                            src={item.image || FALLBACK_SERVICE_THUMB}
+                                            alt={item.name}
+                                            onError={(e) => {
+                                                e.currentTarget.onerror = null;
+                                                e.currentTarget.src = FALLBACK_SERVICE_THUMB;
+                                            }}
+                                            className="w-8 h-8 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-100"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <div className="font-bold text-slate-800 truncate">{item.name}</div>
+                                            <div className="text-[10px] text-slate-400">
+                                                {Number(item.price).toLocaleString('vi-VN')}đ/{item.unit || 'suất'}
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-1.5 shrink-0">
                                         <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 overflow-hidden text-[11px]">
                                             <button
                                                 type="button"
                                                 onClick={() => handleUpdateQty(idx, -1)}
-                                                className="w-5 h-5 flex items-center justify-center hover:bg-slate-200 transition text-slate-600 font-bold"
+                                                className="w-5 h-5 flex items-center justify-center hover:bg-slate-200 transition text-slate-600 font-bold cursor-pointer"
                                             >
                                                 <Minus className="w-3 h-3" />
                                             </button>
@@ -344,13 +396,13 @@ function WalkInServicePicker({
                                             <button
                                                 type="button"
                                                 onClick={() => handleUpdateQty(idx, 1)}
-                                                className="w-5 h-5 flex items-center justify-center hover:bg-slate-200 transition text-slate-600 font-bold"
+                                                className="w-5 h-5 flex items-center justify-center hover:bg-slate-200 transition text-slate-600 font-bold cursor-pointer"
                                             >
                                                 <Plus className="w-3 h-3" />
                                             </button>
                                         </div>
-                                        <span className="font-bold text-slate-900 w-20 text-right font-mono">
-                                            {(Number(item.price) * Number(item.quantity)).toLocaleString('vi-VN')} đ
+                                        <span className="font-bold text-slate-900 w-18 text-right font-mono text-[11px]">
+                                            {(Number(item.price) * Number(item.quantity)).toLocaleString('vi-VN')}đ
                                         </span>
                                         <button
                                             type="button"
@@ -369,6 +421,272 @@ function WalkInServicePicker({
                             Chưa chọn dịch vụ nào. Khách có thể yêu cầu thêm sau khi nhận phòng.
                         </p>
                     )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+// Component Mục Đặt Xe Đưa Đón Sân Bay Riêng (Có đầy đủ chuyến bay, chiều đi, giờ đón, điểm đón)
+function WalkInTransportSection({
+    transportServices = [],
+    transportForm,
+    onChangeTransport,
+    accentColor = 'indigo',
+    isWalkIn = false
+}) {
+    if (!transportServices || transportServices.length === 0) return null;
+
+    const selectedVehicle =
+        transportServices.find((s) => String(s.id) === String(transportForm.service_id)) ||
+        transportServices[0];
+    const subtotal =
+        transportForm.enabled && selectedVehicle
+            ? Number(selectedVehicle.price || 0) * Math.max(1, Number(transportForm.quantity) || 1)
+            : 0;
+
+    const isEmerald = accentColor === 'emerald';
+    const borderColor = transportForm.enabled
+        ? (isEmerald ? 'border-emerald-300' : 'border-indigo-300')
+        : 'border-slate-200';
+    const headerBg = transportForm.enabled
+        ? (isEmerald ? 'bg-emerald-50/70' : 'bg-indigo-50/70')
+        : 'bg-slate-50/80 hover:bg-slate-100/70';
+    const iconColor = isEmerald ? 'text-emerald-600' : 'text-indigo-600';
+    const titleColor = isEmerald ? 'text-emerald-900' : 'text-indigo-900';
+    const badgeColor = isEmerald
+        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+        : 'bg-indigo-100 text-indigo-800 border-indigo-300';
+    const tripActiveColor = isEmerald
+        ? 'bg-emerald-600 text-white border-emerald-600'
+        : 'bg-indigo-600 text-white border-indigo-600';
+
+    const updateField = (patch) => {
+        onChangeTransport({
+            ...transportForm,
+            ...patch
+        });
+    };
+
+    const handleTripTypeChange = (nextTrip) => {
+        const defaultPickup =
+            nextTrip === 'dropoff'
+                ? 'Sảnh chính Khách sạn TA Đà Nẵng'
+                : 'Sân bay Quốc tế Đà Nẵng (DAD)';
+        const prevIsDefault =
+            !transportForm.pickup_location ||
+            transportForm.pickup_location === 'Sân bay Quốc tế Đà Nẵng (DAD)' ||
+            transportForm.pickup_location === 'Sảnh chính Khách sạn TA Đà Nẵng';
+
+        updateField({
+            trip_type: nextTrip,
+            pickup_location: prevIsDefault ? defaultPickup : transportForm.pickup_location
+        });
+    };
+
+    return (
+        <div className={`rounded-xl border ${borderColor} overflow-hidden bg-white text-xs transition`}>
+            <div className={`p-2.5 flex items-center justify-between gap-2 transition ${headerBg}`}>
+                <label className="flex items-center gap-2 cursor-pointer select-none flex-1 min-w-0">
+                    <input
+                        type="checkbox"
+                        checked={Boolean(transportForm.enabled)}
+                        onChange={(e) => {
+                            const checked = e.target.checked;
+                            updateField({
+                                enabled: checked,
+                                service_id: transportForm.service_id || String(transportServices[0]?.id || '')
+                            });
+                        }}
+                        className={`w-4 h-4 rounded cursor-pointer ${isEmerald ? 'accent-emerald-600' : 'accent-indigo-600'}`}
+                    />
+                    <Car className={`w-4 h-4 shrink-0 ${iconColor}`} />
+                    <div className="min-w-0">
+                        <div className={`font-bold ${titleColor} truncate`}>
+                            Đưa Đón Sân Bay (Tùy chọn)
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">
+                            {isWalkIn
+                                ? 'Đặt xe tiễn khách ra sân bay hoặc đưa đón theo lịch hẹn'
+                                : 'Đặt xe đón tại sân bay hoặc tiễn ra sân bay theo chuyến bay'}
+                        </div>
+                    </div>
+                </label>
+
+                {transportForm.enabled && subtotal > 0 && (
+                    <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] border shrink-0 ${badgeColor}`}>
+                        {transportForm.quantity} chuyến (+{subtotal.toLocaleString('vi-VN')}đ)
+                    </span>
+                )}
+            </div>
+
+            {transportForm.enabled && (
+                <div className="p-3 space-y-2.5 border-t border-slate-100 bg-slate-50/40 animate-in fade-in">
+                    {/* Chọn phương tiện + ảnh xe + số lượt */}
+                    <div className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-slate-200/80">
+                        <img
+                            src={getServiceThumb(selectedVehicle)}
+                            alt={selectedVehicle?.name || 'Xe đưa đón'}
+                            onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = FALLBACK_SERVICE_THUMB;
+                            }}
+                            className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                        />
+                        <div className="flex-1 min-w-0">
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5">
+                                Loại xe đưa đón
+                            </label>
+                            <select
+                                value={transportForm.service_id || String(selectedVehicle?.id || '')}
+                                onChange={(e) => updateField({ service_id: e.target.value })}
+                                className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded-md text-xs font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                            >
+                                {transportServices.map((svc) => (
+                                    <option key={svc.id} value={svc.id}>
+                                        {svc.name} ({Number(svc.price || 0).toLocaleString('vi-VN')}đ/{svc.unit || 'chuyến'})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <div className="w-16 shrink-0">
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase mb-0.5 text-center">
+                                Số chuyến
+                            </label>
+                            <input
+                                type="number"
+                                min="1"
+                                max="10"
+                                value={transportForm.quantity}
+                                onChange={(e) =>
+                                    updateField({
+                                        quantity: Math.min(10, Math.max(1, parseInt(e.target.value, 10) || 1))
+                                    })
+                                }
+                                className="w-full px-2 py-1 bg-white border border-slate-200 rounded-md text-xs text-center font-bold text-slate-900"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Chiều hành trình */}
+                    <div>
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                            Chiều di chuyển
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                            {[
+                                { value: 'pickup', label: 'Đón sân bay' },
+                                { value: 'dropoff', label: 'Tiễn sân bay' },
+                                { value: 'round_trip', label: 'Khứ hồi' }
+                            ].map((opt) => (
+                                <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => handleTripTypeChange(opt.value)}
+                                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                        transportForm.trip_type === opt.value
+                                            ? tripActiveColor
+                                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Ngày giờ đón & Mã chuyến bay */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5">
+                                Thời gian đón / tiễn <span className="text-rose-500">*</span>
+                            </label>
+                            <input
+                                type="datetime-local"
+                                min={formatLocalDateTimeInput(new Date())}
+                                value={transportForm.pickup_datetime}
+                                onChange={(e) => updateField({ pickup_datetime: e.target.value })}
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5 flex items-center gap-1">
+                                <Plane className="w-3 h-3 text-slate-400" />
+                                <span>Mã chuyến bay</span>
+                            </label>
+                            <input
+                                type="text"
+                                placeholder="VD: VN156 / VJ628"
+                                value={transportForm.flight_number}
+                                onChange={(e) => updateField({ flight_number: e.target.value.toUpperCase() })}
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono font-bold text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Điểm đón & Số khách / Hành lý */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="sm:col-span-2">
+                            <label className="block text-[10px] font-bold text-slate-600 mb-0.5 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 text-slate-400" />
+                                <span>{transportForm.trip_type === 'dropoff' ? 'Điểm đón tại KS' : 'Điểm đón (Ga/Cổng)'}</span>
+                            </label>
+                            <input
+                                type="text"
+                                placeholder="VD: Sân bay Quốc tế Đà Nẵng (Ga T1)"
+                                value={transportForm.pickup_location}
+                                onChange={(e) => updateField({ pickup_location: e.target.value })}
+                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            <div>
+                                <label className="block text-[10px] font-bold text-slate-600 mb-0.5 text-center">
+                                    Khách
+                                </label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    max="30"
+                                    value={transportForm.passengers}
+                                    onChange={(e) =>
+                                        updateField({
+                                            passengers: Math.max(1, parseInt(e.target.value, 10) || 1)
+                                        })
+                                    }
+                                    className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-center font-bold"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-bold text-slate-600 mb-0.5 text-center">
+                                    Vali
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="30"
+                                    value={transportForm.luggage}
+                                    onChange={(e) =>
+                                        updateField({
+                                            luggage: Math.max(0, parseInt(e.target.value, 10) || 0)
+                                        })
+                                    }
+                                    className="w-full px-1.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-center font-bold"
+                                />
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Ghi chú tài xế */}
+                    <div>
+                        <input
+                            type="text"
+                            placeholder="Ghi chú tài xế (VD: Cầm bảng tên khách, có trẻ nhỏ/ghế trẻ em...)"
+                            value={transportForm.driver_note}
+                            onChange={(e) => updateField({ driver_note: e.target.value })}
+                            className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        />
+                    </div>
                 </div>
             )}
         </div>
@@ -395,6 +713,28 @@ export default function WalkInBookingModal({
     const [corporatePartners, setCorporatePartners] = useState([]);
     const [serviceCatalog, setServiceCatalog] = useState([]);
     const [isServicesAccordionOpen, setIsServicesAccordionOpen] = useState(false);
+
+    const [transportForm, setTransportForm] = useState({
+        enabled: false,
+        service_id: '',
+        quantity: 1,
+        trip_type: 'dropoff',
+        pickup_datetime: buildDefaultTransportDatetime(addDaysToLocalDate(new Date(), 1), '11:00'),
+        flight_number: '',
+        pickup_location: 'Sảnh chính Khách sạn TA Đà Nẵng',
+        passengers: 2,
+        luggage: 2,
+        driver_note: ''
+    });
+
+    const transportServices = useMemo(
+        () => serviceCatalog.filter((s) => isTransportServiceItem(s)),
+        [serviceCatalog]
+    );
+    const nonTransportServices = useMemo(
+        () => serviceCatalog.filter((s) => !isTransportServiceItem(s)),
+        [serviceCatalog]
+    );
 
     const [walkInForm, setWalkInForm] = useState({
         customer_type: 'MEMBER',
@@ -467,6 +807,23 @@ export default function WalkInBookingModal({
             selected_services: []
         });
         setIsServicesAccordionOpen(false);
+        const isTargetWalkIn = targetTab === 'walk_in';
+        setTransportForm({
+            enabled: false,
+            service_id: '',
+            quantity: 1,
+            trip_type: isTargetWalkIn ? 'dropoff' : 'pickup',
+            pickup_datetime: isTargetWalkIn
+                ? buildDefaultTransportDatetime(targetCheckOut, '11:00')
+                : buildDefaultTransportDatetime(targetCheckIn, '13:00'),
+            flight_number: '',
+            pickup_location: isTargetWalkIn
+                ? 'Sảnh chính Khách sạn TA Đà Nẵng'
+                : 'Sân bay Quốc tế Đà Nẵng (DAD)',
+            passengers: 2,
+            luggage: 2,
+            driver_note: ''
+        });
 
         setIsLoadingWalkInRooms(true);
         setIsLoadingCategories(true);
@@ -480,6 +837,13 @@ export default function WalkInBookingModal({
             .then(([roomsRes, catsRes, partnersRes, servicesRes]) => {
                 if (servicesRes && servicesRes.success && servicesRes.items) {
                     setServiceCatalog(servicesRes.items);
+                    const firstTransport = servicesRes.items.find((s) => isTransportServiceItem(s));
+                    if (firstTransport) {
+                        setTransportForm((prev) => ({
+                            ...prev,
+                            service_id: prev.service_id || String(firstTransport.id)
+                        }));
+                    }
                 }
                 if (partnersRes && partnersRes.success) {
                     setCorporatePartners(partnersRes.data || []);
@@ -538,6 +902,13 @@ export default function WalkInBookingModal({
     const selectedRoom = walkInAvailableRooms.find(
         (r) => String(r.id) === String(walkInForm.room_id)
     );
+    const selectedRoomCategory = selectedRoom
+        ? advanceCategories.find(
+            (c) =>
+                String(c.id) ===
+                String(selectedRoom.category?.id || selectedRoom.category_id || selectedRoom.category || '')
+        ) || selectedRoom.category
+        : null;
     const selectedCat = advanceCategories.find(
         (c) => String(c.id) === String(walkInForm.category_id)
     );
@@ -558,7 +929,14 @@ export default function WalkInBookingModal({
         (sum, s) => sum + (Number(s.price || 0) * Number(s.quantity || 1)),
         0
     );
-    const grandTotal = roomAmount + servicesTotal;
+    const selectedTransportService = transportForm.enabled
+        ? (transportServices.find((s) => String(s.id) === String(transportForm.service_id)) || transportServices[0] || null)
+        : null;
+    const transportTotal =
+        transportForm.enabled && selectedTransportService
+            ? Number(selectedTransportService.price || 0) * Math.max(1, Number(transportForm.quantity) || 1)
+            : 0;
+    const grandTotal = roomAmount + servicesTotal + transportTotal;
 
     const curAvail = selectedCat ? categoryAvailabilities[selectedCat.id] : null;
     const curAvailRooms = curAvail ? curAvail.available_rooms : (selectedCat?.available_rooms ?? null);
@@ -613,16 +991,64 @@ export default function WalkInBookingModal({
             }
         }
 
+        let transportPayloadItem = null;
+        if (transportForm.enabled) {
+            if (!selectedTransportService) {
+                showToast?.('error', 'Vui lòng chọn loại xe đưa đón sân bay.');
+                return;
+            }
+            if (!transportForm.pickup_datetime) {
+                showToast?.('error', 'Vui lòng chọn ngày và giờ đón/tiễn sân bay.');
+                return;
+            }
+            const scheduleErr = validateScheduledDateTime(transportForm.pickup_datetime, {
+                checkOutDate: walkInForm.check_out_date,
+                isTransport: true
+            });
+            if (scheduleErr) {
+                showToast?.('error', scheduleErr);
+                return;
+            }
+            const tripLabelMap = {
+                pickup: 'Đón tại sân bay',
+                dropoff: 'Tiễn ra sân bay',
+                round_trip: 'Khứ hồi (Đón & Tiễn)'
+            };
+            const summaryParts = [
+                tripLabelMap[transportForm.trip_type] || 'Đưa đón sân bay',
+                transportForm.flight_number ? `Chuyến bay ${transportForm.flight_number.trim()}` : '',
+                transportForm.pickup_location ? `Điểm đón: ${transportForm.pickup_location.trim()}` : '',
+                transportForm.driver_note ? transportForm.driver_note.trim() : ''
+            ].filter(Boolean);
+
+            transportPayloadItem = {
+                service_id: selectedTransportService.id,
+                quantity: Math.max(1, Number(transportForm.quantity) || 1),
+                request_time: new Date(transportForm.pickup_datetime).toISOString(),
+                note: summaryParts.join(' • '),
+                transport_info: {
+                    trip_type: transportForm.trip_type || 'pickup',
+                    flight_code: (transportForm.flight_number || '').trim().toUpperCase(),
+                    pickup_location: (transportForm.pickup_location || '').trim(),
+                    passengers: Math.max(1, Number(transportForm.passengers) || 1),
+                    luggage: `${Math.max(0, Number(transportForm.luggage) || 0)} kiện`
+                }
+            };
+        }
+
         try {
             setIsSubmittingWalkIn(true);
             let res;
+            const regularServicesPayload = (walkInForm.selected_services || []).map((s) => ({
+                service_id: s.service_id,
+                quantity: s.quantity,
+                note: s.note || ''
+            }));
             const payload = {
                 ...walkInForm,
-                services: (walkInForm.selected_services || []).map((s) => ({
-                    service_id: s.service_id,
-                    quantity: s.quantity,
-                    note: s.note || ''
-                }))
+                services: transportPayloadItem
+                    ? [...regularServicesPayload, transportPayloadItem]
+                    : regularServicesPayload
             };
             if (bookingTab === 'walk_in') {
                 res = await bookingService.createWalkInBooking(payload);
@@ -718,6 +1144,16 @@ export default function WalkInBookingModal({
                                 setBookingTab('walk_in');
                                 const todayStr = getLocalDateString();
                                 setWalkInForm((prev) => ({ ...prev, check_in_date: todayStr }));
+                                setTransportForm((prev) =>
+                                    prev.enabled
+                                        ? prev
+                                        : {
+                                            ...prev,
+                                            trip_type: 'dropoff',
+                                            pickup_location: 'Sảnh chính Khách sạn TA Đà Nẵng',
+                                            pickup_datetime: buildDefaultTransportDatetime(walkInForm.check_out_date, '11:00')
+                                        }
+                                );
                             }}
                             className={`py-2 px-3 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-2.5 cursor-pointer ${
                                 bookingTab === 'walk_in'
@@ -736,7 +1172,19 @@ export default function WalkInBookingModal({
 
                         <button
                             type="button"
-                            onClick={() => setBookingTab('advance')}
+                            onClick={() => {
+                                setBookingTab('advance');
+                                setTransportForm((prev) =>
+                                    prev.enabled
+                                        ? prev
+                                        : {
+                                            ...prev,
+                                            trip_type: 'pickup',
+                                            pickup_location: 'Sân bay Quốc tế Đà Nẵng (DAD)',
+                                            pickup_datetime: buildDefaultTransportDatetime(walkInForm.check_in_date, '13:00')
+                                        }
+                                );
+                            }}
                             className={`py-2 px-3 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-2.5 cursor-pointer ${
                                 bookingTab === 'advance'
                                     ? 'bg-white text-indigo-700 shadow-xs border border-slate-200/80 font-bold'
@@ -1155,8 +1603,19 @@ export default function WalkInBookingModal({
                                         <div className="p-3.5 rounded-xl bg-white border border-emerald-200/90 shadow-2xs space-y-2.5">
                                             <div className="flex items-center justify-between gap-3">
                                                 <div className="flex items-center gap-2.5 min-w-0">
-                                                    <div className="w-9 h-9 rounded-lg bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0">
-                                                        {selectedRoom.room_number}
+                                                    <div className="relative shrink-0">
+                                                        <img
+                                                            src={getCategoryThumb(selectedRoomCategory)}
+                                                            alt={selectedRoom.category_name || `Phòng ${selectedRoom.room_number}`}
+                                                            onError={(e) => {
+                                                                e.currentTarget.onerror = null;
+                                                                e.currentTarget.src = FALLBACK_ROOM_THUMB;
+                                                            }}
+                                                            className="w-12 h-12 rounded-lg object-cover border border-emerald-200 bg-slate-100"
+                                                        />
+                                                        <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white font-black text-[9px] leading-none shadow-xs">
+                                                            {selectedRoom.room_number}
+                                                        </span>
                                                     </div>
                                                     <div className="min-w-0">
                                                         <div className="font-bold text-slate-900 text-xs truncate">
@@ -1191,6 +1650,16 @@ export default function WalkInBookingModal({
                                                         </span>
                                                     </div>
                                                 )}
+                                                {transportTotal > 0 && (
+                                                    <div className="flex items-center justify-between text-emerald-700 font-medium">
+                                                        <span>
+                                                            Đưa đón sân bay ({transportForm.quantity} chuyến):
+                                                        </span>
+                                                        <span className="font-mono font-bold">
+                                                            +{transportTotal.toLocaleString('vi-VN')} VND
+                                                        </span>
+                                                    </div>
+                                                )}
                                                 <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 font-bold text-slate-800">
                                                     <span className="uppercase text-[11px] tracking-wide text-slate-600">
                                                         Tổng thanh toán:
@@ -1203,9 +1672,9 @@ export default function WalkInBookingModal({
                                         </div>
                                     )}
 
-                                    {/* 2.2.2 Chọn Dịch Vụ Đặt Kèm */}
+                                    {/* 2.2.2 Chọn Dịch Vụ Đặt Kèm (Không gồm Đưa đón) */}
                                     <WalkInServicePicker
-                                        serviceCatalog={serviceCatalog}
+                                        serviceCatalog={nonTransportServices}
                                         selectedServices={walkInForm.selected_services || []}
                                         onChangeServices={(services) =>
                                             setWalkInForm((prev) => ({ ...prev, selected_services: services }))
@@ -1213,6 +1682,15 @@ export default function WalkInBookingModal({
                                         isExpanded={isServicesAccordionOpen}
                                         onToggleExpand={() => setIsServicesAccordionOpen(!isServicesAccordionOpen)}
                                         accentColor="emerald"
+                                    />
+
+                                    {/* 2.2.3 Mục Đặt Xe Đưa Đón Sân Bay Riêng */}
+                                    <WalkInTransportSection
+                                        transportServices={transportServices}
+                                        transportForm={transportForm}
+                                        onChangeTransport={setTransportForm}
+                                        accentColor="emerald"
+                                        isWalkIn={true}
                                     />
 
                                     {/* 2.3 Ghi chú nội bộ Lễ tân (Thẻ từ / Cọc) */}
@@ -1374,13 +1852,24 @@ export default function WalkInBookingModal({
                                     {selectedCat && (
                                         <div className="p-3.5 rounded-xl bg-white border border-indigo-200/90 shadow-2xs space-y-2.5">
                                             <div className="flex items-center justify-between gap-3">
-                                                <div className="min-w-0">
-                                                    <div className="font-bold text-slate-900 text-xs truncate">
-                                                        {selectedCat.name}
-                                                    </div>
-                                                    <div className="text-[11px] text-slate-500 truncate">
-                                                        Sức chứa: {selectedCat.capacity || 2} khách •{' '}
-                                                        {selectedCat.bed_type || '1 Giường đôi'}
+                                                <div className="flex items-center gap-2.5 min-w-0">
+                                                    <img
+                                                        src={getCategoryThumb(selectedCat)}
+                                                        alt={selectedCat.name}
+                                                        onError={(e) => {
+                                                            e.currentTarget.onerror = null;
+                                                            e.currentTarget.src = FALLBACK_ROOM_THUMB;
+                                                        }}
+                                                        className="w-12 h-12 rounded-lg object-cover border border-indigo-200 shrink-0 bg-slate-100"
+                                                    />
+                                                    <div className="min-w-0">
+                                                        <div className="font-bold text-slate-900 text-xs truncate">
+                                                            {selectedCat.name}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-500 truncate">
+                                                            Sức chứa: {selectedCat.capacity || 2} khách •{' '}
+                                                            {selectedCat.bed_type || '1 Giường đôi'}
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div className="text-right shrink-0">
@@ -1466,6 +1955,16 @@ export default function WalkInBookingModal({
                                                         </span>
                                                     </div>
                                                 )}
+                                                {transportTotal > 0 && (
+                                                    <div className="flex items-center justify-between text-indigo-700 font-medium">
+                                                        <span>
+                                                            Đưa đón sân bay ({transportForm.quantity} chuyến):
+                                                        </span>
+                                                        <span className="font-mono font-bold">
+                                                            +{transportTotal.toLocaleString('vi-VN')} VND
+                                                        </span>
+                                                    </div>
+                                                )}
                                                 <div className="flex items-center justify-between pt-1.5 border-t border-slate-100 font-bold text-slate-800">
                                                     <span className="uppercase text-[11px] tracking-wide text-slate-600">
                                                         Tổng tiền giữ chỗ:
@@ -1478,9 +1977,9 @@ export default function WalkInBookingModal({
                                         </div>
                                     )}
 
-                                    {/* 2.2.2 Dịch vụ đặt kèm */}
+                                    {/* 2.2.2 Dịch vụ đặt kèm (Không gồm Đưa đón) */}
                                     <WalkInServicePicker
-                                        serviceCatalog={serviceCatalog}
+                                        serviceCatalog={nonTransportServices}
                                         selectedServices={walkInForm.selected_services || []}
                                         onChangeServices={(services) =>
                                             setWalkInForm((prev) => ({ ...prev, selected_services: services }))
@@ -1488,6 +1987,15 @@ export default function WalkInBookingModal({
                                         isExpanded={isServicesAccordionOpen}
                                         onToggleExpand={() => setIsServicesAccordionOpen(!isServicesAccordionOpen)}
                                         accentColor="indigo"
+                                    />
+
+                                    {/* 2.2.3 Mục Đặt Xe Đưa Đón Sân Bay Riêng */}
+                                    <WalkInTransportSection
+                                        transportServices={transportServices}
+                                        transportForm={transportForm}
+                                        onChangeTransport={setTransportForm}
+                                        accentColor="indigo"
+                                        isWalkIn={false}
                                     />
 
                                     {/* 2.3 Ghi chú nội bộ cuộc gọi */}
