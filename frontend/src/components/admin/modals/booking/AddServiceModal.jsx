@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { hotelService } from '../../../../services/hotelService';
 import { bookingService } from '../../../../services/bookingService';
+import { validateScheduledDateTime } from '../../../../utils/scheduleValidation';
 
 const formatToLocalDateTimeString = (date) => {
     if (!date) return '';
@@ -147,9 +148,15 @@ export default function AddServiceModal({
             return;
         }
 
-        if (serviceMode === 'menu' && serviceForm.service_status === 'pending' && serviceForm.is_scheduled && !serviceForm.scheduled_time) {
-            showToast?.('error', 'Vui lòng chọn ngày và giờ hẹn giao món / dịch vụ.');
-            return;
+        if (serviceMode === 'menu' && serviceForm.service_status === 'pending' && serviceForm.is_scheduled) {
+            const scheduleErr = validateScheduledDateTime(serviceForm.scheduled_time, {
+                checkOutDate: booking?.check_out_date,
+                isTransport: false,
+            });
+            if (scheduleErr) {
+                showToast?.('error', scheduleErr);
+                return;
+            }
         }
 
         try {
@@ -611,6 +618,7 @@ export default function AddServiceModal({
                                                         type="datetime-local"
                                                         value={serviceForm.scheduled_time}
                                                         min={formatToLocalDateTimeString(new Date())}
+                                                        max={booking?.check_out_date ? `${String(booking.check_out_date).split('T')[0]}T23:59` : undefined}
                                                         onChange={(e) => setServiceForm((prev) => ({ ...prev, scheduled_time: e.target.value }))}
                                                         className="flex-1 px-2.5 py-1.5 bg-white border border-amber-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
                                                     />

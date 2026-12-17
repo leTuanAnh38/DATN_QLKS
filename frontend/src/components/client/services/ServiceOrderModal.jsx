@@ -468,6 +468,13 @@ export default function ServiceOrderModal({
                                             type="datetime-local"
                                             value={scheduledDateTime}
                                             min={formatToLocalDateTimeString(new Date())}
+                                            max={(() => {
+                                                const pool = isTransport ? transportBookings : activeBookings;
+                                                const bk = pool.find(
+                                                    (b) => String(b.id) === String(selectedBookingId) || b.booking_code === selectedBookingId
+                                                );
+                                                return bk?.check_out_date ? `${String(bk.check_out_date).split('T')[0]}T23:59` : undefined;
+                                            })()}
                                             onChange={(e) => setScheduledDateTime(e.target.value)}
                                             className="w-full min-w-0 max-w-full appearance-none sm:flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 sm:py-1.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                         />

@@ -351,6 +351,12 @@ export default function ServiceCartModal({
                                                 type="datetime-local"
                                                 value={cartScheduledDateTime}
                                                 min={formatToLocalDateTimeString(new Date())}
+                                                max={(() => {
+                                                    const bk = activeBookings.find(
+                                                        (b) => String(b.id) === String(cartBookingId) || b.booking_code === cartBookingId
+                                                    );
+                                                    return bk?.check_out_date ? `${String(bk.check_out_date).split('T')[0]}T23:59` : undefined;
+                                                })()}
                                                 onChange={(e) => setCartScheduledDateTime(e.target.value)}
                                                 className="w-full sm:flex-1 px-3 py-2 sm:py-1.5 bg-white border border-slate-300 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
                                             />

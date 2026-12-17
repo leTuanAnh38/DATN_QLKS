@@ -628,17 +628,14 @@ class ChatbotActionConfirmView(APIView):
 
         req_time = timezone.now()
         is_scheduled = False
-        if data.get('request_time'):
-            try:
-                from django.utils.dateparse import parse_datetime
-                parsed_rt = parse_datetime(str(data.get('request_time')))
-                if parsed_rt:
-                    if timezone.is_naive(parsed_rt):
-                        parsed_rt = timezone.make_aware(parsed_rt)
-                    req_time = parsed_rt
-                    is_scheduled = True
-            except Exception:
-                pass
+        if data.get('request_time') is not None and str(data.get('request_time')).strip() != '':
+            from ...services.schedule_utils import parse_and_validate_request_time
+            parsed_rt, time_err = parse_and_validate_request_time(data.get('request_time'), booking=booking)
+            if time_err:
+                return Response({'success': False, 'message': time_err}, status=status.HTTP_400_BAD_REQUEST)
+            if parsed_rt:
+                req_time = parsed_rt
+                is_scheduled = True
 
         sr = ServiceRequest.objects.create(
             booking=booking,

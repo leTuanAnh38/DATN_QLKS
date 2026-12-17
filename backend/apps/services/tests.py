@@ -208,6 +208,84 @@ class ServiceRequestTests(APITestCase):
         self.assertEqual(cancelled_sr.status, 'cancelled')
         self.assertIsNone(cancelled_sr.assigned_staff_id)
 
+    # Kiểm tra chặn thời gian hẹn phục vụ / đón xe nằm trong quá khứ hoặc vượt quá ngày Check-out
+    def test_scheduled_request_time_rejects_past_and_after_checkout_and_allows_valid(self):
+        self.client.force_authenticate(user=self.guest_a)
+
+        # 1. Hẹn giao trong quá khứ (15 phút trước) -> bị chặn 400
+        past_dt = timezone.now() - timedelta(minutes=15)
+        res_past = self.client.post('/api/service-requests/', {
+            'booking_id': self.booking.id,
+            'service_id': self.service_item.id,
+            'quantity': 1,
+            'is_scheduled': True,
+            'request_time': past_dt.isoformat(),
+        }, format='json')
+        self.assertEqual(res_past.status_code, 400)
+
+        # 2. Hẹn giao sau ngày check-out (check_out_date + 2 ngày) -> bị chặn 400
+        after_checkout_dt = timezone.now() + timedelta(days=5)
+        res_after_co = self.client.post('/api/service-requests/', {
+            'booking_id': self.booking.id,
+            'service_id': self.service_item.id,
+            'quantity': 1,
+            'is_scheduled': True,
+            'request_time': after_checkout_dt.isoformat(),
+        }, format='json')
+        self.assertEqual(res_after_co.status_code, 400)
+
+        # 3. Hẹn giao qua Chatbot trong quá khứ -> bị chặn 400
+        res_bot_past = self.client.post('/api/chatbot/confirm-action/', {
+            'action_type': 'create_service_request',
+            'booking_id': self.booking.id,
+            'service_id': self.service_item.id,
+            'quantity': 1,
+            'request_time': past_dt.isoformat(),
+        }, format='json')
+        self.assertEqual(res_bot_past.status_code, 400)
+
+        # 4. Hẹn giao hợp lệ trong tương lai và nằm trong kỳ lưu trú -> 201 Created
+        valid_future_dt = timezone.now() + timedelta(minutes=30)
+        res_valid = self.client.post('/api/service-requests/', {
+            'booking_id': self.booking.id,
+            'service_id': self.service_item.id,
+            'quantity': 1,
+            'is_scheduled': True,
+            'request_time': valid_future_dt.isoformat(),
+        }, format='json')
+        self.assertEqual(res_valid.status_code, 201)
+        created_id = res_valid.data['data']['id']
+
+        # 5. Nhân viên cố PATCH đổi request_time về quá khứ -> bị chặn 400
+        self.client.force_authenticate(user=self.service_staff)
+        res_patch_past = self.client.patch(
+            f'/api/services/requests/{created_id}/',
+            {'request_time': past_dt.isoformat()},
+            format='json',
+        )
+        self.assertEqual(res_patch_past.status_code, 400)
+
+        # 6. Đơn cũ đã quá giờ hẹn vẫn cho phép nhân viên cập nhật trạng thái (không bị chặn nhầm nếu không đổi giờ)
+        overdue_sr = ServiceRequest.objects.create(
+            booking=self.booking,
+            service=self.service_item,
+            quantity=1,
+            unit_price=self.service_item.price,
+            total_price=self.service_item.price,
+            status='in_progress',
+            assigned_staff=self.service_staff,
+            is_scheduled=True,
+            request_time=past_dt,
+        )
+        res_complete_overdue = self.client.patch(
+            f'/api/services/requests/{overdue_sr.id}/',
+            {'status': 'completed', 'request_time': past_dt.isoformat()},
+            format='json',
+        )
+        self.assertEqual(res_complete_overdue.status_code, 200)
+        overdue_sr.refresh_from_db()
+        self.assertEqual(overdue_sr.status, 'completed')
+
     # Kiểm tra đặt xe đưa đón sân bay cho đơn đã thanh toán CHƯA check-in (chưa gán phòng), đồng thời vẫn chặn F&B
     def test_pre_checkin_transport_booking_allowed_and_driver_dispatch_notifies_guest(self):
         from ..notifications.models import Notification

@@ -328,22 +328,22 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
         room_display = booking.room.room_number if (booking.room and booking.room.room_number) else f"Đơn #{booking.booking_code}"
         transport_payload = extract_transport_payload(data)
 
-        # Xử lý thời gian hẹn giờ phục vụ / giao món (Scheduled delivery)
+        # Xử lý & kiểm tra thời gian hẹn giờ phục vụ / giao món (Scheduled delivery)
+        from ..schedule_utils import parse_and_validate_request_time
+
         req_time_str = data.get('request_time')
         is_scheduled_param = bool(data.get('is_scheduled', False))
         final_request_time = None
 
-        if req_time_str:
-            try:
-                from django.utils.dateparse import parse_datetime
-                parsed_dt = parse_datetime(req_time_str)
-                if parsed_dt:
-                    if timezone.is_naive(parsed_dt):
-                        parsed_dt = timezone.make_aware(parsed_dt)
-                    final_request_time = parsed_dt
-                    is_scheduled_param = True
-            except Exception as e:
-                print(f"Lỗi parse request_time: {e}")
+        if req_time_str is not None and str(req_time_str).strip() != '':
+            parsed_dt, time_err = parse_and_validate_request_time(req_time_str, booking=booking)
+            if time_err:
+                return Response({
+                    'success': False,
+                    'message': time_err,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            final_request_time = parsed_dt
+            is_scheduled_param = True
 
         if not final_request_time:
             final_request_time = timezone.now()
@@ -852,18 +852,31 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
             service_req.note = embed_transport_info(service_req.note, incoming_transport, merge_existing=True)
             update_fields.append('note')
 
-        if 'request_time' in request.data and request.data.get('request_time'):
-            try:
-                from django.utils.dateparse import parse_datetime
-                parsed_rt = parse_datetime(str(request.data.get('request_time')))
+        if 'request_time' in request.data and request.data.get('request_time') is not None and str(request.data.get('request_time')).strip() != '':
+            from django.utils.dateparse import parse_datetime
+            from ..schedule_utils import parse_and_validate_request_time
+
+            raw_rt_val = str(request.data.get('request_time')).strip()
+            candidate_rt = parse_datetime(raw_rt_val)
+            if candidate_rt and timezone.is_naive(candidate_rt):
+                candidate_rt = timezone.make_aware(candidate_rt, timezone.get_current_timezone())
+
+            is_unchanged = bool(
+                candidate_rt
+                and service_req.request_time
+                and abs((candidate_rt - service_req.request_time).total_seconds()) <= 60
+            )
+            if not is_unchanged:
+                parsed_rt, time_err = parse_and_validate_request_time(raw_rt_val, booking=service_req.booking)
+                if time_err:
+                    return Response({
+                        'success': False,
+                        'message': time_err,
+                    }, status=status.HTTP_400_BAD_REQUEST)
                 if parsed_rt:
-                    if timezone.is_naive(parsed_rt):
-                        parsed_rt = timezone.make_aware(parsed_rt)
                     service_req.request_time = parsed_rt
                     service_req.is_scheduled = True
                     update_fields.extend(['request_time', 'is_scheduled'])
-            except Exception:
-                pass
 
         service_req.save(update_fields=list(set(update_fields)))
         service_req.refresh_from_db()

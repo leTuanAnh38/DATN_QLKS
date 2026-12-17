@@ -85,17 +85,17 @@ class ServiceRequestWorkflowMixin:
         req_time_str = request.data.get('request_time')
         is_scheduled_param = request.data.get('is_scheduled', False)
         update_fields = []
-        if req_time_str:
-            try:
-                from django.utils.dateparse import parse_datetime
-                parsed_dt = parse_datetime(req_time_str)
-                if parsed_dt:
-                    if timezone.is_naive(parsed_dt):
-                        parsed_dt = timezone.make_aware(parsed_dt)
-                    service_req.request_time = parsed_dt
-                    update_fields.append('request_time')
-            except Exception as e:
-                print(f"Lỗi parse request_time: {e}")
+        if req_time_str is not None and str(req_time_str).strip() != '':
+            from ..schedule_utils import parse_and_validate_request_time
+            parsed_dt, time_err = parse_and_validate_request_time(req_time_str, booking=booking)
+            if time_err:
+                return Response({
+                    'success': False,
+                    'message': time_err,
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if parsed_dt:
+                service_req.request_time = parsed_dt
+                update_fields.append('request_time')
 
         service_req.is_scheduled = bool(is_scheduled_param)
         update_fields.append('is_scheduled')

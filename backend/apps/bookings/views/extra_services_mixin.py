@@ -103,13 +103,16 @@ class BookingExtraServicesMixin:
                     is_scheduled_input = is_scheduled_input.lower() in ('true', '1')
 
                 req_target_time = now
-                if req_time_input:
-                    parsed_dt = parse_datetime(str(req_time_input))
+                if req_time_input is not None and str(req_time_input).strip() != '' and service_status != 'completed':
+                    from ...services.schedule_utils import parse_and_validate_request_time
+                    parsed_dt, time_err = parse_and_validate_request_time(req_time_input, booking=booking)
+                    if time_err:
+                        return Response({
+                            'success': False,
+                            'message': time_err,
+                        }, status=status.HTTP_400_BAD_REQUEST)
                     if parsed_dt:
-                        if timezone.is_naive(parsed_dt):
-                            req_target_time = timezone.make_aware(parsed_dt)
-                        else:
-                            req_target_time = parsed_dt
+                        req_target_time = parsed_dt
                         if is_scheduled_input is False:
                             is_scheduled_input = True
 

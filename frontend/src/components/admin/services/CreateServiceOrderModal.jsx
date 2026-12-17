@@ -10,6 +10,7 @@ import {
     ArrowRight
 } from 'lucide-react';
 import hotelService from '../../../services/hotelService';
+import { validateScheduledDateTime } from '../../../utils/scheduleValidation';
 import { formatCurrency } from '../../../utils/formatters';
 
 const formatToLocalDateTimeString = (date) => {
@@ -136,9 +137,16 @@ export default function CreateServiceOrderModal({
             setModalError('Số lượng phải từ 1 trở lên.');
             return;
         }
-        if (deliveryMode === 'scheduled' && !scheduledDateTime) {
-            setModalError('Vui lòng chọn ngày và giờ hẹn giao món / dịch vụ.');
-            return;
+        if (deliveryMode === 'scheduled') {
+            const selectedBk = activeBookings.find((b) => String(b.id) === String(selectedBookingId));
+            const scheduleErr = validateScheduledDateTime(scheduledDateTime, {
+                checkOutDate: selectedBk?.check_out_date,
+                isTransport: false,
+            });
+            if (scheduleErr) {
+                setModalError(scheduleErr);
+                return;
+            }
         }
 
         setModalSubmitting(true);
@@ -475,6 +483,10 @@ export default function CreateServiceOrderModal({
                                                     type="datetime-local"
                                                     value={scheduledDateTime}
                                                     min={formatToLocalDateTimeString(new Date())}
+                                                    max={(() => {
+                                                        const bk = activeBookings.find((b) => String(b.id) === String(selectedBookingId));
+                                                        return bk?.check_out_date ? `${String(bk.check_out_date).split('T')[0]}T23:59` : undefined;
+                                                    })()}
                                                     onChange={(e) => setScheduledDateTime(e.target.value)}
                                                     className="flex-1 px-3 py-1.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                                                 />

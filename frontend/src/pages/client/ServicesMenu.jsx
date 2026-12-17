@@ -6,6 +6,7 @@ import hotelService from '../../services/hotelService';
 import { useAuth } from '../../store/authStore';
 import { useHotelSettings } from '../../store/hotelSettingStore';
 import { useScrollAfterPageChange } from '../../utils/scrollUtils';
+import { validateScheduledDateTime } from '../../utils/scheduleValidation';
 import {
     ServiceSuccessModal,
     ServiceDetailModal,
@@ -650,9 +651,19 @@ export default function ServicesMenu() {
             return;
         }
 
-        if (deliveryMode === 'scheduled' && !scheduledDateTime) {
-            showToast('error', isSelectedTransport ? 'Vui lòng chọn ngày và giờ đón xe dự kiến.' : 'Vui lòng chọn ngày và giờ hẹn giao món / dịch vụ.');
-            return;
+        if (deliveryMode === 'scheduled') {
+            const bookingPool = isSelectedTransport ? transportBookings : activeBookings;
+            const targetBooking = bookingPool.find(
+                (b) => String(b.id) === String(selectedBookingId) || b.booking_code === bookingKey
+            );
+            const scheduleErr = validateScheduledDateTime(scheduledDateTime, {
+                checkOutDate: targetBooking?.check_out_date,
+                isTransport: isSelectedTransport,
+            });
+            if (scheduleErr) {
+                showToast('error', scheduleErr);
+                return;
+            }
         }
 
         try {
@@ -795,9 +806,18 @@ export default function ServicesMenu() {
             return;
         }
 
-        if (cartDeliveryMode === 'scheduled' && !cartScheduledDateTime) {
-            showToast('error', 'Vui lòng chọn ngày và giờ hẹn giao món / dịch vụ.');
-            return;
+        if (cartDeliveryMode === 'scheduled') {
+            const targetBooking = activeBookings.find(
+                (b) => String(b.id) === String(cartBookingId) || b.booking_code === bookingKey
+            );
+            const scheduleErr = validateScheduledDateTime(cartScheduledDateTime, {
+                checkOutDate: targetBooking?.check_out_date,
+                isTransport: false,
+            });
+            if (scheduleErr) {
+                showToast('error', scheduleErr);
+                return;
+            }
         }
 
         try {

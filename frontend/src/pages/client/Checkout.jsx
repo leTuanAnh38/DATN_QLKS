@@ -5,6 +5,11 @@ import { bookingService } from '../../services/bookingService';
 import { hotelService } from '../../services/hotelService';
 import { authService } from '../../services/authService';
 import { useAuth } from '../../store/authStore';
+import {
+    formatLocalDateTimeInput,
+    getDefaultTransportPickupTime,
+    validateScheduledDateTime
+} from '../../utils/scheduleValidation';
 import Navbar from '../../components/layout/Navbar';
 import Footer from '../../components/layout/Footer';
 import PaymentModal, { PaymentSection } from '../../components/common/PaymentModal';
@@ -799,13 +804,26 @@ export default function Checkout() {
             const txt = `${svcItem.name || ''} ${svcItem.category_name || ''}`.toLowerCase();
             return svcItem.category_type === 'transport' || ['sân bay', 'xe', 'đưa đón', 'transfer', 'airport', 'shuttle', 'đón tiễn'].some((k) => txt.includes(k));
         };
+        const hasSelectedTransport = selectedServicesArray.some((item) => isTransportSvc(item));
+        const effectiveTransportPickupTime = transportAddon.pickup_time || getDefaultTransportPickupTime(checkInDate);
+        if (hasSelectedTransport) {
+            const transportTimeErr = validateScheduledDateTime(effectiveTransportPickupTime, {
+                checkOutDate,
+                isTransport: true,
+            });
+            if (transportTimeErr) {
+                setBookingError(transportTimeErr);
+                return;
+            }
+        }
+
         const servicesPayload = selectedServicesArray.map((item) => {
             const baseItem = {
                 service_id: item.service_id,
                 quantity: item.quantity
             };
             if (isTransportSvc(item)) {
-                const defaultTime = transportAddon.pickup_time || (checkInDate ? `${checkInDate}T13:00` : '');
+                const defaultTime = effectiveTransportPickupTime;
                 return {
                     ...baseItem,
                     ...(defaultTime ? { request_time: new Date(defaultTime).toISOString() } : {}),
@@ -2000,7 +2018,9 @@ export default function Checkout() {
                                                         <label className="block text-[11px] font-bold text-slate-700 mb-1">Ngày giờ đón dự kiến</label>
                                                         <input
                                                             type="datetime-local"
-                                                            value={transportAddon.pickup_time || (checkInDate ? `${checkInDate}T13:00` : '')}
+                                                            value={transportAddon.pickup_time || getDefaultTransportPickupTime(checkInDate)}
+                                                            min={formatLocalDateTimeInput(new Date())}
+                                                            max={checkOutDate ? `${String(checkOutDate).split('T')[0]}T23:59` : undefined}
                                                             onChange={(e) => setTransportAddon((prev) => ({ ...prev, pickup_time: e.target.value }))}
                                                             className="w-full min-w-0 max-w-full appearance-none min-h-[42px] sm:min-h-0 px-3 py-2 bg-white border border-sky-200 rounded-xl text-base sm:text-xs font-semibold text-slate-800 focus:outline-none focus:border-sky-500"
                                                         />

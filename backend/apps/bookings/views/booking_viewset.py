@@ -500,13 +500,27 @@ class BookingViewSet(
                     item_total = unit_price * Decimal(str(qty))
                     total_services_amount += item_total
 
+                    raw_item_rt = item.get('request_time')
+                    validated_item_rt = None
+                    if raw_item_rt is not None and str(raw_item_rt).strip() != '':
+                        from ...services.schedule_utils import parse_and_validate_request_time
+                        validated_item_rt, rt_err = parse_and_validate_request_time(
+                            raw_item_rt,
+                            check_out_date=check_out,
+                        )
+                        if rt_err:
+                            return Response({
+                                'success': False,
+                                'message': rt_err,
+                            }, status=status.HTTP_400_BAD_REQUEST)
+
                     services_to_create.append({
                         'service': svc_obj,
                         'quantity': qty,
                         'unit_price': unit_price,
                         'total_price': item_total,
                         'note': str(item.get('note') or '').strip(),
-                        'request_time': item.get('request_time'),
+                        'request_time': validated_item_rt,
                         'transport_info': item.get('transport_info') if isinstance(item.get('transport_info'), dict) else None,
                     })
 
@@ -541,19 +555,9 @@ class BookingViewSet(
             from django.utils.dateparse import parse_datetime
             for s_info in services_to_create:
                 svc = s_info['service']
-                req_dt = now_dt
-                is_sched = False
-                raw_rt = s_info.get('request_time')
-                if raw_rt:
-                    try:
-                        parsed_rt = parse_datetime(str(raw_rt))
-                        if parsed_rt:
-                            if timezone.is_naive(parsed_rt):
-                                parsed_rt = timezone.make_aware(parsed_rt)
-                            req_dt = parsed_rt
-                            is_sched = True
-                    except Exception:
-                        pass
+                validated_rt = s_info.get('request_time')
+                req_dt = validated_rt if validated_rt else now_dt
+                is_sched = bool(validated_rt)
 
                 base_svc_note = s_info.get('note') or 'Dịch vụ tiện ích đặt kèm khi đặt phòng (Add-on Upsell)'
                 if is_transport_service_item(svc) and s_info.get('transport_info'):
