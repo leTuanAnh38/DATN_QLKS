@@ -32,6 +32,8 @@ import {
     ArrowRight,
     Lightbulb,
     Hotel,
+    UserPlus,
+    Loader2
 } from 'lucide-react';
 import roomService from '../../../services/roomService';
 import { bookingService } from '../../../services/bookingService';
@@ -123,6 +125,69 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
         mode: 'create', // 'create' | 'complete'
         ticket: null,
     });
+
+    // Phân công / đổi Kỹ thuật viên sửa chữa (Chủ KS, Admin, Quản lý, Lễ tân)
+    const canAssignTechnician = Boolean(
+        user && (user.is_superuser || ['admin', 'owner', 'manager', 'receptionist'].includes(user.role))
+    );
+    const [assignableTechnicians, setAssignableTechnicians] = useState([]);
+    const [assignTechModalData, setAssignTechModalData] = useState(null); // { room, ticket }
+    const [assigningTechStaffId, setAssigningTechStaffId] = useState(null);
+
+    const fetchAssignableTechnicians = useCallback(async () => {
+        if (!canAssignTechnician) return;
+        try {
+            const res = await roomService.getAssignableTechnicians();
+            if (res && res.success) {
+                setAssignableTechnicians(res.staff || []);
+            }
+        } catch {
+            // Bỏ qua lỗi nền
+        }
+    }, [canAssignTechnician]);
+
+    useEffect(() => {
+        fetchAssignableTechnicians();
+    }, [fetchAssignableTechnicians]);
+
+    const handleAssignMaintenanceTechnician = async (ticketId, staffId) => {
+        if (!ticketId || !staffId) return false;
+        setAssigningTechStaffId(staffId);
+        try {
+            const res = await roomService.assignMaintenanceTechnician(ticketId, staffId);
+            if (res && res.success) {
+                setAlertMessage({
+                    type: 'success',
+                    text: res.message || 'Đã phân công kỹ thuật viên phụ trách thành công!',
+                });
+                if (res.ticket) {
+                    setMaintenanceModalData((prev) =>
+                        prev.ticket && prev.ticket.id === ticketId
+                            ? { ...prev, ticket: res.ticket }
+                            : prev
+                    );
+                }
+                setAssignTechModalData(null);
+                fetchRooms(true);
+                fetchAssignableTechnicians();
+                return res.ticket || true;
+            } else {
+                setAlertMessage({
+                    type: 'error',
+                    text: res?.message || 'Không thể phân công kỹ thuật viên cho phiếu này.',
+                });
+                return false;
+            }
+        } catch (err) {
+            setAlertMessage({
+                type: 'error',
+                text: err?.message || 'Lỗi kết nối khi phân công kỹ thuật viên.',
+            });
+            return false;
+        } finally {
+            setAssigningTechStaffId(null);
+        }
+    };
 
     // Modal Xem Nhật ký & Lịch sử bảo trì toàn khách sạn / từng phòng
     const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
@@ -1197,6 +1262,10 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                                             onCompleteCleaning={handleCompleteCleaning}
                                             onReportMaintenance={handleOpenReportMaintenance}
                                             onCompleteMaintenance={handleOpenCompleteMaintenance}
+                                            onAssignMaintenanceTechnician={(r, ticket) => {
+                                                fetchAssignableTechnicians();
+                                                setAssignTechModalData({ room: r, ticket });
+                                            }}
                                             onViewHistory={(r) => {
                                                 setHistoryModalRoom(r);
                                                 setIsHistoryModalOpen(true);
@@ -1236,6 +1305,10 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                                 onCompleteCleaning={handleCompleteCleaning}
                                 onReportMaintenance={handleOpenReportMaintenance}
                                 onCompleteMaintenance={handleOpenCompleteMaintenance}
+                                onAssignMaintenanceTechnician={(r, ticket) => {
+                                    fetchAssignableTechnicians();
+                                    setAssignTechModalData({ room: r, ticket });
+                                }}
                                 onViewHistory={(r) => {
                                     setHistoryModalRoom(r);
                                     setIsHistoryModalOpen(true);
@@ -1508,7 +1581,132 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                 ticket={maintenanceModalData.ticket}
                 onSuccess={handleMaintenanceSuccess}
                 onOpenChangeRoom={handleOpenChangeRoom}
+                assignableTechnicians={assignableTechnicians}
+                canAssignTechnician={canAssignTechnician}
+                onAssignTechnician={handleAssignMaintenanceTechnician}
             />
+
+            {/* MODAL PHÂN CÔNG NHANH KỸ THUẬT VIÊN SỬA CHỮA */}
+            {assignTechModalData && (
+                <div
+                    className="fixed inset-0 z-[70] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+                    onClick={() => !assigningTechStaffId && setAssignTechModalData(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[82vh]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-gradient-to-r from-amber-50/80 to-white">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                                    <Wrench className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="font-bold text-slate-900 text-sm truncate">
+                                        {assignTechModalData.ticket?.technician
+                                            ? 'Đổi Kỹ Thuật Viên Phụ Trách'
+                                            : 'Giao Việc Kỹ Thuật Viên Sửa Chữa'}
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500 truncate">
+                                        Phòng {assignTechModalData.room?.room_number} • #{assignTechModalData.ticket?.ticket_code} ({assignTechModalData.ticket?.equipment_name})
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={Boolean(assigningTechStaffId)}
+                                onClick={() => setAssignTechModalData(null)}
+                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-4 overflow-y-auto space-y-2 text-xs">
+                            {assignTechModalData.ticket?.technician_name && (
+                                <div className="p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-[11px] flex items-center gap-2">
+                                    <UserCheck className="w-4 h-4 text-teal-600 shrink-0" />
+                                    <span>
+                                        Hiện đang tiếp nhận: <strong>{assignTechModalData.ticket.technician_name}</strong>
+                                    </span>
+                                </div>
+                            )}
+
+                            {assignableTechnicians.length === 0 ? (
+                                <div className="py-8 text-center text-slate-400">
+                                    Chưa có nhân viên kỹ thuật / hiện trường nào đang hoạt động.
+                                </div>
+                            ) : (
+                                assignableTechnicians.map((staff) => {
+                                    const isCurrent = String(assignTechModalData.ticket?.technician || '') === String(staff.id);
+                                    const isSubmittingThis = assigningTechStaffId === staff.id;
+                                    const isTechRole = staff.role === 'technician';
+
+                                    return (
+                                        <button
+                                            key={staff.id}
+                                            type="button"
+                                            disabled={Boolean(assigningTechStaffId) || isCurrent}
+                                            onClick={() => handleAssignMaintenanceTechnician(assignTechModalData.ticket.id, staff.id)}
+                                            className={`w-full p-3 rounded-xl border text-left transition flex items-center justify-between gap-2.5 ${
+                                                isCurrent
+                                                    ? 'bg-teal-50/70 border-teal-300 cursor-default'
+                                                    : 'bg-white border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 cursor-pointer active:scale-[0.99]'
+                                            } disabled:opacity-70`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${
+                                                    isCurrent
+                                                        ? 'bg-teal-600 text-white'
+                                                        : isTechRole
+                                                            ? 'bg-amber-100 text-amber-800'
+                                                            : 'bg-slate-100 text-slate-700'
+                                                }`}>
+                                                    {(staff.full_name || staff.username || 'KT').trim().slice(0, 2).toUpperCase()}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className="font-bold text-slate-900 truncate">{staff.full_name}</span>
+                                                        {isTechRole && (
+                                                            <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9.5px] font-bold">
+                                                                Kỹ thuật
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[10.5px] text-slate-500 mt-0.5 truncate">
+                                                        {staff.role_display}
+                                                        {staff.shift ? ` • ${staff.shift}` : ''}
+                                                        {staff.phone_number ? ` • ${staff.phone_number}` : ''}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                    (staff.active_tickets_count || 0) === 0
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                }`}>
+                                                    {staff.active_tickets_count || 0} phiếu
+                                                </span>
+                                                {isSubmittingThis ? (
+                                                    <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                                                ) : isCurrent ? (
+                                                    <span className="text-[10px] font-bold text-teal-700">Đang nhận</span>
+                                                ) : (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[10.5px] font-bold">
+                                                        Giao
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* ========================================================================= */}
             {/* MODAL 6: ĐỔI PHÒNG CHO KHÁCH LƯU TRÚ (ROOM MOVE) */}
@@ -1539,6 +1737,9 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                 filterRoomNumber={historyModalRoom?.room_number || null}
                 formatCurrency={formatCurrency}
                 formatDate={formatDate}
+                assignableTechnicians={assignableTechnicians}
+                canAssignTechnician={canAssignTechnician}
+                onAssignTechnician={handleAssignMaintenanceTechnician}
             />
 
             {/* ========================================================================= */}

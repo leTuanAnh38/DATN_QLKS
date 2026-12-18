@@ -12,7 +12,10 @@ import {
     ChevronLeft,
     ChevronRight,
     Camera,
-    Image as ImageIcon
+    Image as ImageIcon,
+    UserCheck,
+    UserPlus,
+    Loader2
 } from 'lucide-react';
 import roomService from '../../../../services/roomService';
 import { resolveMediaUrl } from '../../../../utils/mediaUrl';
@@ -27,9 +30,13 @@ export default function MaintenanceHistoryModal({
     filterRoomNumber = null,
     formatCurrency = (n) => `${Number(n || 0).toLocaleString('vi-VN')} ₫`,
     formatDate = (d) => d ? new Date(d).toLocaleDateString('vi-VN') : '—',
+    assignableTechnicians = [],
+    canAssignTechnician = false,
+    onAssignTechnician,
 }) {
     const [tickets, setTickets] = useState([]);
     const [isLoading, setIsLoading] = useState(false);
+    const [assigningTicketId, setAssigningTicketId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'fixing', 'completed'
     const [isGuestFaultFilter, setIsGuestFaultFilter] = useState('all'); // 'all', 'guest', 'hotel'
@@ -78,7 +85,8 @@ export default function MaintenanceHistoryModal({
                 (t.ticket_code && t.ticket_code.toLowerCase().includes(searchTerm.toLowerCase())) ||
                 (t.room_number && String(t.room_number).includes(searchTerm)) ||
                 (t.equipment_name && t.equipment_name.toLowerCase().includes(searchTerm.toLowerCase())) ||
-                (t.parts_replaced && t.parts_replaced.toLowerCase().includes(searchTerm.toLowerCase()));
+                (t.parts_replaced && t.parts_replaced.toLowerCase().includes(searchTerm.toLowerCase())) ||
+                (t.technician_name && t.technician_name.toLowerCase().includes(searchTerm.toLowerCase()));
 
             const matchStatus =
                 statusFilter === 'all' ||
@@ -234,7 +242,7 @@ export default function MaintenanceHistoryModal({
                             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
-                                placeholder="Tìm mã phiếu, số phòng, tên thiết bị, vật tư..."
+                                placeholder="Tìm mã phiếu, số phòng, thiết bị, vật tư, kỹ thuật viên..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                                 className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500"
@@ -297,6 +305,7 @@ export default function MaintenanceHistoryModal({
                                             <th className="py-2.5 px-2.5 whitespace-nowrap">Mã phiếu</th>
                                             <th className="py-2.5 px-2 text-center whitespace-nowrap">Phòng</th>
                                             <th className="py-2.5 px-2.5">Thiết bị & Sự cố</th>
+                                            <th className="py-2.5 px-2.5 whitespace-nowrap">Kỹ thuật viên</th>
                                             <th className="py-2.5 px-2.5 whitespace-nowrap">Thời gian</th>
                                             <th className="py-2.5 px-2.5">Vật tư</th>
                                             <th className="py-2.5 px-2 text-center whitespace-nowrap">Ảnh</th>
@@ -337,6 +346,58 @@ export default function MaintenanceHistoryModal({
                                                         <div className="text-[11px] text-slate-500 mt-0.5">
                                                             {t.issue_type_display || t.issue_type}
                                                             {t.description && ` — ${t.description}`}
+                                                        </div>
+                                                    </td>
+
+                                                    {/* Kỹ thuật viên phụ trách + Đổi/Giao nhanh cho phiếu đang sửa */}
+                                                    <td className="py-3 px-2.5 whitespace-nowrap">
+                                                        <div className="space-y-1">
+                                                            {t.technician_name ? (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold">
+                                                                    <UserCheck className="w-3 h-3 text-teal-600 shrink-0" />
+                                                                    <span>{t.technician_name}</span>
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">
+                                                                    <UserPlus className="w-3 h-3 text-slate-400 shrink-0" />
+                                                                    <span>Chưa giao</span>
+                                                                </span>
+                                                            )}
+                                                            {canAssignTechnician && !isDone && t.status !== 'cancelled' && onAssignTechnician && assignableTechnicians.length > 0 && (
+                                                                <div className="flex items-center gap-1">
+                                                                    <select
+                                                                        value={t.technician ? String(t.technician) : ''}
+                                                                        disabled={assigningTicketId === t.id}
+                                                                        onChange={async (e) => {
+                                                                            const staffId = Number(e.target.value);
+                                                                            if (!staffId || staffId === Number(t.technician || 0)) return;
+                                                                            setAssigningTicketId(t.id);
+                                                                            try {
+                                                                                const updated = await onAssignTechnician(t.id, staffId);
+                                                                                if (updated && typeof updated === 'object') {
+                                                                                    setTickets((prev) => prev.map((row) => (row.id === t.id ? updated : row)));
+                                                                                } else if (updated) {
+                                                                                    fetchTickets();
+                                                                                }
+                                                                            } finally {
+                                                                                setAssigningTicketId(null);
+                                                                            }
+                                                                        }}
+                                                                        className="px-1.5 py-0.5 bg-white border border-teal-300 rounded-md text-[10px] font-semibold text-slate-700 focus:outline-none cursor-pointer max-w-[140px]"
+                                                                        title="Giao hoặc đổi kỹ thuật viên phụ trách"
+                                                                    >
+                                                                        <option value="">{t.technician ? 'Đổi KTV...' : 'Giao KTV...'}</option>
+                                                                        {assignableTechnicians.map((s) => (
+                                                                            <option key={s.id} value={s.id}>
+                                                                                {s.full_name} ({s.active_tickets_count || 0})
+                                                                            </option>
+                                                                        ))}
+                                                                    </select>
+                                                                    {assigningTicketId === t.id && (
+                                                                        <Loader2 className="w-3 h-3 animate-spin text-teal-600 shrink-0" />
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     </td>
 
@@ -524,7 +585,49 @@ export default function MaintenanceHistoryModal({
                                                 )}
                                             </div>
 
-                                            {/* 3. Thời gian sửa chữa */}
+                                            {/* 3. Thời gian sửa chữa & Kỹ thuật viên phụ trách */}
+                                            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                                                {t.technician_name ? (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold">
+                                                        <UserCheck className="w-3 h-3 text-teal-600 shrink-0" />
+                                                        <span>KTV: {t.technician_name}</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">
+                                                        <UserPlus className="w-3 h-3 text-slate-400 shrink-0" />
+                                                        <span>Chưa có KTV nhận</span>
+                                                    </span>
+                                                )}
+                                                {canAssignTechnician && !isDone && t.status !== 'cancelled' && onAssignTechnician && assignableTechnicians.length > 0 && (
+                                                    <select
+                                                        value={t.technician ? String(t.technician) : ''}
+                                                        disabled={assigningTicketId === t.id}
+                                                        onChange={async (e) => {
+                                                            const staffId = Number(e.target.value);
+                                                            if (!staffId || staffId === Number(t.technician || 0)) return;
+                                                            setAssigningTicketId(t.id);
+                                                            try {
+                                                                const updated = await onAssignTechnician(t.id, staffId);
+                                                                if (updated && typeof updated === 'object') {
+                                                                    setTickets((prev) => prev.map((row) => (row.id === t.id ? updated : row)));
+                                                                } else if (updated) {
+                                                                    fetchTickets();
+                                                                }
+                                                            } finally {
+                                                                setAssigningTicketId(null);
+                                                            }
+                                                        }}
+                                                        className="px-2 py-0.5 bg-white border border-teal-300 rounded-lg text-[10.5px] font-semibold text-slate-700 cursor-pointer"
+                                                    >
+                                                        <option value="">{t.technician ? 'Đổi KTV...' : 'Giao KTV...'}</option>
+                                                        {assignableTechnicians.map((s) => (
+                                                            <option key={s.id} value={s.id}>
+                                                                {s.full_name} ({s.active_tickets_count || 0})
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                )}
+                                            </div>
                                             <div className="flex items-center justify-between text-[11px] text-slate-500">
                                                 <div>
                                                     <span>Bắt đầu: </span>

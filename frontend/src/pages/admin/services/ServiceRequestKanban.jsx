@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import hotelService from '../../../services/hotelService';
+import { useAuth } from '../../../store/authStore';
 import { formatTimeAgo } from '../../../utils/formatters';
 import { useScrollAfterPageChange } from '../../../utils/scrollUtils';
 import { CreateServiceOrderModal, ServiceOrderDetailModal } from '../../../components/admin/services';
@@ -36,7 +37,10 @@ import {
     Inbox,
     Car,
     Plane,
-    MapPin
+    MapPin,
+    UserCheck,
+    UserPlus,
+    Loader2
 } from 'lucide-react';
 
 // Format ngày giờ phục vụ chuyên nghiệp (tách giờ và ngày)
@@ -443,8 +447,15 @@ export default function ServiceRequestKanban() {
     // 4. Modal Tạo yêu cầu dịch vụ mới (Đặt món tại phòng)
     const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
-    // 5. Modal Chi tiết yêu cầu
+    // 5. Modal Chi tiết yêu cầu & Phân công nhân viên hiện trường
+    const { user } = useAuth();
+    const canAssignStaff = Boolean(
+        user && (user.is_superuser || ['admin', 'owner', 'manager', 'receptionist'].includes(user.role))
+    );
     const [selectedItemForDetail, setSelectedItemForDetail] = useState(null);
+    const [assignableStaff, setAssignableStaff] = useState([]);
+    const [assigningItem, setAssigningItem] = useState(null);
+    const [isAssignSubmittingId, setIsAssignSubmittingId] = useState(null);
 
     // 6. Toast
     const [toast, setToast] = useState(null);
@@ -480,8 +491,48 @@ export default function ServiceRequestKanban() {
         }
     };
 
+    // Tải danh sách nhân viên hiện trường có thể giao việc (chỉ Lễ tân / Quản lý / Admin)
+    const fetchAssignableStaff = async () => {
+        if (!canAssignStaff) return;
+        try {
+            const res = await hotelService.getAssignableStaff();
+            if (res && res.success) {
+                setAssignableStaff(res.staff || []);
+            }
+        } catch {
+            // Bỏ qua lỗi nền
+        }
+    };
+
+    const handleAssignStaff = async (requestId, staffId, extraPayload = {}) => {
+        if (!requestId || !staffId) return false;
+        setIsAssignSubmittingId(staffId);
+        try {
+            const res = await hotelService.assignServiceRequest(requestId, staffId, extraPayload);
+            if (res && res.success) {
+                showToast('success', res.message || 'Đã phân công nhân viên phụ trách thành công!');
+                if (res.data) {
+                    setSelectedItemForDetail((prev) => (prev && prev.id === requestId ? res.data : prev));
+                }
+                setAssigningItem(null);
+                fetchKanbanData(true);
+                fetchAssignableStaff();
+                return true;
+            } else {
+                showToast('error', res?.message || 'Không thể phân công nhân viên cho đơn này.');
+                return false;
+            }
+        } catch (err) {
+            showToast('error', err?.message || 'Lỗi kết nối khi phân công nhân viên.');
+            return false;
+        } finally {
+            setIsAssignSubmittingId(null);
+        }
+    };
+
     useEffect(() => {
         fetchKanbanData();
+        fetchAssignableStaff();
 
         // 1. Polling tự động mỗi 6 giây để nhân viên nhận đơn mới ngay lập tức
         const interval = setInterval(() => {
@@ -678,6 +729,7 @@ export default function ServiceRequestKanban() {
                     item.guest_name?.toLowerCase().includes(q) ||
                     item.booking_code?.toLowerCase().includes(q) ||
                     item.note?.toLowerCase().includes(q) ||
+                    item.assigned_staff_name?.toLowerCase().includes(q) ||
                     ti?.flight_code?.toLowerCase().includes(q) ||
                     ti?.pickup_location?.toLowerCase().includes(q) ||
                     ti?.vehicle_plate?.toLowerCase().includes(q) ||
@@ -940,7 +992,7 @@ export default function ServiceRequestKanban() {
                         type="text"
                         value={searchKeyword}
                         onChange={(e) => setSearchKeyword(e.target.value)}
-                        placeholder="Tìm phòng, khách, dịch vụ, chuyến bay, biển số..."
+                        placeholder="Tìm phòng, khách, dịch vụ, nhân viên, chuyến bay..."
                         className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -1164,6 +1216,20 @@ export default function ServiceRequestKanban() {
                                                                     </span>
                                                                 </span>
                                                             )}
+                                                            {item.assigned_staff_name ? (
+                                                                <span
+                                                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold"
+                                                                    title={`Nhân viên tiếp nhận: ${item.assigned_staff_name}`}
+                                                                >
+                                                                    <UserCheck className="w-2.5 h-2.5 text-teal-600 shrink-0" />
+                                                                    <span className="truncate max-w-[120px]">{item.assigned_staff_name}</span>
+                                                                </span>
+                                                            ) : (item.status === 'pending' || item.status === 'in_progress' || item.status === 'delivering') ? (
+                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-medium">
+                                                                    <UserPlus className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                                                                    <span>Chưa giao</span>
+                                                                </span>
+                                                            ) : null}
                                                         </div>
                                                         {isTransportService(item.service_name, item.category_name) && (
                                                             <div className="flex flex-wrap items-center gap-1 mt-1">
@@ -1324,8 +1390,35 @@ export default function ServiceRequestKanban() {
                                                         </span>
                                                     )}
 
-                                                    {/* Nút In phiếu và Xem chi tiết */}
+                                                    {/* Nút Giao việc, In phiếu và Xem chi tiết */}
                                                     <div className="flex items-center gap-1 pl-1.5 border-l border-slate-200">
+                                                        {canAssignStaff && item.status !== 'completed' && item.status !== 'cancelled' && (
+                                                            <button
+                                                                type="button"
+                                                                disabled={item.status === 'pending' && needsCheckIn}
+                                                                onClick={() => setAssigningItem(item)}
+                                                                className={`w-7 h-7 rounded-lg flex items-center justify-center transition ${
+                                                                    item.status === 'pending' && needsCheckIn
+                                                                        ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
+                                                                        : item.assigned_staff
+                                                                            ? 'bg-teal-50 hover:bg-teal-100 text-teal-700 cursor-pointer'
+                                                                            : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-600 cursor-pointer'
+                                                                }`}
+                                                                title={
+                                                                    item.status === 'pending' && needsCheckIn
+                                                                        ? 'Cần gán phòng / Check-in trước khi giao việc'
+                                                                        : item.assigned_staff_name
+                                                                            ? `Đổi người phụ trách (Hiện tại: ${item.assigned_staff_name})`
+                                                                            : 'Giao việc cho nhân viên hiện trường'
+                                                                }
+                                                            >
+                                                                {item.assigned_staff ? (
+                                                                    <UserCheck className="w-3.5 h-3.5" />
+                                                                ) : (
+                                                                    <UserPlus className="w-3.5 h-3.5" />
+                                                                )}
+                                                            </button>
+                                                        )}
                                                         <button
                                                             type="button"
                                                             onClick={() => handlePrintSlip(item)}
@@ -1486,6 +1579,32 @@ export default function ServiceRequestKanban() {
                                                     <span className="text-amber-700 font-semibold flex items-center gap-1">
                                                         <CreditCard className="w-2.5 h-2.5" /> Thu Check-out
                                                     </span>
+                                                )}
+                                            </div>
+
+                                            {/* Nhân viên phụ trách trên thẻ di động */}
+                                            <div className="mt-1.5 flex items-center justify-between gap-2">
+                                                {item.assigned_staff_name ? (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold">
+                                                        <UserCheck className="w-3 h-3 text-teal-600 shrink-0" />
+                                                        <span>Phụ trách: {item.assigned_staff_name}</span>
+                                                    </span>
+                                                ) : (item.status === 'pending' || item.status === 'in_progress' || item.status === 'delivering') ? (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">
+                                                        <UserPlus className="w-3 h-3 text-slate-400 shrink-0" />
+                                                        <span>Chưa có người nhận</span>
+                                                    </span>
+                                                ) : <span />}
+
+                                                {canAssignStaff && item.status !== 'completed' && item.status !== 'cancelled' && !(item.status === 'pending' && needsCheckIn) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setAssigningItem(item)}
+                                                        className="px-2 py-0.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                                                    >
+                                                        <UserPlus className="w-3 h-3" />
+                                                        <span>{item.assigned_staff ? 'Đổi NV' : 'Giao việc'}</span>
+                                                    </button>
                                                 )}
                                             </div>
 
@@ -1991,6 +2110,41 @@ export default function ServiceRequestKanban() {
                                                         </div>
                                                     )}
 
+                                                    {/* Nhân viên phụ trách trên thẻ Kanban */}
+                                                    {(item.assigned_staff_name || (!isCompleted && item.status !== 'cancelled')) && (
+                                                        <div className="my-2 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[10.5px]">
+                                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                                {item.assigned_staff_name ? (
+                                                                    <>
+                                                                        <UserCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                                                                        <span className="font-bold text-teal-900 truncate" title={item.assigned_staff_name}>
+                                                                            {item.assigned_staff_name}
+                                                                        </span>
+                                                                    </>
+                                                                ) : (
+                                                                    <>
+                                                                        <UserPlus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                                        <span className="text-slate-500 font-medium truncate">
+                                                                            Chưa có người nhận
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                            </div>
+                                                            {canAssignStaff && !isCompleted && item.status !== 'cancelled' && !(item.status === 'pending' && needsCheckIn) && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        setAssigningItem(item);
+                                                                    }}
+                                                                    className="px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 text-[10px] font-bold transition cursor-pointer shrink-0"
+                                                                >
+                                                                    {item.assigned_staff ? 'Đổi NV' : 'Giao việc'}
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+
                                                     {/* Cảnh báo dịch vụ yêu cầu nhận phòng trước khi thực hiện */}
                                                     {needsCheckIn && item.status === 'pending' && (
                                                         <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50/90 text-amber-900 border border-amber-200 text-[10px] font-bold my-2 shadow-2xs">
@@ -2229,6 +2383,126 @@ export default function ServiceRequestKanban() {
             </>
             )}
 
+            {/* MODAL PHÂN CÔNG NHANH NHÂN VIÊN HIỆN TRƯỜNG */}
+            {assigningItem && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+                    onClick={() => !isAssignSubmittingId && setAssigningItem(null)}
+                >
+                    <div
+                        className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[82vh]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-gradient-to-r from-teal-50/70 to-white">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-teal-600 text-white flex items-center justify-center shrink-0">
+                                    <UserPlus className="w-4.5 h-4.5" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="font-bold text-slate-900 text-sm truncate">
+                                        {assigningItem.assigned_staff ? 'Chuyển Giao Nhân Viên Phụ Trách' : 'Giao Việc Nhân Viên Hiện Trường'}
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500 truncate">
+                                        #{assigningItem.id} • {assigningItem.service_name} ({assigningItem.room_number ? `P.${assigningItem.room_number}` : 'Chờ xếp'})
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={Boolean(isAssignSubmittingId)}
+                                onClick={() => setAssigningItem(null)}
+                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-4 overflow-y-auto space-y-2 text-xs">
+                            {assigningItem.assigned_staff_name && (
+                                <div className="p-2.5 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-[11px] flex items-center gap-2">
+                                    <UserCheck className="w-4 h-4 text-teal-600 shrink-0" />
+                                    <span>
+                                        Hiện đang giao cho: <strong>{assigningItem.assigned_staff_name}</strong>
+                                    </span>
+                                </div>
+                            )}
+
+                            {assignableStaff.length === 0 ? (
+                                <div className="py-8 text-center text-slate-400">
+                                    Không có nhân viên hiện trường nào đang hoạt động.
+                                </div>
+                            ) : (
+                                assignableStaff.map((staff) => {
+                                    const isCurrent = String(assigningItem.assigned_staff || '') === String(staff.id);
+                                    const isSubmittingThis = isAssignSubmittingId === staff.id;
+                                    const isRecommended = isRoomPrepService(assigningItem.service_name, assigningItem.category_name)
+                                        ? ['housekeeper', 'service_staff'].includes(staff.role)
+                                        : staff.role === 'service_staff';
+
+                                    return (
+                                        <button
+                                            key={staff.id}
+                                            type="button"
+                                            disabled={Boolean(isAssignSubmittingId) || isCurrent}
+                                            onClick={() => handleAssignStaff(assigningItem.id, staff.id)}
+                                            className={`w-full p-3 rounded-xl border text-left transition flex items-center justify-between gap-2.5 ${
+                                                isCurrent
+                                                    ? 'bg-teal-50/70 border-teal-300 cursor-default'
+                                                    : 'bg-white border-slate-200 hover:border-teal-400 hover:bg-teal-50/40 cursor-pointer active:scale-[0.99]'
+                                            } disabled:opacity-70`}
+                                        >
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <div className={`w-9 h-9 rounded-full font-bold text-xs flex items-center justify-center shrink-0 ${
+                                                    isCurrent
+                                                        ? 'bg-teal-600 text-white'
+                                                        : 'bg-slate-100 text-slate-700'
+                                                }`}>
+                                                    {(staff.full_name || staff.username || 'NV').trim().slice(0, 2).toUpperCase()}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className="font-bold text-slate-900 truncate">{staff.full_name}</span>
+                                                        {isRecommended && (
+                                                            <span className="px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[9.5px] font-bold">
+                                                                Đúng chuyên môn
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-[10.5px] text-slate-500 mt-0.5 truncate">
+                                                        {staff.role_display}
+                                                        {staff.shift ? ` • ${staff.shift}` : ''}
+                                                        {staff.phone_number ? ` • ${staff.phone_number}` : ''}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 shrink-0">
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                    (staff.active_tasks_count || 0) === 0
+                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                }`}>
+                                                    {staff.active_tasks_count || 0} đơn
+                                                </span>
+                                                {isSubmittingThis ? (
+                                                    <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
+                                                ) : isCurrent ? (
+                                                    <span className="text-[10px] font-bold text-teal-700">Đang nhận</span>
+                                                ) : (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-teal-600 text-white text-[10.5px] font-bold">
+                                                        Giao
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* MODAL CHI TIẾT ĐƠN DỊCH VỤ */}
             <ServiceOrderDetailModal
                 item={selectedItemForDetail}
@@ -2253,6 +2527,10 @@ export default function ServiceRequestKanban() {
                 }}
                 onPrintSlip={handlePrintSlip}
                 getSlaStatus={getSlaStatus}
+                assignableStaff={assignableStaff}
+                canAssignStaff={canAssignStaff}
+                onAssignStaff={handleAssignStaff}
+                lockReason={selectedItemForDetail ? getServiceLockReason(selectedItemForDetail) : null}
             />
 
             {/* MODAL TẠO YÊU CẦU DỊCH VỤ / ĐẶT MÓN */}

@@ -804,16 +804,35 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                 except Exception as e:
                     print(f"Lỗi khi gỡ phụ phí và thanh toán BookingExtraService: {e}")
 
-        # Cập nhật nhân viên / tài xế phụ trách (nếu được truyền lên hoặc tự động gán khi nhân viên xử lý đơn)
-        assigned_staff_param = request.data.get('assigned_staff') or request.data.get('staff_id')
-        if assigned_staff_param is not None and is_staff_or_admin:
-            if assigned_staff_param in ['', 0, 'null', 'none']:
+        # Cập nhật nhân viên / tài xế phụ trách (chỉ Quản lý / Chủ KS / Admin / Lễ tân mới được chỉ định hoặc đổi người)
+        can_reassign_staff = bool(
+            user.is_authenticated and (
+                user.is_superuser or getattr(user, 'role', '') in ['admin', 'owner', 'manager', 'receptionist']
+            )
+        )
+        has_assigned_param = ('assigned_staff' in request.data) or ('staff_id' in request.data)
+        assigned_staff_param = request.data.get('assigned_staff') if 'assigned_staff' in request.data else request.data.get('staff_id')
+        if has_assigned_param and is_staff_or_admin:
+            if not can_reassign_staff:
+                return Response({
+                    'success': False,
+                    'message': 'Chỉ Quản lý, Chủ khách sạn, Admin hoặc Lễ tân mới có quyền thay đổi nhân viên phụ trách đơn dịch vụ.'
+                }, status=status.HTTP_403_FORBIDDEN)
+            if assigned_staff_param in ['', 0, None, 'null', 'none']:
                 service_req.assigned_staff = None
             else:
                 from ...users.models import User as UserModel
-                assign_target = UserModel.objects.filter(pk=assigned_staff_param).first()
-                if assign_target:
-                    service_req.assigned_staff = assign_target
+                assign_target = UserModel.objects.filter(
+                    pk=assigned_staff_param,
+                    is_active=True,
+                    role__in=['service_staff', 'housekeeper', 'technician'],
+                ).first()
+                if not assign_target:
+                    return Response({
+                        'success': False,
+                        'message': 'Chỉ được phân công cho nhân sự hiện trường (Phục vụ, Buồng phòng, Kỹ thuật) đang hoạt động.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                service_req.assigned_staff = assign_target
             update_fields.append('assigned_staff')
         elif service_req.assigned_staff is None and is_staff_or_admin and user.is_authenticated:
             # Tự động gán nhân viên đang thao tác xử lý đơn (bắt đầu chế biến, đi đón, giao món, hoàn thành)

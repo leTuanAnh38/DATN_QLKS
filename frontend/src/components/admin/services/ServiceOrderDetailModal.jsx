@@ -14,7 +14,10 @@ import {
     MapPin,
     Phone,
     Save,
-    Loader2
+    Loader2,
+    UserCheck,
+    UserPlus,
+    Lock
 } from 'lucide-react';
 import { formatTimeAgo, formatCurrency } from '../../../utils/formatters';
 
@@ -48,12 +51,18 @@ export default function ServiceOrderDetailModal({
     onSaveTransportDispatch,
     onPrintSlip,
     getSlaStatus,
+    assignableStaff = [],
+    canAssignStaff = false,
+    onAssignStaff,
+    lockReason = null,
 }) {
     const [driverName, setDriverName] = useState('');
     const [driverPhone, setDriverPhone] = useState('');
     const [vehiclePlate, setVehiclePlate] = useState('');
     const [vehicleType, setVehicleType] = useState('');
     const [isSavingDispatch, setIsSavingDispatch] = useState(false);
+    const [selectedStaffId, setSelectedStaffId] = useState('');
+    const [isAssigningStaff, setIsAssigningStaff] = useState(false);
 
     useEffect(() => {
         if (!item) return;
@@ -62,6 +71,7 @@ export default function ServiceOrderDetailModal({
         setDriverPhone(ti.driver_phone || '');
         setVehiclePlate(ti.vehicle_plate || '');
         setVehicleType(ti.vehicle_type || '');
+        setSelectedStaffId(item.assigned_staff ? String(item.assigned_staff) : '');
     }, [item]);
 
     if (!item) return null;
@@ -100,6 +110,27 @@ export default function ServiceOrderDetailModal({
         const hasDriverFields = Boolean(isTransport && (driverName.trim() || driverPhone.trim() || vehiclePlate.trim() || vehicleType.trim()));
         await onUpdateStatus(item.id, targetStatus, hasDriverFields ? buildDispatchPayload() : {});
     };
+
+    const handleAssign = async () => {
+        if (!onAssignStaff || !selectedStaffId) return;
+        setIsAssigningStaff(true);
+        try {
+            const extraPayload = isTransport && (vehiclePlate.trim() || vehicleType.trim())
+                ? {
+                    transport_info: {
+                        vehicle_plate: vehiclePlate.trim().toUpperCase(),
+                        vehicle_type: vehicleType.trim()
+                    }
+                }
+                : {};
+            await onAssignStaff(item.id, Number(selectedStaffId), extraPayload);
+        } finally {
+            setIsAssigningStaff(false);
+        }
+    };
+
+    const isClosedOrder = item.status === 'completed' || item.status === 'cancelled';
+    const isAssignLocked = item.status === 'pending' && Boolean(lockReason);
 
     return (
         <div
@@ -220,6 +251,93 @@ export default function ServiceOrderDetailModal({
                                 {formatTimeAgo(item.created_at)}
                             </strong>
                         </div>
+                    </div>
+
+                    {/* Nhân viên phụ trách & Giao việc hiện trường */}
+                    <div className="p-3.5 bg-teal-50/60 rounded-2xl border border-teal-200/80 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                    item.assigned_staff_name
+                                        ? 'bg-teal-600 text-white'
+                                        : 'bg-slate-200 text-slate-500'
+                                }`}>
+                                    {item.assigned_staff_name ? (
+                                        <UserCheck className="w-3.5 h-3.5" />
+                                    ) : (
+                                        <UserPlus className="w-3.5 h-3.5" />
+                                    )}
+                                </div>
+                                <div className="min-w-0">
+                                    <span className="text-[10px] text-teal-800/80 font-bold uppercase tracking-wider block">
+                                        Nhân viên tiếp nhận / phụ trách
+                                    </span>
+                                    <strong className={`text-xs block truncate ${
+                                        item.assigned_staff_name ? 'text-teal-950' : 'text-slate-500 italic font-medium'
+                                    }`}>
+                                        {item.assigned_staff_name || 'Chưa có nhân viên tiếp nhận'}
+                                    </strong>
+                                </div>
+                            </div>
+                            {item.assigned_staff_name && (
+                                <span className="px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200 text-[10px] font-bold shrink-0">
+                                    Đã phân công
+                                </span>
+                            )}
+                        </div>
+
+                        {canAssignStaff && !isClosedOrder && (
+                            <div className="pt-2 border-t border-teal-200/60 space-y-2">
+                                {isAssignLocked ? (
+                                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded-xl">
+                                        <Lock className="w-3.5 h-3.5 shrink-0" />
+                                        <span>
+                                            {lockReason === 'NO_ROOM'
+                                                ? 'Cần gán số phòng trước khi giao việc cho nhân viên.'
+                                                : 'Cần đợi khách Check-in trước khi giao đơn ăn uống / spa.'}
+                                        </span>
+                                    </div>
+                                ) : assignableStaff.length === 0 ? (
+                                    <p className="text-[11px] text-slate-500 italic">
+                                        Chưa có nhân viên hiện trường nào đang hoạt động để giao việc.
+                                    </p>
+                                ) : (
+                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                                        <select
+                                            value={selectedStaffId}
+                                            onChange={(e) => setSelectedStaffId(e.target.value)}
+                                            disabled={isAssigningStaff}
+                                            className="flex-1 px-2.5 py-2 bg-white border border-teal-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30 cursor-pointer"
+                                        >
+                                            <option value="">-- Chọn nhân viên hiện trường để giao việc --</option>
+                                            {assignableStaff.map((s) => (
+                                                <option key={s.id} value={s.id}>
+                                                    {s.full_name} — {s.role_display}
+                                                    {s.shift ? ` (${s.shift})` : ''} • Đang nhận {s.active_tasks_count || 0} đơn
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <button
+                                            type="button"
+                                            disabled={
+                                                isAssigningStaff ||
+                                                !selectedStaffId ||
+                                                String(selectedStaffId) === String(item.assigned_staff || '')
+                                            }
+                                            onClick={handleAssign}
+                                            className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed shadow-xs active:scale-95"
+                                        >
+                                            {isAssigningStaff ? (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            ) : (
+                                                <UserCheck className="w-3.5 h-3.5" />
+                                            )}
+                                            <span>{item.assigned_staff ? 'Chuyển giao' : 'Giao việc'}</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* Scheduled Delivery / Pickup Banner */}

@@ -488,6 +488,49 @@ export const hotelService = {
                 message: error.response?.data?.message || 'Không thể xóa nhóm dịch vụ này.'
             };
         }
+    },
+
+    /**
+     * Lễ tân / Quản lý: Lấy danh sách nhân viên hiện trường khả dụng để giao việc
+     * GET /api/services/requests/assignable-staff/
+     */
+    async getAssignableStaff() {
+        try {
+            const res = await api.get('/services/requests/assignable-staff/');
+            return {
+                success: true,
+                staff: res.data?.staff || res.data?.data || []
+            };
+        } catch (error) {
+            return {
+                success: false,
+                staff: [],
+                message: error.response?.data?.message || 'Không thể tải danh sách nhân viên hiện trường.'
+            };
+        }
+    },
+
+    /**
+     * Lễ tân / Quản lý: Phân công nhân viên hiện trường / tài xế cho yêu cầu dịch vụ
+     * POST /api/services/requests/<id>/assign/
+     */
+    async assignServiceRequest(requestId, staffId, extraPayload = {}) {
+        try {
+            const res = await api.post(`/services/requests/${requestId}/assign/`, {
+                staff_id: staffId,
+                ...extraPayload
+            });
+            return {
+                success: true,
+                data: res.data?.data,
+                message: res.data?.message || 'Đã phân công nhân viên thành công!'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || 'Không thể phân công nhân viên cho yêu cầu này.'
+            };
+        }
     }
 };
 

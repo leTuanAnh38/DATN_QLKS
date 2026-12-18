@@ -340,7 +340,8 @@ class ServiceRequestWorkflowMixin:
         # Nếu đơn đã có nhân viên hiện trường khác tiếp nhận (và không có cờ force), từ chối ghi đè.
         # Riêng các đơn cũ còn 'pending' nhưng trước đó lỡ bị gán cho nhóm quầy/điều phối (Lễ tân, Quản lý, Admin, Thu ngân)
         # vẫn cho phép nhân viên hiện trường bấm Tiếp nhận và nhận chuyển giao xử lý.
-        force_claim = str(request.data.get('force', '')).lower() in ['1', 'true', 'yes']
+        is_dispatcher = bool(user.is_superuser or user_role in ['admin', 'owner', 'manager', 'receptionist'])
+        force_claim = is_dispatcher and (str(request.data.get('force', '')).lower() in ['1', 'true', 'yes'])
         existing_assignee = service_req.assigned_staff
         existing_role = getattr(existing_assignee, 'role', '') if existing_assignee else ''
         is_pending_dispatcher_assigned = (
@@ -412,6 +413,75 @@ class ServiceRequestWorkflowMixin:
         }, status=status.HTTP_200_OK)
 
 
+    @action(detail=False, methods=['get'], url_path='assignable-staff')
+    def assignable_staff(self, request):
+        """
+        Danh sách nhân viên hiện trường khả dụng để Lễ tân / Quản lý giao việc dịch vụ:
+        GET /api/services/requests/assignable-staff/
+        """
+        user = request.user
+        user_role = getattr(user, 'role', '')
+        if not (user.is_authenticated and (user.is_superuser or user_role in ['admin', 'owner', 'manager', 'receptionist'])):
+            return Response({
+                'success': False,
+                'message': 'Chỉ Quản lý hoặc Lễ tân mới có quyền xem danh sách nhân viên để phân công.'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        from django.db.models import Count, Q, Case, When, Value, IntegerField
+        from ...users.models import User
+
+        role_labels = {
+            'service_staff': 'Nhân viên Phục vụ',
+            'housekeeper': 'Buồng phòng',
+            'technician': 'Kỹ thuật viên',
+        }
+        staff_qs = (
+            User.objects.filter(
+                role__in=['service_staff', 'housekeeper', 'technician'],
+                is_active=True,
+            )
+            .exclude(pk=user.pk)
+            .select_related('employee_profile')
+            .annotate(
+                active_tasks_count=Count(
+                    'assigned_service_requests',
+                    filter=Q(assigned_service_requests__status__in=['pending', 'in_progress', 'delivering']),
+                ),
+                role_order=Case(
+                    When(role='service_staff', then=Value(1)),
+                    When(role='housekeeper', then=Value(2)),
+                    When(role='technician', then=Value(3)),
+                    default=Value(4),
+                    output_field=IntegerField(),
+                ),
+            )
+            .order_by('role_order', 'active_tasks_count', 'first_name', 'username')
+        )
+
+        staff_list = []
+        for s in staff_qs:
+            profile = getattr(s, 'employee_profile', None)
+            full_name = (s.get_full_name() or '').strip() or s.username
+            staff_list.append({
+                'id': s.id,
+                'full_name': full_name,
+                'username': s.username,
+                'role': s.role,
+                'role_display': role_labels.get(s.role, s.role),
+                'phone_number': s.phone_number or '',
+                'department': getattr(profile, 'department', '') or '',
+                'position': getattr(profile, 'position', '') or '',
+                'shift': getattr(profile, 'shift', '') or '',
+                'active_tasks_count': s.active_tasks_count,
+            })
+
+        return Response({
+            'success': True,
+            'staff': staff_list,
+            'data': staff_list,
+        }, status=status.HTTP_200_OK)
+
+
     @action(detail=True, methods=['post'], url_path='assign')
     def assign_staff(self, request, pk=None):
         """
@@ -453,6 +523,12 @@ class ServiceRequestWorkflowMixin:
                 'success': False,
                 'message': 'Chỉ được phân công cho nhân sự hiện trường (Phục vụ, Buồng phòng, Kỹ thuật) đang hoạt động.'
             }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Không cho phân công khởi động đơn đang pending nếu bị khóa (chưa gán phòng / chưa check-in đối với F&B, Spa, Giặt ủi)
+        if service_req.status == 'pending':
+            lock_response = self._check_service_lock(service_req)
+            if lock_response is not None:
+                return lock_response
 
         service_req.assigned_staff = target_staff
         update_fields = ['assigned_staff', 'updated_at']

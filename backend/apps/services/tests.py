@@ -208,6 +208,102 @@ class ServiceRequestTests(APITestCase):
         self.assertEqual(cancelled_sr.status, 'cancelled')
         self.assertIsNone(cancelled_sr.assigned_staff_id)
 
+    # Kiểm tra Lễ tân xem danh sách nhân sự hiện trường (/assignable-staff/) và giao việc (/assign/) có tôn trọng khóa Check-in
+    def test_receptionist_can_list_assignable_staff_and_assign_service_respecting_lock(self):
+        receptionist = User.objects.create_user(
+            username='assign_rec_user',
+            email='assign_rec@example.com',
+            password='Password123!',
+            role='receptionist',
+            is_staff=True,
+        )
+
+        # 1. Nhân viên hiện trường không được gọi assignable-staff (403)
+        self.client.force_authenticate(user=self.service_staff)
+        res_forbid = self.client.get('/api/services/requests/assignable-staff/')
+        self.assertEqual(res_forbid.status_code, 403)
+
+        # 2. Lễ tân gọi assignable-staff -> nhận được nhân viên phục vụ kèm active_tasks_count
+        self.client.force_authenticate(user=receptionist)
+        res_staff = self.client.get('/api/services/requests/assignable-staff/')
+        self.assertEqual(res_staff.status_code, 200)
+        staff_ids = [s['id'] for s in res_staff.data['staff']]
+        self.assertIn(self.service_staff.id, staff_ids)
+        self.assertNotIn(receptionist.id, staff_ids)
+
+        # 3. Đơn đang checked_in -> Lễ tân giao việc thành công, chuyển in_progress & trả assigned_staff_name
+        active_sr = ServiceRequest.objects.create(
+            booking=self.booking,
+            service=self.service_item,
+            quantity=1,
+            unit_price=self.service_item.price,
+            total_price=self.service_item.price,
+            status='pending',
+        )
+        res_assign = self.client.post(
+            f'/api/services/requests/{active_sr.id}/assign/',
+            {'staff_id': self.service_staff.id},
+            format='json',
+        )
+        self.assertEqual(res_assign.status_code, 200)
+        self.assertEqual(res_assign.data['data']['status'], 'in_progress')
+        self.assertEqual(res_assign.data['data']['assigned_staff'], self.service_staff.id)
+        self.assertTrue(bool(res_assign.data['data']['assigned_staff_name']))
+
+        # 4. Đơn F&B thuộc booking chưa Check-in -> bị chặn giao việc 400 (CHECKIN_REQUIRED)
+        today = timezone.localdate()
+        uncheckin_bk = Booking.objects.create(
+            guest=self.guest_a,
+            room=self.booking.room,
+            category=self.booking.category,
+            check_in_date=today + timedelta(days=2),
+            check_out_date=today + timedelta(days=4),
+            total_amount=Decimal('2000000'),
+            status='confirmed',
+        )
+        locked_sr = ServiceRequest.objects.create(
+            booking=uncheckin_bk,
+            service=self.service_item,
+            quantity=1,
+            unit_price=self.service_item.price,
+            total_price=self.service_item.price,
+            status='pending',
+        )
+        res_locked = self.client.post(
+            f'/api/services/requests/{locked_sr.id}/assign/',
+            {'staff_id': self.service_staff.id},
+            format='json',
+        )
+        self.assertEqual(res_locked.status_code, 400)
+        self.assertEqual(res_locked.data.get('code'), 'CHECKIN_REQUIRED')
+
+        # 5. Nhân viên hiện trường khác KHÔNG được tự đổi người phụ trách qua PATCH (403) và KHÔNG được dùng force=true cướp đơn qua /claim/ (400)
+        other_staff = User.objects.create_user(
+            username='other_field_staff',
+            email='other_field@example.com',
+            password='Password123!',
+            role='service_staff',
+            is_staff=True,
+        )
+        self.client.force_authenticate(user=other_staff)
+        res_patch_reassign = self.client.patch(
+            f'/api/services/requests/{active_sr.id}/',
+            {'assigned_staff': other_staff.id},
+            format='json',
+        )
+        self.assertEqual(res_patch_reassign.status_code, 403)
+        active_sr.refresh_from_db()
+        self.assertEqual(active_sr.assigned_staff_id, self.service_staff.id)
+
+        res_force_claim = self.client.post(
+            f'/api/services/requests/{active_sr.id}/claim/',
+            {'force': True},
+            format='json',
+        )
+        self.assertEqual(res_force_claim.status_code, 400)
+        active_sr.refresh_from_db()
+        self.assertEqual(active_sr.assigned_staff_id, self.service_staff.id)
+
     # Kiểm tra chặn thời gian hẹn phục vụ / đón xe nằm trong quá khứ hoặc vượt quá ngày Check-out
     def test_scheduled_request_time_rejects_past_and_after_checkout_and_allows_valid(self):
         self.client.force_authenticate(user=self.guest_a)

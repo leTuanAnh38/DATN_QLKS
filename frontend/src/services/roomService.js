@@ -332,6 +332,48 @@ export const roomService = {
         }
     },
 
+    /**
+     * Lễ tân / Quản lý: Lấy danh sách kỹ thuật viên khả dụng để phân công sửa chữa
+     * GET /api/rooms/maintenance-tickets/assignable-technicians/
+     */
+    async getAssignableTechnicians() {
+        try {
+            const response = await api.get('/rooms/maintenance-tickets/assignable-technicians/');
+            return {
+                success: true,
+                staff: response.data?.staff || response.data?.data || []
+            };
+        } catch (error) {
+            return {
+                success: false,
+                staff: [],
+                message: error.response?.data?.message || 'Không thể tải danh sách kỹ thuật viên.'
+            };
+        }
+    },
+
+    /**
+     * Lễ tân / Quản lý: Phân công / đổi kỹ thuật viên phụ trách phiếu bảo trì
+     * POST /api/rooms/maintenance-tickets/{id}/assign/
+     */
+    async assignMaintenanceTechnician(ticketId, staffId) {
+        try {
+            const response = await api.post(`/rooms/maintenance-tickets/${ticketId}/assign/`, {
+                staff_id: staffId
+            });
+            return {
+                success: true,
+                ticket: response.data?.ticket,
+                message: response.data?.message || 'Đã phân công kỹ thuật viên thành công!'
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || 'Không thể phân công kỹ thuật viên.'
+            };
+        }
+    },
+
     // =========================================================================
     // QUẢN LÝ MINIBAR PHÒNG
     // =========================================================================

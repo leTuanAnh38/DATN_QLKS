@@ -14,7 +14,8 @@ import {
     Wine,
     Receipt,
     Eye,
-    Luggage
+    Luggage,
+    UserPlus
 } from 'lucide-react';
 import { ROOM_STATUSES, ISSUE_TYPE_MAP } from '../../../utils/constants';
 
@@ -35,6 +36,7 @@ export default function RoomCard({
     onCompleteCleaning,
     onReportMaintenance,
     onCompleteMaintenance,
+    onAssignMaintenanceTechnician,
     onViewHistory,
     formatCurrency,
     formatDate,
@@ -68,6 +70,9 @@ export default function RoomCard({
 
     // 5. Sửa xong -> Nghiệm thu & Bàn giao dọn: Kỹ thuật viên, Quản lý, Admin
     const canCompleteMaintenance = ['technician', 'admin', 'owner', 'manager'].includes(userRole);
+
+    // 5b. Quyền phân công / đổi kỹ thuật viên sửa chữa (Chủ KS, Admin, Quản lý, Lễ tân)
+    const canAssignTechnician = ['admin', 'owner', 'manager', 'receptionist'].includes(userRole);
 
     // 6. Dropdown đổi trạng thái phòng thủ công:
     // - Buồng phòng: Chỉ đổi giữa Trống (available) và Đang dọn (cleaning)
@@ -272,6 +277,39 @@ export default function RoomCard({
                     {room.active_maintenance?.is_guest_fault && (
                         <div className="inline-flex items-center gap-1 text-[9px] font-bold text-rose-700 bg-rose-100/80 px-1.5 py-0.2 rounded border border-rose-300">
                             <AlertTriangle className="w-2.5 h-2.5" /> Khách làm hỏng
+                        </div>
+                    )}
+                    {/* Hiển thị Kỹ thuật viên đang tiếp nhận sửa chữa + nút Giao / Đổi KTV */}
+                    {room.active_maintenance && (
+                        <div className="flex items-center justify-between gap-1 pt-1 border-t border-amber-200/70 text-[10px]">
+                            <div className="flex items-center gap-1 min-w-0">
+                                {room.active_maintenance.technician_name ? (
+                                    <>
+                                        <UserCheck className="w-3 h-3 text-teal-600 shrink-0" />
+                                        <span
+                                            className="font-bold text-teal-900 truncate"
+                                            title={`Kỹ thuật viên phụ trách: ${room.active_maintenance.technician_name}`}
+                                        >
+                                            {room.active_maintenance.technician_name}
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <UserPlus className="w-3 h-3 text-slate-400 shrink-0" />
+                                        <span className="text-slate-500 italic truncate">Chưa có KTV nhận</span>
+                                    </>
+                                )}
+                            </div>
+                            {canAssignTechnician && onAssignMaintenanceTechnician && (
+                                <button
+                                    type="button"
+                                    onClick={() => onAssignMaintenanceTechnician(room, room.active_maintenance)}
+                                    className="px-1.5 py-0.5 rounded-md bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 text-[9.5px] font-bold transition cursor-pointer shrink-0"
+                                    title={room.active_maintenance.technician_name ? 'Đổi kỹ thuật viên phụ trách' : 'Giao kỹ thuật viên xử lý'}
+                                >
+                                    {room.active_maintenance.technician_name ? 'Đổi KTV' : 'Giao KTV'}
+                                </button>
+                            )}
                         </div>
                     )}
                     {onViewHistory && (

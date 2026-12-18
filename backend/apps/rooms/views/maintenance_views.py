@@ -101,8 +101,21 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
                 ).order_by('-actual_check_out', '-id').first()
 
         technician = None
-        if technician_id:
-            technician = User.objects.filter(pk=technician_id).first()
+        creator_role = getattr(request.user, 'role', '') if request.user.is_authenticated else ''
+        is_dispatcher_creator = bool(
+            request.user.is_authenticated and (
+                request.user.is_superuser or creator_role in ['admin', 'owner', 'manager', 'receptionist']
+            )
+        )
+        if technician_id and is_dispatcher_creator:
+            technician = User.objects.filter(
+                pk=technician_id,
+                is_active=True,
+                role__in=['technician', 'housekeeper', 'service_staff'],
+            ).first()
+        elif request.user.is_authenticated and creator_role == 'technician':
+            # Kỹ thuật viên tự lập phiếu bảo trì -> tự động ghi nhận chính kỹ thuật viên đó phụ trách
+            technician = request.user
 
         image_before = request.FILES.get('image_before') or request.FILES.get('image')
 
@@ -384,6 +397,86 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             'stats': stats_data
         }, status=status.HTTP_200_OK)
 
+    def update(self, request, *args, **kwargs):
+        user = request.user
+        user_role = getattr(user, 'role', '') if user.is_authenticated else ''
+        is_dispatcher = bool(
+            user.is_authenticated and (user.is_superuser or user_role in ['admin', 'owner', 'manager', 'receptionist'])
+        )
+        if ('technician' in request.data or 'technician_id' in request.data) and not is_dispatcher:
+            return Response({
+                'success': False,
+                'message': 'Chỉ Quản lý, Chủ khách sạn, Admin hoặc Lễ tân mới có quyền thay đổi kỹ thuật viên phụ trách phiếu bảo trì.'
+            }, status=status.HTTP_403_FORBIDDEN)
+        return super().update(request, *args, **kwargs)
+
+    @action(detail=False, methods=['get'], url_path='assignable-technicians')
+    def assignable_technicians(self, request):
+        """
+        Danh sách kỹ thuật viên / nhân sự hiện trường khả dụng để Lễ tân / Quản lý phân công bảo trì:
+        GET /api/rooms/maintenance-tickets/assignable-technicians/
+        """
+        user = request.user
+        user_role = getattr(user, 'role', '')
+        if not (user.is_authenticated and (user.is_superuser or user_role in ['admin', 'owner', 'manager', 'receptionist'])):
+            return Response({
+                'success': False,
+                'message': 'Chỉ Quản lý hoặc Lễ tân mới có quyền xem danh sách kỹ thuật viên để phân công.'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        from django.db.models import Count
+
+        role_labels = {
+            'technician': 'Kỹ thuật viên',
+            'housekeeper': 'Buồng phòng',
+            'service_staff': 'Nhân viên Phục vụ',
+        }
+        staff_qs = (
+            User.objects.filter(
+                role__in=['technician', 'housekeeper', 'service_staff'],
+                is_active=True,
+            )
+            .exclude(pk=user.pk)
+            .select_related('employee_profile')
+            .annotate(
+                active_tickets_count=Count(
+                    'assigned_maintenance_tickets',
+                    filter=Q(assigned_maintenance_tickets__status='fixing'),
+                ),
+                role_order=Case(
+                    When(role='technician', then=Value(1)),
+                    When(role='housekeeper', then=Value(2)),
+                    When(role='service_staff', then=Value(3)),
+                    default=Value(4),
+                    output_field=IntegerField(),
+                ),
+            )
+            .order_by('role_order', 'active_tickets_count', 'first_name', 'username')
+        )
+
+        staff_list = []
+        for s in staff_qs:
+            profile = getattr(s, 'employee_profile', None)
+            full_name = (s.get_full_name() or '').strip() or s.username
+            staff_list.append({
+                'id': s.id,
+                'full_name': full_name,
+                'username': s.username,
+                'role': s.role,
+                'role_display': role_labels.get(s.role, s.role),
+                'phone_number': s.phone_number or '',
+                'department': getattr(profile, 'department', '') or '',
+                'position': getattr(profile, 'position', '') or '',
+                'shift': getattr(profile, 'shift', '') or '',
+                'active_tickets_count': s.active_tickets_count,
+            })
+
+        return Response({
+            'success': True,
+            'staff': staff_list,
+            'data': staff_list,
+        }, status=status.HTTP_200_OK)
+
     @action(detail=True, methods=['post'], url_path='claim')
     def claim_ticket(self, request, pk=None):
         """
@@ -404,6 +497,16 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             return Response({
                 'success': False,
                 'message': f'Phiếu bảo trì này đã {ticket.get_status_display().lower()}, không thể nhận xử lý.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Chốt chặn cướp phiếu: nếu đã có kỹ thuật viên khác nhận, chỉ Quản lý/Admin/Chủ KS có cờ force mới ghi đè
+        is_dispatcher = bool(user.is_superuser or user_role in ['admin', 'owner', 'manager'])
+        force_claim = is_dispatcher and (str(request.data.get('force', '')).lower() in ['1', 'true', 'yes'])
+        if ticket.technician and ticket.technician != user and not force_claim:
+            existing_name = (ticket.technician.get_full_name() or '').strip() or ticket.technician.username
+            return Response({
+                'success': False,
+                'message': f'Phiếu bảo trì này đã được kỹ thuật viên "{existing_name}" tiếp nhận xử lý trước đó.'
             }, status=status.HTTP_400_BAD_REQUEST)
 
         tech_name = request.user.get_full_name() or request.user.username

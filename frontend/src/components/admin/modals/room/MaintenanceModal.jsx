@@ -14,7 +14,10 @@ import {
     Droplets,
     Zap,
     Tv,
-    DoorOpen
+    DoorOpen,
+    UserCheck,
+    UserPlus,
+    Loader2
 } from 'lucide-react';
 
 const COMMON_EQUIPMENTS = [
@@ -48,7 +51,10 @@ export default function MaintenanceModal({
     mode = 'create', // 'create' | 'complete'
     ticket = null,
     onSuccess,
-    onOpenChangeRoom
+    onOpenChangeRoom,
+    assignableTechnicians = [],
+    canAssignTechnician = false,
+    onAssignTechnician
 }) {
     const [equipmentName, setEquipmentName] = useState('');
     const [issueType, setIssueType] = useState('ac');
@@ -57,6 +63,8 @@ export default function MaintenanceModal({
     const [cost, setCost] = useState('');
     const [isGuestFault, setIsGuestFault] = useState(false);
     const [note, setNote] = useState('');
+    const [selectedTechId, setSelectedTechId] = useState('');
+    const [isAssigningTech, setIsAssigningTech] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
 
@@ -75,6 +83,7 @@ export default function MaintenanceModal({
             setCost(ticket.cost ? String(ticket.cost) : '');
             setIsGuestFault(Boolean(ticket.is_guest_fault));
             setNote(ticket.note || '');
+            setSelectedTechId(ticket.technician ? String(ticket.technician) : '');
         } else {
             // Mode create
             setEquipmentName('');
@@ -84,6 +93,7 @@ export default function MaintenanceModal({
             setCost('');
             setIsGuestFault(Boolean(room?.status === 'occupied'));
             setNote('');
+            setSelectedTechId('');
         }
     }, [isOpen, mode, ticket, room]);
 
@@ -113,7 +123,8 @@ export default function MaintenanceModal({
                     parts_replaced: partsReplaced.trim(),
                     cost: numCost,
                     is_guest_fault: isGuestFault,
-                    booking_id: isGuestFault && currentBooking ? currentBooking.id : null
+                    booking_id: isGuestFault && currentBooking ? currentBooking.id : null,
+                    ...(canAssignTechnician && selectedTechId ? { technician_id: Number(selectedTechId) } : {})
                 };
                 await onSuccess(payload, 'create');
             } else {
@@ -333,10 +344,33 @@ export default function MaintenanceModal({
                                         className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-amber-500 focus:bg-white text-slate-800"
                                     />
                                 </div>
+
+                                {/* Giao sẵn cho Kỹ thuật viên khi lập phiếu (Chỉ Lễ tân / Quản lý / Admin) */}
+                                {canAssignTechnician && assignableTechnicians.length > 0 && (
+                                    <div className="p-3 rounded-xl bg-teal-50/60 border border-teal-200/80 space-y-1.5">
+                                        <label className="block text-xs font-bold text-teal-900 flex items-center gap-1.5">
+                                            <UserPlus className="w-3.5 h-3.5 text-teal-600" />
+                                            <span>Phân công Kỹ thuật viên xử lý (Tùy chọn)</span>
+                                        </label>
+                                        <select
+                                            value={selectedTechId}
+                                            onChange={(e) => setSelectedTechId(e.target.value)}
+                                            className="w-full px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
+                                        >
+                                            <option value="">-- Để trống (Kỹ thuật viên tự tiếp nhận trên App) --</option>
+                                            {assignableTechnicians.map((s) => (
+                                                <option key={s.id} value={s.id}>
+                                                    {s.full_name} — {s.role_display}
+                                                    {s.shift ? ` (${s.shift})` : ''} • Đang sửa {s.active_tickets_count || 0} phiếu
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
                             </>
                         ) : (
                             /* Mode Complete: Hiển thị tóm tắt phiếu bảo trì */
-                            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
+                            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5">
                                 <div className="flex items-center justify-between text-xs">
                                     <span className="text-slate-500 font-medium">Phiếu bảo trì:</span>
                                     <span className="font-mono font-bold text-blue-700 bg-blue-100 px-2 py-0.5 rounded border border-blue-200">
@@ -354,6 +388,61 @@ export default function MaintenanceModal({
                                         "{ticket.description}"
                                     </p>
                                 )}
+
+                                {/* Kỹ thuật viên tiếp nhận + Giao / Chuyển giao KTV */}
+                                <div className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/80 space-y-2">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="text-teal-900 font-semibold flex items-center gap-1.5">
+                                            {ticket?.technician_name ? (
+                                                <UserCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                                            ) : (
+                                                <UserPlus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                            )}
+                                            <span>Kỹ thuật viên tiếp nhận:</span>
+                                        </span>
+                                        <strong className={ticket?.technician_name ? 'text-teal-950 font-bold' : 'text-slate-500 italic font-medium'}>
+                                            {ticket?.technician_name || 'Chưa có KTV nhận'}
+                                        </strong>
+                                    </div>
+                                    {canAssignTechnician && ticket?.id && onAssignTechnician && assignableTechnicians.length > 0 && (
+                                        <div className="flex items-center gap-2 pt-1.5 border-t border-teal-200/60">
+                                            <select
+                                                value={selectedTechId}
+                                                onChange={(e) => setSelectedTechId(e.target.value)}
+                                                disabled={isAssigningTech}
+                                                className="flex-1 px-2.5 py-1.5 bg-white border border-teal-300 rounded-lg text-[11px] font-semibold text-slate-800 focus:outline-none cursor-pointer"
+                                            >
+                                                <option value="">-- Chọn KTV để giao / đổi người --</option>
+                                                {assignableTechnicians.map((s) => (
+                                                    <option key={s.id} value={s.id}>
+                                                        {s.full_name} — {s.role_display} ({s.active_tickets_count || 0} phiếu)
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <button
+                                                type="button"
+                                                disabled={
+                                                    isAssigningTech ||
+                                                    !selectedTechId ||
+                                                    String(selectedTechId) === String(ticket?.technician || '')
+                                                }
+                                                onClick={async () => {
+                                                    setIsAssigningTech(true);
+                                                    try {
+                                                        await onAssignTechnician(ticket.id, Number(selectedTechId));
+                                                    } finally {
+                                                        setIsAssigningTech(false);
+                                                    }
+                                                }}
+                                                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                                            >
+                                                {isAssigningTech ? <Loader2 className="w-3 h-3 animate-spin" /> : <UserCheck className="w-3 h-3" />}
+                                                <span>{ticket?.technician ? 'Đổi KTV' : 'Giao KTV'}</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
                                 <div className="flex items-center gap-1.5 text-[10px] text-slate-400 pt-1">
                                     <Clock className="w-3 h-3" />
                                     <span>Thời gian tiếp nhận: {ticket?.start_date ? new Date(ticket.start_date).toLocaleString('vi-VN') : 'Hôm nay'}</span>
