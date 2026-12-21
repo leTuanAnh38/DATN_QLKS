@@ -1514,6 +1514,143 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(extra_t_info['trip_type'], 'dropoff')
         self.assertEqual(extra_t_info['flight_code'], 'QH102')
 
+    def test_invoice_folio_does_not_double_count_prepaid_addon_or_skew_promo_discount(self):
+        """
+        Tái hiện đúng kịch bản #BK-15D7BB:
+        - 2 đêm x 2.850.000 = 5.700.000đ
+        - Hạng thành viên giảm 570.000đ + KM WELCOME10 giảm 10% (570.000đ) => Tiền phòng thuần = 4.560.000đ
+        - Dịch vụ đặt kèm xe đưa đón 2.000đ thanh toán GỘP trong 1 giao dịch Quẹt thẻ POS 4.562.000đ
+        - Phát sinh thêm 2 món tại phòng chưa thanh toán: 180.000đ + 2.000đ = 182.000đ
+        => promotion_discount PHẢI là 570.000đ (không bị lệch thành 568.000đ)
+        => paid_amount PHẢI là 4.562.000đ (không bị cộng trùng 2.000đ thành 4.564.000đ)
+        => remaining_balance PHẢI là 182.000đ (cả serializer lẫn /summary/)
+        => Nếu sau đó khách trả tiền mặt 180.000đ tại phòng (không có Payment SVC-), paid_amount = 4.742.000đ & remaining = 2.000đ.
+        """
+        from ..payments.models import Payment
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        guest_invoice = User.objects.create_user(
+            username='guest_invoice_bk15d7bb',
+            email='guest_invoice_bk15d7bb@example.com',
+            password='Password123!',
+            role='guest',
+        )
+        receptionist_invoice = User.objects.create_user(
+            username='rec_invoice_bk15d7bb',
+            email='rec_invoice_bk15d7bb@example.com',
+            password='Password123!',
+            role='receptionist',
+            is_staff=True,
+        )
+        cat_suite = RoomCategory.objects.create(
+            name='Premier Oceanfront Suite',
+            slug='premier-oceanfront-suite-test',
+            size=65.0,
+            bed_type='1 Giường King',
+            capacity=2,
+            base_price=Decimal('2850000'),
+        )
+        room_305 = Room.objects.create(
+            room_number='305',
+            category=cat_suite,
+            status='occupied',
+            floor=3,
+        )
+        promo = Promotion.objects.create(
+            code='WELCOME10TEST',
+            name='Giảm 10%',
+            discount_type='percentage',
+            discount_value=Decimal('10'),
+            valid_from=timezone.now() - timedelta(days=1),
+            valid_to=timezone.now() + timedelta(days=30),
+            is_active=True,
+        )
+        svc_cat = ServiceCategory.objects.create(name='Dịch vụ test')
+        car_svc = ServiceItem.objects.create(category=svc_cat, name='Đưa Đón Sân Bay', price=Decimal('2000'), is_active=True)
+        pho_svc = ServiceItem.objects.create(category=svc_cat, name='Phở Bò', price=Decimal('180000'), is_active=True)
+        juice_svc = ServiceItem.objects.create(category=svc_cat, name='Nước Ép', price=Decimal('2000'), is_active=True)
+
+        bk = Booking.objects.create(
+            guest=guest_invoice,
+            category=cat_suite,
+            room=room_305,
+            check_in_date=self.today,
+            check_out_date=self.today + timedelta(days=2),
+            status='checked_in',
+            total_amount=Decimal('4562000'),  # 4.560.000 phòng + 2.000 xe đặt kèm
+            membership_discount=Decimal('570000'),
+            applied_promotion=promo,
+            note='Phòng tầng cao. Quẹt thẻ POS: Đã thanh toán (4,562,000 VND)',
+        )
+        Invoice.objects.create(
+            booking=bk,
+            room_charge=Decimal('4560000'),
+            service_charge=Decimal('2000'),
+            total_amount=Decimal('4562000'),
+            payment_method='credit_card',
+            status='paid',
+        )
+        Payment.objects.create(
+            booking=bk,
+            transaction_id=f'TXN-{bk.booking_code}',
+            amount=Decimal('4562000'),
+            payment_method='CREDIT_CARD',
+            payment_status='COMPLETED',
+        )
+        # 1 dịch vụ add-on đã thanh toán gộp trong POS 4.562.000đ
+        ServiceRequest.objects.create(
+            booking=bk, service=car_svc, quantity=1,
+            unit_price=Decimal('2000'), total_price=Decimal('2000'),
+            status='completed', is_paid=True,
+        )
+        # 2 dịch vụ gọi thêm tại phòng chưa thanh toán
+        sr_pho = ServiceRequest.objects.create(
+            booking=bk, service=pho_svc, quantity=1,
+            unit_price=Decimal('180000'), total_price=Decimal('180000'),
+            status='completed', is_paid=False,
+        )
+        ServiceRequest.objects.create(
+            booking=bk, service=juice_svc, quantity=1,
+            unit_price=Decimal('2000'), total_price=Decimal('2000'),
+            status='completed', is_paid=False,
+        )
+
+        self.client.force_authenticate(user=receptionist_invoice)
+
+        # Kiểm tra BookingSerializer (GET /api/bookings/{id}/)
+        res_detail = self.client.get(f'/api/bookings/{bk.id}/')
+        self.assertEqual(res_detail.status_code, 200)
+        self.assertEqual(float(res_detail.data['room_charge']), 4560000.0)
+        self.assertEqual(float(res_detail.data['promotion_discount']), 570000.0)
+        self.assertEqual(float(res_detail.data['membership_discount']), 570000.0)
+        self.assertEqual(float(res_detail.data['service_charge']), 184000.0)
+        self.assertEqual(float(res_detail.data['grand_total_amount']), 4744000.0)
+        self.assertEqual(float(res_detail.data['paid_amount']), 4562000.0)
+        self.assertEqual(float(res_detail.data['remaining_balance']), 182000.0)
+        self.assertEqual(res_detail.data['payment_method'], 'CREDIT_CARD')
+
+        # Kiểm tra API /summary/ (dùng cho CheckOutModal)
+        res_summary = self.client.get(f'/api/bookings/{bk.id}/summary/')
+        self.assertEqual(res_summary.status_code, 200)
+        self.assertEqual(float(res_summary.data['room_charge']), 4560000.0)
+        self.assertEqual(float(res_summary.data['promotion_discount']), 570000.0)
+        self.assertEqual(float(res_summary.data['grand_total']), 4744000.0)
+        self.assertEqual(float(res_summary.data['paid_amount']), 4562000.0)
+        self.assertEqual(float(res_summary.data['remaining_amount']), 182000.0)
+
+        # Kịch bản mở rộng: Khách trả thêm tiền mặt 180.000đ cho Phở bò tại phòng (không có bản ghi Payment SVC-)
+        sr_pho.is_paid = True
+        sr_pho.save(update_fields=['is_paid'])
+
+        res_detail_2 = self.client.get(f'/api/bookings/{bk.id}/')
+        self.assertEqual(float(res_detail_2.data['paid_amount']), 4742000.0)
+        self.assertEqual(float(res_detail_2.data['remaining_balance']), 2000.0)
+
+        res_summary_2 = self.client.get(f'/api/bookings/{bk.id}/summary/')
+        self.assertEqual(float(res_summary_2.data['paid_amount']), 4742000.0)
+        self.assertEqual(float(res_summary_2.data['remaining_amount']), 2000.0)
+
+
 
 
 

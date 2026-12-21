@@ -440,12 +440,12 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
     const roomSubtotal = isGroupMaster ? roomAmount : (pricePerNight * nights);
     const totalDiscount = Math.max(0, roomSubtotal - roomAmount);
 
-    // Tính chính xác số tiền giảm cho từng khoản:
-    const promoDiscount = booking?.promotion_discount != null && Number(booking.promotion_discount) > 0
-        ? Number(booking.promotion_discount)
-        : hasPromotion 
+    // Tính chính xác số tiền giảm cho từng khoản (đảm bảo cộng trừ luôn khớp: roomSubtotal - promoDiscount - membershipDiscount = roomAmount):
+    const promoDiscount = hasPromotion
+        ? (totalDiscount > 0
             ? Math.max(0, totalDiscount - membershipDiscount)
-            : 0;
+            : Number(booking?.promotion_discount || 0))
+        : 0;
 
     const tierName = booking?.guest_tier_name || 
         booking?.guest?.current_tier?.name || 
@@ -479,19 +479,17 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
     }, [booking?.payments]);
 
     const getPaymentTrancheLabel = (p, index) => {
-        if (p.transaction_id && String(p.transaction_id).startsWith('SVC-REQ')) {
-            const m = String(p.payment_method || '').toUpperCase();
-            const methodDisplay = (m === 'CASH' || !m) ? 'Tiền mặt' : m;
-            return `Đã thu ${methodDisplay.toLowerCase()} (Dịch vụ tại phòng):`;
-        }
         const m = String(p.payment_method || '').toUpperCase();
         let methodName = 'Tiền mặt';
         if (['TRANSFER', 'VIETQR', 'BANK_TRANSFER'].includes(m)) {
             methodName = 'Chuyển khoản VietQR';
-        } else if (['CREDIT_CARD', 'CARD', 'THE_TIN_DUNG'].includes(m)) {
-            methodName = 'Thẻ tín dụng';
+        } else if (['CREDIT_CARD', 'CARD', 'POS', 'THE_TIN_DUNG'].includes(m)) {
+            methodName = 'Quẹt thẻ POS';
         } else if (['MOMO'].includes(m)) {
             methodName = 'Ví MoMo';
+        }
+        if (p.transaction_id && String(p.transaction_id).startsWith('SVC-REQ')) {
+            return `Đã thu ${methodName} (Dịch vụ tại phòng):`;
         }
         return `Đợt ${index + 1} (${methodName}):`;
     };
@@ -510,6 +508,9 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
             : Number(booking?.paid_amount || 0)
     );
 
+    const apiPaidAmount = booking?.paid_amount != null ? Number(booking.paid_amount) : null;
+    const fallbackSinglePaid = (isRoomPaid ? roomAmount : 0) + paidServicesTotal;
+
     const paidAmount = isCancelled ? 0 : (
         isGroupMaster
             ? (isCompleted ? grandTotal : (booking?.is_deposit_paid ? Number(booking?.deposit_amount || 0) : 0))
@@ -519,8 +520,14 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                     : (isCompleted ? (extraServicesTotal || directGuestPaid) : directGuestPaid))
                 : (isCompleted 
                     ? grandTotal 
-                    : Math.max(directGuestPaid, Number(booking?.paid_amount ?? (isRoomPaid ? roomAmount : 0)) + paidServicesTotal))
+                    : Math.max(directGuestPaid, apiPaidAmount != null ? apiPaidAmount : fallbackSinglePaid))
     );
+    // Khoản dịch vụ đã thanh toán tiền mặt trực tiếp tại phòng nhưng chưa có bản ghi Payment riêng
+    const uncoveredCashServicePaid = (!isCancelled && !isGroupMaster && !isGroupRoom && !isCompleted)
+        ? (completedPayments.length > 0
+            ? Math.max(0, paidAmount - directGuestPaid)
+            : (isRoomPaid ? Math.min(paidServicesTotal, Math.max(0, paidAmount - roomAmount)) : 0))
+        : 0;
     const balanceDue = isCancelled ? 0 : (
         isGroupMaster
             ? (isCompleted ? 0 : Math.max(0, grandTotal - paidAmount))
@@ -987,19 +994,19 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                             <table className="w-full text-xs border-collapse">
                                 <thead>
                                     <tr className="border-b border-slate-300 text-slate-700">
-                                        <th className="py-2.5 text-left font-bold uppercase text-[11px] tracking-wider w-[38%]">
+                                        <th className="py-2.5 pr-2 text-left font-bold uppercase text-[11px] tracking-wider w-[36%]">
                                             {isGroupMaster ? 'DANH MỤC PHÒNG & KHÁCH LƯU TRÚ' : 'NỘI DUNG THANH TOÁN'}
                                         </th>
-                                        <th className="py-2.5 text-center font-bold uppercase text-[11px] tracking-wider w-[22%]">
+                                        <th className="py-2.5 px-2 text-center font-bold uppercase text-[11px] tracking-wider w-[22%]">
                                             TRẠNG THÁI
                                         </th>
-                                        <th className="py-2.5 text-right font-bold uppercase text-[11px] tracking-wider w-[15%]">
+                                        <th className="py-2.5 px-2 text-right font-bold uppercase text-[11px] tracking-wider whitespace-nowrap w-[15%]">
                                             ĐƠN GIÁ
                                         </th>
-                                        <th className="py-2.5 text-center font-bold uppercase text-[11px] tracking-wider w-[10%]">
+                                        <th className="py-2.5 px-2 text-center font-bold uppercase text-[11px] tracking-wider whitespace-nowrap w-[12%]">
                                             SỐ LƯỢNG
                                         </th>
-                                        <th className="py-2.5 text-right font-bold uppercase text-[11px] tracking-wider w-[15%]">
+                                        <th className="py-2.5 pl-2 text-right font-bold uppercase text-[11px] tracking-wider whitespace-nowrap w-[15%]">
                                             THÀNH TIỀN
                                         </th>
                                     </tr>
@@ -1086,13 +1093,13 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                                     </span>
                                                 )}
                                             </td>
-                                            <td className="py-3 text-right text-slate-800 font-medium">
+                                            <td className="py-3 px-2 text-right text-slate-800 font-medium whitespace-nowrap">
                                                 {formatCurrency(pricePerNight)}
                                             </td>
-                                            <td className="py-3 text-center text-slate-800 font-medium">
+                                            <td className="py-3 px-2 text-center text-slate-800 font-medium whitespace-nowrap">
                                                 {nights} đêm
                                             </td>
-                                            <td className="py-3 text-right font-bold text-slate-900">
+                                            <td className="py-3 pl-2 text-right font-bold text-slate-900 whitespace-nowrap">
                                                 {formatCurrency(roomSubtotal)}
                                             </td>
                                         </tr>
@@ -1114,13 +1121,13 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                                     Chưa thanh toán (Thu khi Check-out)
                                                 </span>
                                             </td>
-                                            <td className="py-2.5 text-right text-slate-800 font-medium">
+                                            <td className="py-2.5 px-2 text-right text-slate-800 font-medium whitespace-nowrap">
                                                 {formatCurrency(extraServicesTotal)}
                                             </td>
-                                            <td className="py-2.5 text-center text-slate-800 font-medium">
+                                            <td className="py-2.5 px-2 text-center text-slate-800 font-medium whitespace-nowrap">
                                                 1
                                             </td>
-                                            <td className="py-2.5 text-right font-bold text-slate-900">
+                                            <td className="py-2.5 pl-2 text-right font-bold text-slate-900 whitespace-nowrap">
                                                 {formatCurrency(extraServicesTotal)}
                                             </td>
                                         </tr>
@@ -1177,13 +1184,13 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="py-2.5 text-right text-slate-800 font-medium">
+                                                <td className="py-2.5 px-2 text-right text-slate-800 font-medium whitespace-nowrap">
                                                     {formatCurrency(service.price)}
                                                 </td>
-                                                <td className="py-2.5 text-center text-slate-800 font-medium">
+                                                <td className="py-2.5 px-2 text-center text-slate-800 font-medium whitespace-nowrap">
                                                     {service.quantity}
                                                 </td>
-                                                <td className="py-2.5 text-right font-bold text-slate-900">
+                                                <td className="py-2.5 pl-2 text-right font-bold text-slate-900 whitespace-nowrap">
                                                     {formatCurrency(service.total_price || (service.price * service.quantity))}
                                                 </td>
                                             </tr>
@@ -1381,26 +1388,36 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                             ) : (
                                 <>
                                     {completedPayments.length > 1 ? (
-                                        completedPayments.map((p, idx) => (
-                                            <div key={p.id || idx} className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-emerald-700 font-semibold text-[11px]">
-                                                <span>{getPaymentTrancheLabel(p, idx)}</span>
-                                                <span className="shrink-0 sm:w-36 text-right font-bold whitespace-nowrap">
-                                                    -{formatCurrency(p.amount)}
-                                                </span>
-                                            </div>
-                                        ))
-                                    ) : paidServicesTotal > 0 && isRoomPaid ? (
+                                        <>
+                                            {completedPayments.map((p, idx) => (
+                                                <div key={p.id || idx} className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-emerald-700 font-semibold text-[11px]">
+                                                    <span>{getPaymentTrancheLabel(p, idx)}</span>
+                                                    <span className="shrink-0 sm:w-36 text-right font-bold whitespace-nowrap">
+                                                        -{formatCurrency(p.amount)}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                            {uncoveredCashServicePaid > 0 && (
+                                                <div className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-emerald-700 font-semibold text-[11px]">
+                                                    <span>Đã thu tiền mặt tại phòng (Dịch vụ):</span>
+                                                    <span className="shrink-0 sm:w-36 text-right font-bold whitespace-nowrap">
+                                                        -{formatCurrency(uncoveredCashServicePaid)}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </>
+                                    ) : uncoveredCashServicePaid > 0 && (paidAmount - uncoveredCashServicePaid) > 0 ? (
                                         <>
                                             <div className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-emerald-700 font-semibold text-[11px]">
                                                 <span>{getPaidAdvanceLabel()}</span>
                                                 <span className="shrink-0 sm:w-36 text-right font-bold whitespace-nowrap">
-                                                    -{formatCurrency(roomAmount)}
+                                                    -{formatCurrency(paidAmount - uncoveredCashServicePaid)}
                                                 </span>
                                             </div>
                                             <div className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-emerald-700 font-semibold text-[11px]">
                                                 <span>Đã thu tiền mặt tại phòng (Dịch vụ):</span>
                                                 <span className="shrink-0 sm:w-36 text-right font-bold whitespace-nowrap">
-                                                    -{formatCurrency(paidServicesTotal)}
+                                                    -{formatCurrency(uncoveredCashServicePaid)}
                                                 </span>
                                             </div>
                                         </>
@@ -1471,11 +1488,11 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                     className="no-print sticky bottom-0 z-20 bg-slate-50/95 backdrop-blur-xs px-4 sm:px-6 py-3 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 text-xs text-slate-500"
                     style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))' }}
                 >
-                    <div className="hidden sm:flex items-center gap-1.5">
+                    <div className="hidden sm:flex items-center gap-1.5 min-w-0 flex-1 pr-2">
                         <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
-                        <span>Lưu ý: Trình duyệt hỗ trợ chọn <strong>"Save as PDF"</strong> (Lưu thành tệp PDF) hoặc in ra máy in A4 tiêu chuẩn.</span>
+                        <span className="leading-snug">Lưu ý: Trình duyệt hỗ trợ chọn <strong>"Save as PDF"</strong> (Lưu tệp PDF) hoặc in ra máy in A4 chuẩn.</span>
                     </div>
-                    <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end">
+                    <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto justify-end shrink-0">
                         <button
                             type="button"
                             onClick={onClose}

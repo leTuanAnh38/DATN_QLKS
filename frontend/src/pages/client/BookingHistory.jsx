@@ -1650,25 +1650,31 @@ export default function BookingHistory() {
                                                                     .trim();
                                                                 const isDamage = cleanName.toLowerCase().includes('bồi thường');
                                                                 const srvTotal = Number(srv.total_price != null ? srv.total_price : (srv.price * (srv.quantity || 1)));
+                                                                const isSrvPaid = Boolean(srv.is_paid);
                                                                 return (
                                                                     <div key={srv.id || idx} className={`py-1.5 flex items-start justify-between gap-2.5 ${isDamage ? 'text-rose-900 font-medium' : 'text-slate-700'}`}>
                                                                         <div className="flex items-start gap-2 min-w-0 flex-1">
-                                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isDamage ? 'bg-rose-500' : (isFullyCoveredByCompany ? 'bg-indigo-500' : 'bg-amber-500')}`}></span>
+                                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isDamage ? 'bg-rose-500' : (isFullyCoveredByCompany ? 'bg-indigo-500' : (isSrvPaid ? 'bg-emerald-500' : 'bg-amber-500'))}`}></span>
                                                                             <div className="min-w-0 flex-1 leading-snug">
                                                                                 {isDamage && (
-                                                                                    <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1 mr-1.5 align-middle">
+                                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1 mr-1.5 align-middle">
                                                                                         <AlertCircle className="w-3 h-3 text-rose-600" />
                                                                                         <span>Bồi thường</span>
                                                                                     </span>
                                                                                 )}
                                                                                 <span className={`font-semibold ${isDamage ? 'text-rose-900' : 'text-slate-900'}`}>{cleanName}</span>
                                                                                 <span className="text-slate-400 text-[11px] ml-1 whitespace-nowrap">(x{srv.quantity || 1})</span>
-                                                                                {isFullyCoveredByCompany && srvTotal > 0 && (
+                                                                                {isFullyCoveredByCompany && srvTotal > 0 ? (
                                                                                     <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-flex items-center gap-1 ml-1.5 align-middle">
                                                                                         <Check className="w-2.5 h-2.5 text-emerald-600" />
                                                                                         <span>Công ty chi trả</span>
                                                                                     </span>
-                                                                                )}
+                                                                                ) : !isFullyCoveredByCompany && isSrvPaid && srvTotal > 0 && hasRemainingPayment ? (
+                                                                                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 inline-flex items-center gap-1 ml-1.5 align-middle">
+                                                                                        <Check className="w-2.5 h-2.5 text-emerald-600" />
+                                                                                        <span>Đã TT</span>
+                                                                                    </span>
+                                                                                ) : null}
                                                                             </div>
                                                                         </div>
                                                                         <span className={`font-bold whitespace-nowrap shrink-0 ${isDamage ? 'text-rose-700' : (srvTotal > 0 ? (isFullyCoveredByCompany ? 'text-indigo-800' : 'text-slate-800') : 'text-emerald-700')}`}>
@@ -1794,13 +1800,21 @@ export default function BookingHistory() {
                                                 );
                                             })()}
 
-                                            {/* Ghi chú đính kèm nếu có (Ẩn tiền tố đoàn trùng lặp) */}
-                                            {booking.note && !booking.note.includes('Đoàn thuộc Đoàn #') && (
-                                                <div className="bg-slate-50/50 px-5 sm:px-7 py-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-start gap-2">
-                                                    <span className="font-bold text-slate-400 shrink-0">Ghi chú:</span>
-                                                    <span className="line-clamp-2 break-words">{booking.note}</span>
-                                                </div>
-                                            )}
+                                            {/* Ghi chú đính kèm nếu có (Ẩn tiền tố đoàn trùng lặp & tag kỹ thuật Thanh toán: reception) */}
+                                            {booking.note && !booking.note.includes('Đoàn thuộc Đoàn #') && (() => {
+                                                const cleanedNote = String(booking.note)
+                                                    .replace(/\s*Thanh toán:[^|]+(\|\s*)?/gi, ' ')
+                                                    .replace(/\s*\|\s*$/, '')
+                                                    .replace(/\s{2,}/g, ' ')
+                                                    .trim();
+                                                if (!cleanedNote) return null;
+                                                return (
+                                                    <div className="bg-slate-50/50 px-5 sm:px-7 py-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-start gap-2">
+                                                        <span className="font-bold text-slate-400 shrink-0">Ghi chú:</span>
+                                                        <span className="line-clamp-2 break-words">{cleanedNote}</span>
+                                                    </div>
+                                                );
+                                            })()}
                                         </div>
                                     );
                                 })}

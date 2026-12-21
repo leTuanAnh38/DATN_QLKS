@@ -218,11 +218,19 @@ class BookingAnalyticsMixin:
             elif booking.note and ('vietqr: đã thanh toán' in booking.note.lower() or 'đã thanh toán thành công' in booking.note.lower()):
                 paid_amount = float(booking.total_amount or (room_charge + prepaid_services_total))
 
-        # Đảm bảo paid_amount bao gồm cả các dịch vụ đã thu tiền (is_paid=True) nếu payments chưa ghi nhận
-        if prepaid_services_total > 0 and paid_amount < (room_charge + prepaid_services_total):
-            has_svc_payment = booking.payments.filter(transaction_id__startswith='SVC-').exists() if hasattr(booking, 'payments') else False
-            if not has_svc_payment:
-                paid_amount += prepaid_services_total
+        # Đảm bảo paid_amount bao gồm phần dịch vụ đã thu tiền (is_paid=True) chưa được ghi nhận trong Payment
+        if prepaid_services_total > 0:
+            svc_payments_total = 0.0
+            if hasattr(booking, 'payments'):
+                svc_payments_total = float(sum(
+                    p.amount for p in booking.payments.filter(payment_status='COMPLETED', transaction_id__startswith='SVC-')
+                ))
+            if paid_amount >= room_charge:
+                covered_svc = max(svc_payments_total, paid_amount - room_charge)
+            else:
+                covered_svc = svc_payments_total
+            uncovered_paid_svc = max(0.0, prepaid_services_total - covered_svc)
+            paid_amount += uncovered_paid_svc
 
         # Xác định chính sách thanh toán nếu là phòng thuộc đoàn (Master-Billing)
         is_group_sub_room = bool(booking.group_booking_id and getattr(booking, 'is_master_billed', True))

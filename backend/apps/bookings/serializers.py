@@ -574,31 +574,47 @@ class BookingSerializer(serializers.ModelSerializer):
         paid_amount: CỰC KỲ QUAN TRỌNG.
         Query SUM cột amount từ bảng Payment liên kết với booking này
         NHƯNG chỉ lấy những record có status là COMPLETED.
+        Tránh cộng trùng tiền dịch vụ đặt kèm (add-on) đã gộp sẵn trong giao dịch Payment ban đầu.
         """
         extra_list = self.get_extra_services(obj)
-        paid_svc_total = sum(item.get('total_price', 0) for item in extra_list if item.get('is_paid'))
+        paid_svc_total = float(sum(item.get('total_price', 0) for item in extra_list if item.get('is_paid')))
+        is_group_master_billed = bool(obj.group_booking_id and getattr(obj, 'is_master_billed', True))
 
         try:
             completed_payments = [p for p in obj.payments.all() if p.payment_status == 'COMPLETED']
             if completed_payments:
                 total_from_payments = float(sum(p.amount for p in completed_payments))
-                has_svc_payment = any(p.transaction_id and str(p.transaction_id).startswith('SVC-') for p in completed_payments)
-                if not has_svc_payment and paid_svc_total > 0:
-                    total_from_payments += float(paid_svc_total)
+                if paid_svc_total > 0:
+                    if is_group_master_billed:
+                        # Phòng thuộc đoàn (Master-Billing): khách lẻ chỉ trả dịch vụ phát sinh
+                        return max(total_from_payments, paid_svc_total)
+                    room_charge = float(self.get_room_charge(obj))
+                    svc_payments_total = float(sum(
+                        p.amount for p in completed_payments
+                        if p.transaction_id and str(p.transaction_id).startswith('SVC-')
+                    ))
+                    # Phần tiền dịch vụ đã được bao gồm trong các giao dịch Payment
+                    if total_from_payments >= room_charge:
+                        covered_svc = max(svc_payments_total, total_from_payments - room_charge)
+                    else:
+                        covered_svc = svc_payments_total
+                    uncovered_paid_svc = max(0.0, paid_svc_total - covered_svc)
+                    total_from_payments += uncovered_paid_svc
                 return total_from_payments
         except Exception:
             pass
 
         # Fallback an toàn cho dữ liệu cũ (chưa sinh bản ghi Payment)
         paid = 0.0
-        if obj.status in ['paid', 'PAID']:
-            paid = float(self.get_room_charge(obj))
-        elif hasattr(obj, 'invoice') and obj.invoice and obj.invoice.status == 'paid':
-            paid = float(self.get_room_charge(obj))
-        else:
-            note_lower = (obj.note or '').lower()
-            if 'vietqr: đã thanh toán' in note_lower or 'đã thanh toán thành công' in note_lower:
+        if not is_group_master_billed:
+            if obj.status in ['paid', 'PAID']:
                 paid = float(self.get_room_charge(obj))
+            elif hasattr(obj, 'invoice') and obj.invoice and obj.invoice.status == 'paid':
+                paid = float(self.get_room_charge(obj))
+            else:
+                note_lower = (obj.note or '').lower()
+                if 'vietqr: đã thanh toán' in note_lower or 'đã thanh toán thành công' in note_lower:
+                    paid = float(self.get_room_charge(obj))
 
         if paid_svc_total > 0:
             paid += float(paid_svc_total)
@@ -676,16 +692,29 @@ class BookingSerializer(serializers.ModelSerializer):
         daily_rate = self.get_daily_rate(obj)
         subtotal = float(daily_rate * nights)
         membership_disc = float(obj.membership_discount or 0)
-        raw_total = None
+
+        # 1. Ưu tiên đối chiếu theo tiền phòng thuần đã chốt trên Invoice (không bị lẫn tiền dịch vụ đặt kèm)
         try:
-            raw_total = obj.__dict__.get('total_amount', None)
+            if hasattr(obj, 'invoice') and obj.invoice and obj.invoice.room_charge is not None and float(obj.invoice.room_charge) > 0:
+                pure_room_charge = float(obj.invoice.room_charge)
+                if subtotal > 0:
+                    actual_promo = max(0.0, round(subtotal - pure_room_charge - membership_disc))
+                    if actual_promo > 0:
+                        return float(actual_promo)
         except Exception:
             pass
-        if raw_total is None:
-            raw_total = obj.total_amount
-        room_charge = float(raw_total or 0)
-        promo_disc = max(0.0, round(subtotal - room_charge - membership_disc))
-        return float(promo_disc)
+
+        # 2. Tính trực tiếp theo cấu hình mã khuyến mãi trên tiền phòng gốc (đồng bộ với analytics_mixin & frontdesk_mixin)
+        promo = obj.applied_promotion
+        if subtotal > 0 and promo:
+            if getattr(promo, 'discount_type', None) == 'percentage':
+                calc_promo = (subtotal * float(promo.discount_value or 0)) / 100.0
+                if getattr(promo, 'max_discount_amount', None):
+                    calc_promo = min(calc_promo, float(promo.max_discount_amount))
+                return float(round(max(0.0, calc_promo)))
+            return float(round(max(0.0, min(subtotal, float(promo.discount_value or 0)))))
+
+        return 0.0
 
     def get_guest_tier_name(self, obj):
         if obj.guest and getattr(obj.guest, 'current_tier', None):
