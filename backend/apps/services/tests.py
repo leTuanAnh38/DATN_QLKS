@@ -304,6 +304,18 @@ class ServiceRequestTests(APITestCase):
         active_sr.refresh_from_db()
         self.assertEqual(active_sr.assigned_staff_id, self.service_staff.id)
 
+        # 6. Nhân viên đang phụ trách (service_staff) bấm chuyển trạng thái trên App (gửi kèm chính assigned_staff của mình không đổi) -> 200 OK
+        self.client.force_authenticate(user=self.service_staff)
+        res_self_progress = self.client.patch(
+            f'/api/services/requests/{active_sr.id}/',
+            {'status': 'delivering', 'assigned_staff': self.service_staff.id},
+            format='json',
+        )
+        self.assertEqual(res_self_progress.status_code, 200)
+        active_sr.refresh_from_db()
+        self.assertEqual(active_sr.status, 'delivering')
+        self.assertEqual(active_sr.assigned_staff_id, self.service_staff.id)
+
     # Kiểm tra chặn thời gian hẹn phục vụ / đón xe nằm trong quá khứ hoặc vượt quá ngày Check-out
     def test_scheduled_request_time_rejects_past_and_after_checkout_and_allows_valid(self):
         self.client.force_authenticate(user=self.guest_a)

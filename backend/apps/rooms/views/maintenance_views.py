@@ -404,10 +404,19 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
             user.is_authenticated and (user.is_superuser or user_role in ['admin', 'owner', 'manager', 'receptionist'])
         )
         if ('technician' in request.data or 'technician_id' in request.data) and not is_dispatcher:
-            return Response({
-                'success': False,
-                'message': 'Chỉ Quản lý, Chủ khách sạn, Admin hoặc Lễ tân mới có quyền thay đổi kỹ thuật viên phụ trách phiếu bảo trì.'
-            }, status=status.HTTP_403_FORBIDDEN)
+            ticket = self.get_object()
+            raw_tech = request.data.get('technician') if 'technician' in request.data else request.data.get('technician_id')
+            try:
+                requested_tech_id = None if raw_tech in ['', 0, None, 'null', 'none'] else int(raw_tech)
+            except (ValueError, TypeError):
+                requested_tech_id = -1
+            is_unchanged = (requested_tech_id == ticket.technician_id)
+            is_self_claim = (ticket.technician_id is None and user.is_authenticated and requested_tech_id == user.id)
+            if not (is_unchanged or is_self_claim):
+                return Response({
+                    'success': False,
+                    'message': 'Chỉ Quản lý, Chủ khách sạn, Admin hoặc Lễ tân mới có quyền thay đổi kỹ thuật viên phụ trách phiếu bảo trì.'
+                }, status=status.HTTP_403_FORBIDDEN)
         return super().update(request, *args, **kwargs)
 
     @action(detail=False, methods=['get'], url_path='assignable-technicians')
