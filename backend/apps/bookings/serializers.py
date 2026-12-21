@@ -318,6 +318,11 @@ class BookingSerializer(serializers.ModelSerializer):
                             break
 
             item_is_paid = bool(getattr(req, 'is_paid', False) or services_is_paid)
+            req_note_low = (req.note or '').lower()
+            is_grp_contract = (
+                'đặt kèm đoàn' in req_note_low
+                or 'xe đưa đón sân bay cho đoàn' in req_note_low
+            )
             services_list.append({
                 'id': f"req_{req.id}",
                 'source': 'service_request',
@@ -328,6 +333,7 @@ class BookingSerializer(serializers.ModelSerializer):
                 'status': req.status,
                 'status_display': req.get_status_display(),
                 'is_paid': item_is_paid,
+                'is_group_contract_item': is_grp_contract,
                 'payment_method': None,
                 'added_time': req.updated_at.isoformat() if req.updated_at else (req.created_at.isoformat() if req.created_at else None),
                 '_stored_pm': stored_pm,
@@ -351,11 +357,15 @@ class BookingSerializer(serializers.ModelSerializer):
             clean_name = re.sub(r'\[.*?\]', '', clean_name).strip()
             total = float((bes.price or 0) * (bes.quantity or 1))
 
+            is_bes_grp_contract = '[đặt kèm đoàn]' in raw_name.lower()
+
             # Kiểm tra nếu tên món, số lượng hoặc tổng tiền khớp với món đã có trong danh sách
             is_duplicate = False
             for existing in services_list:
                 if existing['service_name'].lower() == clean_name.lower():
                     if existing['quantity'] == bes.quantity or abs(existing['total_price'] - total) < 1.0:
+                        if is_bes_grp_contract:
+                            existing['is_group_contract_item'] = True
                         is_duplicate = True
                         break
 
@@ -371,6 +381,7 @@ class BookingSerializer(serializers.ModelSerializer):
                 'price': float(bes.price or 0),
                 'total_price': total,
                 'is_paid': item_is_paid,
+                'is_group_contract_item': is_bes_grp_contract,
                 'payment_method': None,
                 'added_time': bes.added_time.isoformat() if bes.added_time else None,
                 '_stored_pm': getattr(bes, 'payment_method', None),
@@ -577,8 +588,14 @@ class BookingSerializer(serializers.ModelSerializer):
         Tránh cộng trùng tiền dịch vụ đặt kèm (add-on) đã gộp sẵn trong giao dịch Payment ban đầu.
         """
         extra_list = self.get_extra_services(obj)
-        paid_svc_total = float(sum(item.get('total_price', 0) for item in extra_list if item.get('is_paid')))
         is_group_master_billed = bool(obj.group_booking_id and getattr(obj, 'is_master_billed', True))
+        # Với phòng thuộc đoàn (Master-Billing): các dịch vụ [Đặt kèm đoàn] / xe đưa đón đoàn
+        # được quyết toán qua Hóa đơn tổng đoàn, không tính vào khoản thanh toán lẻ của phòng con.
+        paid_svc_total = float(sum(
+            item.get('total_price', 0)
+            for item in extra_list
+            if item.get('is_paid') and not (is_group_master_billed and item.get('is_group_contract_item'))
+        ))
 
         try:
             completed_payments = [p for p in obj.payments.all() if p.payment_status == 'COMPLETED']
@@ -667,9 +684,16 @@ class BookingSerializer(serializers.ModelSerializer):
         if obj.group_booking_id and getattr(obj, 'is_master_billed', True):
             if self.get_is_company_all_inclusive(obj):
                 return 0.0
-            service_charge = self.get_service_charge(obj)
+            # Chỉ tính công nợ đối với dịch vụ phát sinh cá nhân của phòng lẻ;
+            # loại trừ dịch vụ/xe đặt kèm theo Hợp đồng đoàn (đã quyết toán trên Master Invoice)
+            extra_list = self.get_extra_services(obj)
+            personal_service_charge = float(sum(
+                item.get('total_price', 0)
+                for item in extra_list
+                if not item.get('is_group_contract_item')
+            ))
             direct_paid = self.get_paid_amount(obj)
-            return float(max(0.0, service_charge - direct_paid))
+            return float(max(0.0, personal_service_charge - direct_paid))
 
         if obj.status in ['completed', 'checked_out']:
             # Nếu vẫn còn khoản phát sinh/hậu kiểm minibar chưa thanh toán (is_paid=False),

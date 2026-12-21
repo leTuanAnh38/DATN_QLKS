@@ -88,6 +88,11 @@ class BookingAnalyticsMixin:
             s_name = (req.service.name if req.service else 'Dịch vụ phòng').strip()
             price = float(req.service.price if req.service else 0)
             total = float(req.total_price or (price * req.quantity))
+            req_note_low = (req.note or '').lower()
+            is_grp_contract = (
+                'đặt kèm đoàn' in req_note_low
+                or 'xe đưa đón sân bay cho đoàn' in req_note_low
+            )
             extra_services.append({
                 'id': f"req_{req.id}",
                 'request_id': req.id,
@@ -99,6 +104,7 @@ class BookingAnalyticsMixin:
                 'status': req.status,
                 'status_display': req.get_status_display(),
                 'is_paid': getattr(req, 'is_paid', False),
+                'is_group_contract_item': is_grp_contract,
                 'note': req.note or '',
                 'created_at': req.created_at.isoformat() if req.created_at else None
             })
@@ -134,8 +140,16 @@ class BookingAnalyticsMixin:
             clean_name = re.sub(r'\[.*?\]', '', clean_name).strip()
             total = float((bes.price or 0) * (bes.quantity or 1))
 
+            is_bes_grp_contract = '[đặt kèm đoàn]' in raw_name.lower()
+
             # Tránh trùng lặp với danh sách service_request đã có
-            if any(s['service_name'].lower() == clean_name.lower() and s['quantity'] == bes.quantity for s in extra_services):
+            dup_item = next(
+                (s for s in extra_services if s['service_name'].lower() == clean_name.lower() and s['quantity'] == bes.quantity),
+                None
+            )
+            if dup_item is not None:
+                if is_bes_grp_contract:
+                    dup_item['is_group_contract_item'] = True
                 continue
 
             extra_services.append({
@@ -149,6 +163,7 @@ class BookingAnalyticsMixin:
                 'status': 'completed',
                 'status_display': 'Đã hoàn thành',
                 'is_paid': getattr(bes, 'is_paid', False),
+                'is_group_contract_item': is_bes_grp_contract,
                 'note': '',
                 'created_at': bes.added_time.isoformat() if bes.added_time else None
             })
@@ -242,8 +257,14 @@ class BookingAnalyticsMixin:
             # Toàn bộ tiền phòng và chi phí dịch vụ/minibar phát sinh được công ty bảo lãnh trả trên Hóa đơn đoàn
             remaining_amount = 0.0
         elif is_group_sub_room:
-            # Tiền phòng chuyển HĐ đoàn, khách lẻ chỉ trả dịch vụ phát sinh cá nhân chưa thanh toán
-            remaining_amount = max(0.0, float(unpaid_services_total))
+            # Tiền phòng và các hạng mục [Đặt kèm đoàn] (gồm xe đưa đón đoàn) kết chuyển HĐ đoàn;
+            # khách lẻ chỉ trả các dịch vụ phát sinh cá nhân chưa thanh toán.
+            unpaid_personal_services = float(sum(
+                item['total_price']
+                for item in extra_services
+                if not item['is_paid'] and not item.get('is_group_contract_item')
+            ))
+            remaining_amount = max(0.0, unpaid_personal_services)
         else:
             remaining_amount = max(0.0, float(grand_total - paid_amount))
 

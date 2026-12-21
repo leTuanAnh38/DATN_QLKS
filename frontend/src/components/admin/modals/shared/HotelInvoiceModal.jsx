@@ -365,15 +365,47 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
         return items;
     }, [isGroupMaster, booking?.sub_bookings]);
 
+    const isGroupContractService = (s) => {
+        if (!s) return false;
+        if (s.is_group_contract_item) return true;
+        const nameLow = String(s.service_name || s.name || '').toLowerCase();
+        const noteLow = String(s.note || '').toLowerCase();
+        return (
+            nameLow.includes('[đặt kèm đoàn]') ||
+            noteLow.includes('đặt kèm đoàn') ||
+            noteLow.includes('xe đưa đón sân bay cho đoàn')
+        );
+    };
+
+    const groupContractExtraServices = React.useMemo(() => {
+        return groupSubExtraServices.filter((s) => isGroupContractService(s));
+    }, [groupSubExtraServices]);
+
+    const groupIncidentalExtraServices = React.useMemo(() => {
+        return groupSubExtraServices.filter((s) => !isGroupContractService(s));
+    }, [groupSubExtraServices]);
+
+    const groupContractServicesTotal = React.useMemo(() => {
+        return groupContractExtraServices.reduce((sum, s) => sum + Number(s.total_price != null ? s.total_price : (Number(s.price || 0) * Number(s.quantity || 1))), 0);
+    }, [groupContractExtraServices]);
+
+    const groupIncidentalServicesTotal = React.useMemo(() => {
+        return groupIncidentalExtraServices.reduce((sum, s) => sum + Number(s.total_price != null ? s.total_price : (Number(s.price || 0) * Number(s.quantity || 1))), 0);
+    }, [groupIncidentalExtraServices]);
+
     const groupSubServicesTotal = React.useMemo(() => {
-        return groupSubExtraServices.reduce((sum, s) => sum + (Number(s.price || 0) * Number(s.quantity || 1)), 0);
+        return groupSubExtraServices.reduce((sum, s) => sum + Number(s.total_price != null ? s.total_price : (Number(s.price || 0) * Number(s.quantity || 1))), 0);
     }, [groupSubExtraServices]);
 
     // Trên Hóa đơn thanh toán: Chỉ hiển thị các khoản có phát sinh chi phí (>0đ) hoặc bồi thường thiệt hại.
     // Loại bỏ hoàn toàn các tiện ích dọn phòng miễn phí 0đ (Make-up Room) để hóa đơn chuẩn mực, không in chữ "Chưa thanh toán 0đ".
+    // Với Hóa đơn tổng đoàn (isGroupMaster):
+    // - ALL_INCLUSIVE: bao gồm cả dịch vụ đặt kèm hợp đồng + dịch vụ phát sinh tại các phòng.
+    // - ROOM_ONLY: vẫn bao gồm các hạng mục đặt kèm theo hợp đồng đoàn (VD: xe đưa đón sân bay cho đoàn),
+    //   còn dịch vụ khách tự gọi phát sinh riêng tại phòng được tách chú thích để khách thanh toán lẻ.
     const extraServices = React.useMemo(() => {
         const raw = isGroupMaster
-            ? (isGroupAllInclusive ? groupSubExtraServices : [])
+            ? (isGroupAllInclusive ? groupSubExtraServices : groupContractExtraServices)
             : (Array.isArray(booking?.extra_services) ? booking.extra_services : []);
 
         return raw.filter((s) => {
@@ -384,12 +416,21 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
             if (isFreeCleaning && total === 0) return false;
             return total > 0 || price > 0 || name.includes('bồi thường');
         });
-    }, [isGroupMaster, isGroupAllInclusive, groupSubExtraServices, booking?.extra_services]);
+    }, [isGroupMaster, isGroupAllInclusive, groupSubExtraServices, groupContractExtraServices, booking?.extra_services]);
 
     const extraServicesTotal = isGroupMaster
-        ? (isGroupAllInclusive ? groupSubServicesTotal : 0)
+        ? (isGroupAllInclusive ? groupSubServicesTotal : groupContractServicesTotal)
         : (Number(booking?.extra_services_total) || 
-            extraServices.reduce((sum, s) => sum + (Number(s.price || 0) * Number(s.quantity || 1)), 0));
+            extraServices.reduce((sum, s) => sum + Number(s.total_price != null ? s.total_price : (Number(s.price || 0) * Number(s.quantity || 1))), 0));
+
+    // Với hóa đơn phòng lẻ thuộc đoàn (ROOM_ONLY): phân tách dịch vụ đặt kèm hợp đồng đoàn vs dịch vụ phát sinh cá nhân
+    const subRoomContractServicesTotal = React.useMemo(() => {
+        if (!isGroupRoom) return 0;
+        return extraServices
+            .filter((s) => isGroupContractService(s))
+            .reduce((sum, s) => sum + Number(s.total_price != null ? s.total_price : (Number(s.price || 0) * Number(s.quantity || 1))), 0);
+    }, [isGroupRoom, extraServices]);
+    const subRoomPersonalServicesTotal = Math.max(0, extraServicesTotal - subRoomContractServicesTotal);
 
     // Tính tiền phòng thuần:
     // Nếu là đoàn và có danh sách phòng con: tính tổng tiền phòng thực tế của các phòng con (bỏ qua phòng đã hủy)
@@ -517,7 +558,7 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
             : isGroupRoom
                 ? (isCompanyAllInclusive 
                     ? directGuestPaid 
-                    : (isCompleted ? (extraServicesTotal || directGuestPaid) : directGuestPaid))
+                    : (isCompleted ? (subRoomPersonalServicesTotal || directGuestPaid) : directGuestPaid))
                 : (isCompleted 
                     ? grandTotal 
                     : Math.max(directGuestPaid, apiPaidAmount != null ? apiPaidAmount : fallbackSinglePaid))
@@ -532,7 +573,7 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
         isGroupMaster
             ? (isCompleted ? 0 : Math.max(0, grandTotal - paidAmount))
             : (isGroupRoom
-                ? (isCompleted || isCompanyAllInclusive ? 0 : Math.max(0, extraServicesTotal - paidAmount))
+                ? (isCompleted || isCompanyAllInclusive ? 0 : Math.max(0, subRoomPersonalServicesTotal - paidAmount))
                 : (isCompleted || paidAmount >= grandTotal ? 0 : Math.max(0, grandTotal - paidAmount)))
     );
     const bookingCodeDisplay = `#${String(booking?.booking_code || booking?.group_code || '').replace('-', '')}`;
@@ -972,7 +1013,11 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                             </span>
                                         </div>
                                         <div>
-                                            {serviceIsPaid || isCompleted ? (
+                                            {isGroupRoom && isGroupContractService(service) ? (
+                                                <span className="inline-block text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
+                                                    Gộp HĐ đoàn (Master-Billing)
+                                                </span>
+                                            ) : serviceIsPaid || isCompleted ? (
                                                 <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                                                     {isGroupMaster ? 'Đã quyết toán' : (isGroupRoom && isCompanyAllInclusive) ? 'Gộp HĐ đoàn' : getServicePaymentBadgeLabel(service)}
                                                 </span>
@@ -1163,7 +1208,11 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                                     </div>
                                                 </td>
                                                 <td className="py-2.5 text-center">
-                                                    {serviceIsPaid || isCompleted ? (
+                                                    {isGroupRoom && isGroupContractService(service) ? (
+                                                        <span className="inline-block text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 print:border-none print:bg-transparent print:shadow-none print:p-0 print:text-black">
+                                                            Gộp HĐ đoàn (Master-Billing)
+                                                        </span>
+                                                    ) : serviceIsPaid || isCompleted ? (
                                                         <span className="inline-block text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 print:border-none print:bg-transparent print:shadow-none print:p-0 print:text-black">
                                                             {isGroupMaster 
                                                                 ? 'Đã quyết toán' 
@@ -1265,7 +1314,9 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                 <div className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-slate-700 font-semibold">
                                     <span>
                                         {isGroupMaster 
-                                            ? `Dịch vụ phát sinh tại các phòng (Công ty chi trả toàn bộ${extraServices.length > 0 ? ` - ${extraServices.length} món` : ''}):`
+                                            ? (isGroupAllInclusive
+                                                ? `Dịch vụ & tiện ích của đoàn (Công ty chi trả toàn bộ${extraServices.length > 0 ? ` - ${extraServices.length} món` : ''}):`
+                                                : `Dịch vụ / Xe đặt kèm theo HĐ đoàn${extraServices.length > 0 ? ` (${extraServices.length} món)` : ''}:`)
                                             : `Dịch vụ phát sinh${extraServices.length > 0 ? ` (${extraServices.length} món)` : ''}:`
                                         }
                                     </span>
@@ -1275,10 +1326,10 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                 </div>
                             )}
 
-                            {isGroupMaster && !isGroupAllInclusive && groupSubServicesTotal > 0 && (
+                            {isGroupMaster && !isGroupAllInclusive && groupIncidentalServicesTotal > 0 && (
                                 <div className="flex justify-between sm:justify-end gap-3 sm:gap-6 text-slate-500 italic text-[11px]">
-                                    <span>* Dịch vụ phát sinh ({groupSubExtraServices.length} món): Khách tự thanh toán tại quầy lẻ khi trả phòng</span>
-                                    <span className="shrink-0 sm:w-28 text-right font-medium">({formatCurrency(groupSubServicesTotal)})</span>
+                                    <span>* Dịch vụ phát sinh riêng tại phòng ({groupIncidentalExtraServices.length} món): Khách tự thanh toán tại quầy lẻ khi trả phòng</span>
+                                    <span className="shrink-0 sm:w-28 text-right font-medium">({formatCurrency(groupIncidentalServicesTotal)})</span>
                                 </div>
                             )}
 
@@ -1344,11 +1395,13 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                         <span>
                                             {isCompanyAllInclusive 
                                                 ? `Chuyển thanh toán TOÀN BỘ (Phòng & Dịch vụ) vào Hóa đơn đoàn #${booking.group_booking_code || ''}${resolvePaymentMethodCode() === 'TRANSFER' ? ' (Thanh toán qua VietQR)' : resolvePaymentMethodCode() === 'MIXED' ? ' (Thanh toán Hỗn hợp)' : ''}:` 
-                                                : `Chuyển thanh toán Tiền phòng vào Hóa đơn đoàn #${booking.group_booking_code || ''}:`
+                                                : (subRoomContractServicesTotal > 0
+                                                    ? `Chuyển thanh toán Tiền phòng & Dịch vụ đặt kèm vào Hóa đơn đoàn #${booking.group_booking_code || ''}:`
+                                                    : `Chuyển thanh toán Tiền phòng vào Hóa đơn đoàn #${booking.group_booking_code || ''}:`)
                                             }
                                         </span>
                                         <span className="shrink-0 sm:w-36 text-right font-bold text-indigo-800 whitespace-nowrap">
-                                            -{formatCurrency(isCompanyAllInclusive ? (roomAmount + extraServicesTotal) : roomAmount)}
+                                            -{formatCurrency(isCompanyAllInclusive ? (roomAmount + extraServicesTotal) : (roomAmount + subRoomContractServicesTotal))}
                                         </span>
                                     </div>
                                     {/* Chỉ hiển thị các khoản khách lẻ tự thanh toán riêng tại phòng nếu phòng tự chi trả dịch vụ */}

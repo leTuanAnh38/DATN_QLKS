@@ -1383,6 +1383,16 @@ export default function BookingHistory() {
                                                                 );
 
                                                                 const isFullyCoveredByCompany = isGroupAllInclusive || guestRemainingBalance === 0;
+                                                                const personalExtraServices = extraServices.filter((s) => !(
+                                                                    s.is_group_contract_item ||
+                                                                    String(s.service_name || '').toLowerCase().includes('[đặt kèm đoàn]') ||
+                                                                    String(s.note || '').toLowerCase().includes('đặt kèm đoàn') ||
+                                                                    String(s.note || '').toLowerCase().includes('xe đưa đón sân bay cho đoàn')
+                                                                ));
+                                                                const personalExtraTotal = personalExtraServices.reduce(
+                                                                    (sum, s) => sum + Number(s.total_price != null ? s.total_price : (Number(s.price || 0) * Number(s.quantity || 1))),
+                                                                    0
+                                                                );
 
                                                                 return (
                                                                     <div className="text-left lg:text-right">
@@ -1404,12 +1414,12 @@ export default function BookingHistory() {
                                                                         ) : (
                                                                             <>
                                                                                 <div className="text-xl sm:text-2xl font-black mt-0.5 text-amber-600">
-                                                                                    +{guestRemainingBalance > 0 ? guestRemainingBalance.toLocaleString('vi-VN') : extraServicesTotal.toLocaleString('vi-VN')} VND
+                                                                                    +{guestRemainingBalance > 0 ? guestRemainingBalance.toLocaleString('vi-VN') : personalExtraTotal.toLocaleString('vi-VN')} VND
                                                                                 </div>
                                                                                 <div className="mt-1 flex flex-col items-start lg:items-end gap-1 text-[11px]">
                                                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200/80 font-bold shadow-2xs">
-                                                                                        <span>Dịch vụ phát sinh riêng ({extraServices.length}):</span>
-                                                                                        <strong>+{extraServicesTotal.toLocaleString('vi-VN')} đ</strong>
+                                                                                        <span>Dịch vụ phát sinh riêng ({personalExtraServices.length}):</span>
+                                                                                        <strong>+{personalExtraTotal.toLocaleString('vi-VN')} đ</strong>
                                                                                     </span>
                                                                                     <span className="text-slate-400">
                                                                                         Tiền phòng: <strong>{roomAmountNum.toLocaleString('vi-VN')} đ</strong> (Công ty chi trả)
@@ -1651,10 +1661,19 @@ export default function BookingHistory() {
                                                                 const isDamage = cleanName.toLowerCase().includes('bồi thường');
                                                                 const srvTotal = Number(srv.total_price != null ? srv.total_price : (srv.price * (srv.quantity || 1)));
                                                                 const isSrvPaid = Boolean(srv.is_paid);
+                                                                const isGroupContractSrv = Boolean(
+                                                                    groupInfo.isGroup && (
+                                                                        srv.is_group_contract_item ||
+                                                                        String(srv.service_name || '').toLowerCase().includes('[đặt kèm đoàn]') ||
+                                                                        String(srv.note || '').toLowerCase().includes('đặt kèm đoàn') ||
+                                                                        String(srv.note || '').toLowerCase().includes('xe đưa đón sân bay cho đoàn')
+                                                                    )
+                                                                );
+                                                                const isCoveredByGroup = isFullyCoveredByCompany || isGroupContractSrv;
                                                                 return (
                                                                     <div key={srv.id || idx} className={`py-1.5 flex items-start justify-between gap-2.5 ${isDamage ? 'text-rose-900 font-medium' : 'text-slate-700'}`}>
                                                                         <div className="flex items-start gap-2 min-w-0 flex-1">
-                                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isDamage ? 'bg-rose-500' : (isFullyCoveredByCompany ? 'bg-indigo-500' : (isSrvPaid ? 'bg-emerald-500' : 'bg-amber-500'))}`}></span>
+                                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isDamage ? 'bg-rose-500' : (isCoveredByGroup ? 'bg-indigo-500' : (isSrvPaid ? 'bg-emerald-500' : 'bg-amber-500'))}`}></span>
                                                                             <div className="min-w-0 flex-1 leading-snug">
                                                                                 {isDamage && (
                                                                                     <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1 mr-1.5 align-middle">
@@ -1664,12 +1683,12 @@ export default function BookingHistory() {
                                                                                 )}
                                                                                 <span className={`font-semibold ${isDamage ? 'text-rose-900' : 'text-slate-900'}`}>{cleanName}</span>
                                                                                 <span className="text-slate-400 text-[11px] ml-1 whitespace-nowrap">(x{srv.quantity || 1})</span>
-                                                                                {isFullyCoveredByCompany && srvTotal > 0 ? (
-                                                                                    <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 inline-flex items-center gap-1 ml-1.5 align-middle">
-                                                                                        <Check className="w-2.5 h-2.5 text-emerald-600" />
-                                                                                        <span>Công ty chi trả</span>
+                                                                                {isCoveredByGroup && srvTotal > 0 ? (
+                                                                                    <span className="text-[10px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 inline-flex items-center gap-1 ml-1.5 align-middle">
+                                                                                        <Check className="w-2.5 h-2.5 text-indigo-600" />
+                                                                                        <span>{isFullyCoveredByCompany ? 'Công ty chi trả' : 'Gộp HĐ đoàn'}</span>
                                                                                     </span>
-                                                                                ) : !isFullyCoveredByCompany && isSrvPaid && srvTotal > 0 && hasRemainingPayment ? (
+                                                                                ) : !isCoveredByGroup && isSrvPaid && srvTotal > 0 && hasRemainingPayment ? (
                                                                                     <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 inline-flex items-center gap-1 ml-1.5 align-middle">
                                                                                         <Check className="w-2.5 h-2.5 text-emerald-600" />
                                                                                         <span>Đã TT</span>
@@ -1677,7 +1696,7 @@ export default function BookingHistory() {
                                                                                 ) : null}
                                                                             </div>
                                                                         </div>
-                                                                        <span className={`font-bold whitespace-nowrap shrink-0 ${isDamage ? 'text-rose-700' : (srvTotal > 0 ? (isFullyCoveredByCompany ? 'text-indigo-800' : 'text-slate-800') : 'text-emerald-700')}`}>
+                                                                        <span className={`font-bold whitespace-nowrap shrink-0 ${isDamage ? 'text-rose-700' : (srvTotal > 0 ? (isCoveredByGroup ? 'text-indigo-800' : 'text-slate-800') : 'text-emerald-700')}`}>
                                                                             {srvTotal > 0 ? `${srvTotal.toLocaleString('vi-VN')} VND` : 'Miễn phí'}
                                                                         </span>
                                                                     </div>

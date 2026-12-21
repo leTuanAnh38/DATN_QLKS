@@ -1650,6 +1650,169 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(float(res_summary_2.data['paid_amount']), 4742000.0)
         self.assertEqual(float(res_summary_2.data['remaining_amount']), 2000.0)
 
+    def test_room_only_group_transport_belongs_to_master_contract_not_sub_room_debt(self):
+        """
+        Đoàn ROOM_ONLY có đặt kèm xe đưa đón sân bay cấp đoàn (2.000đ) và yêu cầu cọc 50%:
+        - Tổng HĐ đoàn = tiền phòng + 2.000đ xe, cọc 50% tính trên Tổng HĐ.
+        - Phòng đại diện (#1) KHÔNG bị báo nợ 2.000đ tiền xe (cả trước khi đóng cọc lẫn sau khi đóng cọc).
+        - Mục xe trong extra_services có cờ is_group_contract_item=True để Hóa đơn tổng đoàn hiển thị đúng.
+        - Khi khách phòng #1 gọi thêm món cá nhân 180.000đ -> chỉ nợ đúng 180.000đ.
+        """
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        admin = User.objects.create_user(
+            username='admin_grp_transport_billing',
+            email='admin_grp_transport_billing@example.com',
+            password='Password123!',
+            role='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        Room.objects.create(room_number='901', floor=9, category=self.cat_std, status='available')
+        Room.objects.create(room_number='902', floor=9, category=self.cat_std, status='available')
+        transport_cat = ServiceCategory.objects.create(name='Đưa đón & Vận chuyển', icon='car')
+        food_cat = ServiceCategory.objects.create(name='Ẩm thực tại phòng', icon='utensils')
+        shuttle = ServiceItem.objects.create(category=transport_cat, name='Xe Maybach Sân Bay', price=Decimal('2000'), is_active=True)
+        pho = ServiceItem.objects.create(category=food_cat, name='Phở Bò', price=Decimal('180000'), is_active=True)
+
+        self.client.force_authenticate(user=admin)
+        check_in = self.today + timedelta(days=1)
+        check_out = check_in + timedelta(days=1)
+        pickup_dt = timezone.now() + timedelta(days=1, hours=2)
+
+        res = self.client.post(
+            '/api/bookings/groups/',
+            {
+                'group_name': 'Đoàn Công Ty ROOM_ONLY',
+                'leader_name': 'Trưởng Đoàn Test',
+                'leader_phone': '0909888777',
+                'leader_email': 'leader_room_only@example.com',
+                'check_in_date': check_in.isoformat(),
+                'check_out_date': check_out.isoformat(),
+                'billing_type': 'ROOM_ONLY',
+                'payment_option': 'DEPOSIT_50',
+                'is_deposit_paid': False,
+                'rooms': [{'category_id': self.cat_std.id, 'quantity': 2}],
+                'group_transport': {
+                    'service_id': shuttle.id,
+                    'quantity': 1,
+                    'request_time': pickup_dt.isoformat(),
+                    'transport_info': {
+                        'trip_type': 'pickup',
+                        'flight_code': 'VN1234',
+                        'pickup_location': 'Sân bay Quốc tế Đà Nẵng',
+                        'passengers': 2,
+                    },
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        grp_data = res.data['group_booking']
+        # 2 phòng x 1.000.000 + 2.000 xe = 2.002.000 -> cọc 50% = 1.001.000
+        self.assertEqual(float(grp_data['total_amount']), 2002000.0)
+        self.assertEqual(float(grp_data['deposit_amount']), 1001000.0)
+
+        lead_sub = grp_data['sub_bookings'][0]
+        lead_id = lead_sub['id']
+
+        # Trước khi đóng cọc: phòng đại diện KHÔNG bị báo nợ 2.000đ tiền xe của đoàn
+        res_lead_before = self.client.get(f'/api/bookings/{lead_id}/')
+        self.assertEqual(res_lead_before.status_code, 200)
+        self.assertEqual(float(res_lead_before.data['remaining_balance']), 0.0)
+        self.assertTrue(any(s.get('is_group_contract_item') for s in res_lead_before.data['extra_services']))
+
+        res_sum_before = self.client.get(f'/api/bookings/{lead_id}/summary/')
+        self.assertEqual(res_sum_before.status_code, 200)
+        self.assertEqual(float(res_sum_before.data['remaining_amount']), 0.0)
+
+        # Khách phòng #1 gọi thêm 1 bát Phở Bò cá nhân 180.000đ -> chỉ nợ đúng 180.000đ
+        ServiceRequest.objects.create(
+            booking_id=lead_id,
+            service=pho,
+            quantity=1,
+            unit_price=Decimal('180000'),
+            total_price=Decimal('180000'),
+            status='completed',
+            is_paid=False,
+        )
+        res_lead_after = self.client.get(f'/api/bookings/{lead_id}/')
+        self.assertEqual(float(res_lead_after.data['remaining_balance']), 180000.0)
+
+        res_sum_after = self.client.get(f'/api/bookings/{lead_id}/summary/')
+        self.assertEqual(float(res_sum_after.data['remaining_amount']), 180000.0)
+
+    def test_group_cash_deposit_binds_to_open_cashier_shift_and_legacy_txn_grp_counts(self):
+        """
+        Kiểm tra thu cọc tiền mặt đơn đoàn (cả tạo mới thu ngay lẫn confirm-deposit)
+        và giao dịch TXN-GRP-* chưa gắn shift trong khung giờ ca mở đều cộng đúng vào cash_in của ca trực.
+        """
+        from ..payments.models import CashierShift, Payment
+
+        admin = User.objects.create_user(
+            username='admin_grp_shift',
+            email='admin_grp_shift@example.com',
+            password='Password123!',
+            role='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        cashier = User.objects.create_user(
+            username='cashier_grp_shift',
+            email='cashier_grp_shift@example.com',
+            password='Password123!',
+            role='cashier',
+            is_staff=True,
+        )
+        Room.objects.create(room_number='911', floor=9, category=self.cat_std, status='available')
+        Room.objects.create(room_number='912', floor=9, category=self.cat_std, status='available')
+
+        shift = CashierShift.objects.create(
+            user=cashier,
+            shift_type='MORNING',
+            opening_cash=Decimal('3000000'),
+            status='OPEN',
+        )
+
+        self.client.force_authenticate(user=admin)
+        check_in = self.today + timedelta(days=2)
+        check_out = check_in + timedelta(days=1)
+
+        # 1. Admin tạo đoàn và tích "Đã nhận tiền cọc ngay" bằng CASH -> tự gắn vào ca đang mở của quầy
+        res = self.client.post(
+            '/api/bookings/groups/',
+            {
+                'group_name': 'Đoàn FPT Cash Deposit',
+                'leader_name': 'Lê Tuấn Anh',
+                'leader_phone': '0378214569',
+                'check_in_date': check_in.isoformat(),
+                'check_out_date': check_out.isoformat(),
+                'billing_type': 'ROOM_ONLY',
+                'payment_option': 'DEPOSIT_50',
+                'deposit_payment_method': 'CASH',
+                'is_deposit_paid': True,
+                'rooms': [{'category_id': self.cat_std.id, 'quantity': 2}],
+            },
+            format='json',
+        )
+        self.assertEqual(res.status_code, 201)
+        grp_id = res.data['group_booking']['id']
+        pay = Payment.objects.get(group_booking_id=grp_id)
+        self.assertEqual(pay.shift_id, shift.id)
+        self.assertEqual(pay.payment_method, 'CASH')
+
+        summary = shift.calculate_current_summary()
+        self.assertEqual(summary['cash_in'], 1000000.0)
+        self.assertEqual(summary['expected_cash'], 4000000.0)
+
+        # 2. Giả lập giao dịch TXN-GRP-* cũ hơn chưa gắn shift (shift=None) phát sinh trong ca đang mở -> vẫn cộng đủ
+        Payment.objects.filter(pk=pay.pk).update(shift=None)
+        summary_fallback = shift.calculate_current_summary()
+        self.assertEqual(summary_fallback['cash_in'], 1000000.0)
+        self.assertEqual(summary_fallback['expected_cash'], 4000000.0)
+
+
+
 
 
 

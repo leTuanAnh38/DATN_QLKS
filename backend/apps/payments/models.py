@@ -172,7 +172,7 @@ class CashierShift(models.Model):
             shift_payments = Payment.objects.filter(
                 models.Q(shift=self) | (
                     models.Q(shift__isnull=True) &
-                    ~models.Q(transaction_id__startswith='TXN-') &
+                    (~models.Q(transaction_id__startswith='TXN-') | models.Q(transaction_id__startswith='TXN-GRP-')) &
                     models.Q(created_at__gte=self.opened_at) &
                     models.Q(created_at__lte=end_time)
                 ),

@@ -749,12 +749,22 @@ class GroupBookingViewSet(GroupBookingStayMixin, viewsets.ModelViewSet):
 
             # 8. Tạo bản ghi Payment (50% tiền cọc hoặc 100% thanh toán tất cả)
             payment_amount = deposit_amount if deposit_amount > 0 else total_group_amount
+            active_shift = None
+            if is_deposit_paid:
+                from ...payments.models import CashierShift
+                if request.user and request.user.is_authenticated:
+                    active_shift = CashierShift.objects.filter(user=request.user, status='OPEN').first()
+                if not active_shift:
+                    active_shift = CashierShift.objects.filter(status='OPEN').order_by('-opened_at').first()
+
+            normalized_deposit_pm = 'CREDIT_CARD' if deposit_payment_method == 'POS' else deposit_payment_method
             Payment.objects.create(
                 group_booking=group_booking,
                 booking=None,
                 amount=payment_amount,
-                payment_method=deposit_payment_method,
+                payment_method=normalized_deposit_pm,
                 payment_status='COMPLETED' if is_deposit_paid else 'PENDING',
+                shift=active_shift,
                 transaction_id=f"TXN-{group_booking.group_code}"
             )
 
@@ -828,11 +838,20 @@ class GroupBookingViewSet(GroupBookingStayMixin, viewsets.ModelViewSet):
             group.status = 'confirmed'
         group.save(update_fields=['is_deposit_paid', 'status'])
 
-        # Cập nhật Payment cọc
+        # Cập nhật Payment cọc & gắn vào ca thu ngân đang mở
         payment = Payment.objects.filter(group_booking=group, payment_status='PENDING').first()
         if payment:
             payment.payment_status = 'COMPLETED'
-            payment.save(update_fields=['payment_status'])
+            update_fields = ['payment_status']
+            if not payment.shift_id:
+                from ...payments.models import CashierShift
+                active_shift = CashierShift.objects.filter(user=user, status='OPEN').first()
+                if not active_shift:
+                    active_shift = CashierShift.objects.filter(status='OPEN').order_by('-opened_at').first()
+                if active_shift:
+                    payment.shift = active_shift
+                    update_fields.append('shift')
+            payment.save(update_fields=update_fields)
 
         # Cập nhật trạng thái các đơn con
         group.sub_bookings.filter(status='pending').update(status='confirmed')
