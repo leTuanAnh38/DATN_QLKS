@@ -143,7 +143,7 @@ class LostAndFoundViewSet(viewsets.ModelViewSet):
                     title=notif_title,
                     message=notif_message,
                     notification_type='room',
-                    action_url='/admin/rooms',
+                    action_url='/admin/lost-and-found',
                     priority='normal'
                 )
                 for r in recipients
@@ -213,7 +213,7 @@ class LostAndFoundViewSet(viewsets.ModelViewSet):
                     title=notif_title,
                     message=notif_message,
                     notification_type='room',
-                    action_url='/admin/rooms',
+                    action_url='/admin/lost-and-found',
                     priority='normal'
                 )
                 for r in recipients

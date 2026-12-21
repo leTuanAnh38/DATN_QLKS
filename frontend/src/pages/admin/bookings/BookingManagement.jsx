@@ -52,7 +52,6 @@ import {
     Key,
     Ban,
     DollarSign,
-    Sparkles,
     AlertCircle,
     AlertTriangle,
     Inbox,
@@ -117,6 +116,123 @@ const formatDateTimeDisplay = (isoStr) => {
     } catch {
         return isoStr;
     }
+};
+
+// Chuẩn hóa nhãn phương thức thanh toán đã hoàn tất (đồng bộ với InvoiceManagement & BookingHistory)
+const normalizeBookingPaymentMethod = (methodVal) => {
+    const raw = String(methodVal || '').trim().toLowerCase();
+    if (!raw) return '';
+    if (raw === 'mixed' || raw.includes('hỗn hợp') || raw.includes('hon_hop')) return 'MIXED';
+    if (['credit_card', 'card', 'pos', 'the_tin_dung', 'thẻ tín dụng', 'quẹt thẻ', 'quẹt thẻ pos'].includes(raw) || raw.includes('quẹt thẻ') || raw.includes('credit_card')) {
+        return 'CREDIT_CARD';
+    }
+    if (['transfer', 'vietqr', 'bank_transfer', 'chuyen_khoan', 'chuyển khoản', 'qr'].includes(raw) || raw.includes('vietqr') || raw.includes('chuyển khoản')) {
+        return 'TRANSFER';
+    }
+    if (['momo', 'zalopay', 'vnpay', 'e_wallet', 'vi_dien_tu', 'ví điện tử'].includes(raw)) {
+        return raw === 'vnpay' ? 'VNPAY' : raw === 'zalopay' ? 'ZALOPAY' : 'MOMO';
+    }
+    if (['cash', 'tiền mặt', 'tien_mat', 'reception', 'tai_quay', 'tại quầy', 'tại lễ tân'].includes(raw) || raw.includes('tiền mặt')) {
+        return 'CASH';
+    }
+    return '';
+};
+
+const getPaidPaymentBadge = (booking) => {
+    // 1. Ưu tiên kiểm tra danh sách giao dịch Payment đã hoàn tất (phát hiện thanh toán hỗn hợp)
+    let code = '';
+    const payments = Array.isArray(booking?.payments) ? booking.payments : [];
+    const completedPayments = payments.filter((p) => String(p?.payment_status || '').toUpperCase() === 'COMPLETED');
+    if (completedPayments.length > 0) {
+        const distinct = new Set();
+        completedPayments.forEach((p) => {
+            const norm = normalizeBookingPaymentMethod(p.payment_method);
+            if (norm) distinct.add(norm);
+        });
+        if (distinct.size > 1) {
+            code = 'MIXED';
+        } else if (distinct.size === 1) {
+            code = Array.from(distinct)[0];
+        }
+    }
+
+    // 2. Fallback sang payment_method ở booking / payment mới nhất / invoice
+    if (!code) {
+        code =
+            normalizeBookingPaymentMethod(booking?.payment_method) ||
+            normalizeBookingPaymentMethod(payments[payments.length - 1]?.payment_method) ||
+            normalizeBookingPaymentMethod(booking?.invoice?.payment_method);
+    }
+
+    // 3. Fallback cuối cùng: phân tích ghi chú note (chỉ dùng khi chưa có bản ghi phương thức)
+    if (!code && booking?.note) {
+        const noteLower = String(booking.note).toLowerCase();
+        const hasPos = noteLower.includes('quẹt thẻ') || noteLower.includes('pos') || noteLower.includes('credit_card');
+        const hasQr = noteLower.includes('vietqr') || noteLower.includes('chuyển khoản') || noteLower.includes('transfer');
+        const hasCash = noteLower.includes('tiền mặt') || noteLower.includes('tại quầy') || noteLower.includes('tại lễ tân') || noteLower.includes('reception') || noteLower.includes('cash');
+        const count = [hasPos, hasQr, hasCash].filter(Boolean).length;
+        if (count > 1) code = 'MIXED';
+        else if (hasPos) code = 'CREDIT_CARD';
+        else if (hasQr) code = 'TRANSFER';
+        else if (hasCash) code = 'CASH';
+    }
+
+    const displayFromApi = booking?.payment_method_display ? String(booking.payment_method_display).trim() : '';
+
+    if (code === 'MIXED') {
+        return {
+            label: 'Hỗn hợp (Đã TT)',
+            title: displayFromApi || 'Đã thanh toán hỗn hợp nhiều phương thức',
+            className: 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
+        };
+    }
+    if (code === 'CREDIT_CARD') {
+        return {
+            label: 'Quẹt thẻ POS (Đã TT)',
+            title: 'Đã thanh toán qua máy quẹt thẻ POS',
+            className: 'text-purple-700 bg-purple-50 border-purple-200/80'
+        };
+    }
+    if (code === 'TRANSFER') {
+        return {
+            label: 'VietQR (Đã TT)',
+            title: 'Đã thanh toán qua mã chuyển khoản VietQR',
+            className: 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
+        };
+    }
+    if (code === 'MOMO') {
+        return {
+            label: 'MoMo (Đã TT)',
+            title: 'Đã thanh toán qua ví điện tử MoMo',
+            className: 'text-pink-700 bg-pink-50 border-pink-200/80'
+        };
+    }
+    if (code === 'VNPAY') {
+        return {
+            label: 'VNPay (Đã TT)',
+            title: 'Đã thanh toán qua cổng VNPay',
+            className: 'text-sky-700 bg-sky-50 border-sky-200/80'
+        };
+    }
+    if (code === 'ZALOPAY') {
+        return {
+            label: 'ZaloPay (Đã TT)',
+            title: 'Đã thanh toán qua ví ZaloPay',
+            className: 'text-sky-700 bg-sky-50 border-sky-200/80'
+        };
+    }
+    if (code === 'CASH') {
+        return {
+            label: 'Tiền mặt (Đã TT)',
+            title: 'Đã thanh toán tiền mặt tại quầy',
+            className: 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
+        };
+    }
+    return {
+        label: displayFromApi ? `${displayFromApi} (Đã TT)` : 'Đã thanh toán',
+        title: displayFromApi || 'Đã thanh toán',
+        className: 'text-emerald-700 bg-emerald-50 border-emerald-200/80'
+    };
 };
 
 // Danh sách các trạng thái đặt phòng (nhãn tiếng Việt ngắn gọn cho bảng Compact PMS)
@@ -1110,19 +1226,20 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
 
                                                     return (
                                                         <div>
-                                                            {/* Dòng 1: Số tiền tổng thanh toán & nhãn phụ thu nếu có */}
-                                                            <div className="flex items-baseline gap-1">
-                                                                <span className="font-extrabold text-xs sm:text-sm text-slate-900 tracking-tight">
-                                                                    {Number(booking.grand_total_amount || totalAmountNum).toLocaleString('vi-VN')}
+                                                            {/* Dòng 1: Số tiền tổng thanh toán & nhãn dịch vụ phát sinh nếu có */}
+                                                            <div className="flex items-center gap-1.5">
+                                                                <span className="inline-flex items-baseline gap-0.5">
+                                                                    <span className="font-extrabold text-xs sm:text-sm text-slate-900 tracking-tight">
+                                                                        {Number(booking.grand_total_amount || totalAmountNum).toLocaleString('vi-VN')}
+                                                                    </span>
+                                                                    <span className="text-[10px] font-semibold text-slate-400">₫</span>
                                                                 </span>
-                                                                <span className="text-[10px] font-semibold text-slate-400">₫</span>
                                                                 {extraServicesNum > 0 && (
                                                                     <span
-                                                                        className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200/80 ml-0.5"
+                                                                        className="inline-flex items-center text-[10px] font-semibold text-amber-700 bg-amber-50/90 px-1.5 py-0.5 rounded-md border border-amber-200/70 leading-none"
                                                                         title={`Bao gồm +${extraServicesNum.toLocaleString('vi-VN')}đ tiền dịch vụ`}
                                                                     >
-                                                                        <Sparkles className="w-2.5 h-2.5 text-amber-600" />
-                                                                        <span>+{extraServicesNum >= 1000000 ? `${(extraServicesNum / 1000000).toFixed(1)}M` : `${(extraServicesNum / 1000).toLocaleString('vi-VN')}k`}</span>
+                                                                        +{extraServicesNum >= 1000000 ? `${(extraServicesNum / 1000000).toFixed(1)}M` : `${(extraServicesNum / 1000).toLocaleString('vi-VN')}k`} DV
                                                                     </span>
                                                                 )}
                                                             </div>
@@ -1151,27 +1268,13 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                                                                     )
                                                                 ) : isPaid ? (
                                                                     (() => {
-                                                                        const rawMethod = String(
-                                                                            booking.payment_method ||
-                                                                            (booking.payments?.[0]?.payment_method) ||
-                                                                            booking.invoice?.payment_method ||
-                                                                            ''
-                                                                        ).trim().toLowerCase();
-                                                                        const isCash = ['cash', 'tiền mặt', 'tien_mat', 'reception', 'tai_quay', 'tại quầy', 'tại lễ tân'].includes(rawMethod) ||
-                                                                            (booking.note?.toLowerCase().includes('tiền mặt'));
-                                                                        const isTransfer = ['transfer', 'vietqr', 'bank_transfer', 'chuyen_khoan', 'chuyển khoản', 'qr'].includes(rawMethod) ||
-                                                                            (booking.note?.toLowerCase().includes('vietqr'));
-
-                                                                        if (isTransfer) {
-                                                                            return (
-                                                                                <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200/80" title="Đã thanh toán qua mã chuyển khoản VietQR">
-                                                                                    <Check className="w-2.5 h-2.5 text-emerald-600" /> VietQR (Đã TT)
-                                                                                </span>
-                                                                            );
-                                                                        }
+                                                                        const badge = getPaidPaymentBadge(booking);
                                                                         return (
-                                                                            <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200/80" title="Đã thanh toán tiền mặt tại quầy">
-                                                                                <Check className="w-2.5 h-2.5 text-emerald-600" /> Tiền mặt (Đã TT)
+                                                                            <span
+                                                                                className={`inline-flex items-center gap-1 text-[9.5px] font-bold px-1.5 py-0.5 rounded-md border ${badge.className}`}
+                                                                                title={badge.title}
+                                                                            >
+                                                                                <Check className="w-2.5 h-2.5 shrink-0" /> {badge.label}
                                                                             </span>
                                                                         );
                                                                     })()
@@ -1528,18 +1631,19 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                                     {/* 4. Tổng tiền & Thanh toán */}
                                     <div className="flex items-center justify-between">
                                         <div>
-                                            <div className="flex items-baseline gap-1">
-                                                <span className="font-extrabold text-xs sm:text-sm text-slate-900 tracking-tight">
-                                                    {Number(booking.grand_total_amount || totalAmountNum).toLocaleString('vi-VN')}
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="inline-flex items-baseline gap-0.5">
+                                                    <span className="font-extrabold text-xs sm:text-sm text-slate-900 tracking-tight">
+                                                        {Number(booking.grand_total_amount || totalAmountNum).toLocaleString('vi-VN')}
+                                                    </span>
+                                                    <span className="text-[10px] font-semibold text-slate-400">₫</span>
                                                 </span>
-                                                <span className="text-[10px] font-semibold text-slate-400">₫</span>
                                                 {extraServicesNum > 0 && (
                                                     <span
-                                                        className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 px-1 py-0.2 rounded border border-amber-200/80 ml-0.5"
+                                                        className="inline-flex items-center text-[10px] font-semibold text-amber-700 bg-amber-50/90 px-1.5 py-0.5 rounded-md border border-amber-200/70 leading-none"
                                                         title={`Bao gồm +${extraServicesNum.toLocaleString('vi-VN')}đ tiền dịch vụ`}
                                                     >
-                                                        <Sparkles className="w-2.5 h-2.5 text-amber-600" />
-                                                        <span>+{extraServicesNum >= 1000000 ? `${(extraServicesNum / 1000000).toFixed(1)}M` : `${(extraServicesNum / 1000).toLocaleString('vi-VN')}k`}</span>
+                                                        +{extraServicesNum >= 1000000 ? `${(extraServicesNum / 1000000).toFixed(1)}M` : `${(extraServicesNum / 1000).toLocaleString('vi-VN')}k`} DV
                                                     </span>
                                                 )}
                                             </div>
@@ -1553,10 +1657,18 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                                                     <Building2 className="w-2.5 h-2.5" /> HĐ đoàn #{booking.group_booking_code || ''}
                                                 </span>
                                             ) : isPaid ? (
-                                                <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200/80">
-                                                    <Check className="w-2.5 h-2.5 text-emerald-600" />
-                                                    <span>Đã thanh toán</span>
-                                                </span>
+                                                (() => {
+                                                    const badge = getPaidPaymentBadge(booking);
+                                                    return (
+                                                        <span
+                                                            className={`inline-flex items-center gap-1 text-[9.5px] font-bold px-1.5 py-0.5 rounded-md border ${badge.className}`}
+                                                            title={badge.title}
+                                                        >
+                                                            <Check className="w-2.5 h-2.5 shrink-0" />
+                                                            <span>{badge.label}</span>
+                                                        </span>
+                                                    );
+                                                })()
                                             ) : (
                                                 <span className="inline-flex items-center gap-1 text-[9.5px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-200/80">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>

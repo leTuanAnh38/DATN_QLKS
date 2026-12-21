@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     ArrowRightLeft, AlertTriangle, CheckCircle2, X, DoorOpen,
-    Sparkles, Wrench, RefreshCw, Snowflake, Droplets, Zap,
+    BrushCleaning, Wrench, RefreshCw, Snowflake, Droplets, Zap,
     KeyRound, VolumeX, Phone, Check, Plus
 } from 'lucide-react';
 import { bookingService } from '../../../../services/bookingService';
@@ -414,7 +414,7 @@ export default function ChangeRoomModal({
                                 />
                                 <div>
                                     <span className="font-bold text-amber-900 flex items-center gap-1.5">
-                                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                                        <BrushCleaning className="w-3.5 h-3.5 text-amber-600" />
                                         <span>Đang dọn dẹp (Cleaning)</span>
                                     </span>
                                     <span className="text-[10px] text-slate-500 block mt-0.5 leading-tight">

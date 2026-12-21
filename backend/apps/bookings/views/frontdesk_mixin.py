@@ -1104,7 +1104,10 @@ class BookingFrontDeskMixin:
                         message=(
                             f"Quý khách đã trả phòng thành công cho {room_label} (Mã đơn: #{booking.booking_code}). "
                             f"Quý khách có thể đánh giá phòng và dịch vụ khách sạn để chia sẻ trải nghiệm kỳ nghỉ của mình nhé!"
-                        )
+                        ),
+                        notification_type='booking',
+                        action_url='/booking-history',
+                        priority='normal'
                     )
 
             # 2. Thông báo cho Quản lý, Lễ tân & Buồng phòng
@@ -1121,7 +1124,10 @@ class BookingFrontDeskMixin:
                         message=(
                             f"Khách hàng {guest_name} đã làm thủ tục trả phòng {room_label} (Mã đơn: #{booking.booking_code}). "
                             f"Bộ phận buồng phòng chuẩn bị kiểm tra và làm sạch phòng."
-                        )
+                        ),
+                        notification_type='room' if getattr(staff, 'role', '') == 'housekeeper' else 'booking',
+                        action_url='/admin/rooms' if getattr(staff, 'role', '') == 'housekeeper' else '/admin/bookings',
+                        priority='normal'
                     )
                     for staff in staff_users
                 ]

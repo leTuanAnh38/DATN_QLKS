@@ -4,7 +4,7 @@ import {
     Building2,
     DoorOpen,
     UserCheck,
-    Sparkles,
+    BrushCleaning,
     Wrench,
     Search,
     RefreshCw,
@@ -1790,7 +1790,7 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-white text-slate-900 shrink-0">
                             <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shadow-xs shrink-0">
-                                    <Sparkles className="w-4.5 h-4.5" />
+                                    <BrushCleaning className="w-4.5 h-4.5" />
                                 </div>
                                 <div className="min-w-0">
                                     <h3 className="font-bold text-sm sm:text-base text-slate-900 tracking-tight truncate">
@@ -1878,7 +1878,7 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                                     disabled={isSubmittingMakeUp}
                                     className="px-4 py-2 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-600/20 transition cursor-pointer flex items-center gap-1.5"
                                 >
-                                    {isSubmittingMakeUp ? 'Đang gửi...' : <span className="flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5" /> Gửi Yêu Cầu Buồng Phòng</span>}
+                                    {isSubmittingMakeUp ? 'Đang gửi...' : <span className="flex items-center gap-1.5"><BrushCleaning className="w-3.5 h-3.5" /> Gửi Yêu Cầu Buồng Phòng</span>}
                                 </button>
                             </div>
                         </form>

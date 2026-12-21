@@ -191,6 +191,9 @@ function App() {
         <Route path="/admin/bookings" element={<AdminDashboard initialTab="bookings" />} />
         <Route path="/admin/services" element={<AdminDashboard initialTab="services" />} />
         <Route path="/admin/rooms" element={<AdminDashboard initialTab="rooms" />} />
+        <Route path="/admin/maintenance" element={<AdminDashboard initialTab="rooms" />} />
+        <Route path="/admin/contacts" element={<AdminDashboard initialTab="contacts" />} />
+        <Route path="/admin/reviews" element={<AdminDashboard initialTab="reviews" />} />
         <Route path="/admin/finance" element={<AdminDashboard initialTab="invoices" />} />
         <Route path="/admin/invoices" element={<AdminDashboard initialTab="invoices" />} />
         <Route path="/admin/groups" element={<AdminDashboard initialTab="bookings" />} />

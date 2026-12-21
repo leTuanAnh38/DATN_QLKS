@@ -7,7 +7,7 @@ import {
     Bell,
     Search,
     Check,
-    Sparkles,
+    BrushCleaning,
     AlertTriangle,
     ClipboardList,
     User,
@@ -235,7 +235,7 @@ export default function RoomCard({
             {room.status === 'occupied' && room.is_cleaning_requested && (
                 <div className="mt-2 p-2 rounded-xl bg-blue-500/10 border-2 border-blue-500 shadow-xs space-y-1.5 animate-in fade-in">
                     <div className="flex items-center justify-between text-[10px] font-black text-blue-900">
-                        <span className="flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-blue-600" /> YÊU CẦU DỌN PHÒNG</span>
+                        <span className="flex items-center gap-1.5"><BrushCleaning className="w-3.5 h-3.5 text-blue-600" /> YÊU CẦU DỌN PHÒNG</span>
                         <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded text-[9px] font-mono tracking-wider animate-pulse">MAKE-UP</span>
                     </div>
                     <p className="text-[10px] text-blue-950 font-medium leading-tight">
@@ -394,7 +394,7 @@ export default function RoomCard({
                                             className="py-1 px-1 bg-blue-50/90 hover:bg-blue-100 text-blue-900 border border-blue-200 text-[10px] font-bold rounded-lg transition flex flex-col items-center justify-center gap-0.5 cursor-pointer shadow-2xs"
                                             title="Khách đang ở yêu cầu dọn phòng lưu trú (Make-up room)"
                                         >
-                                            <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                                            <BrushCleaning className="w-3.5 h-3.5 text-blue-600" />
                                             <span className="text-[9px] font-bold leading-none">Dọn</span>
                                         </button>
                                     )}
@@ -471,7 +471,7 @@ export default function RoomCard({
                             )
                         ) : (
                             <div className="p-1 px-1.5 rounded-lg bg-amber-50/80 border border-amber-200/60 text-[9.5px] text-amber-800 flex items-center justify-center gap-1 font-medium">
-                                <Sparkles className="w-3 h-3 text-amber-600 shrink-0" />
+                                <BrushCleaning className="w-3 h-3 text-amber-600 shrink-0" />
                                 <span className="truncate">Vệ sinh sau sửa chữa / Phòng trống</span>
                             </div>
                         )}
@@ -491,7 +491,7 @@ export default function RoomCard({
                             </button>
                         ) : (
                             <div className="w-full py-1.5 px-2 bg-amber-100/90 text-amber-800 text-[10px] font-medium rounded-xl border border-amber-300 text-center flex items-center justify-center gap-1 shadow-2xs">
-                                <Sparkles className="w-3.5 h-3.5 text-amber-700" />
+                                <BrushCleaning className="w-3.5 h-3.5 text-amber-700" />
                                 <span>Đang chờ Buồng phòng dọn dẹp</span>
                             </div>
                         )}
@@ -506,8 +506,8 @@ export default function RoomCard({
                         className="w-full py-2 px-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white text-[10px] font-bold rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-amber-500/20 active:scale-98"
                         title="Nghiệm thu sửa chữa, nhập vật tư thay thế, chi phí & bàn giao buồng phòng dọn dẹp"
                     >
-                        <Wrench className="w-3.5 h-3.5" />
-                        <span>Sửa xong → Nghiệm thu & Dọn</span>
+                        <Wrench className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Nghiệm thu &amp; Dọn</span>
                     </button>
                 )}
 

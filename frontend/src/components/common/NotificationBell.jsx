@@ -265,6 +265,32 @@ export default function NotificationBell({ theme = 'light' }) {
             return '/admin?tab=reviews';
         }
 
+        // Thông báo đồ thất lạc cũ lưu '/admin/rooms' -> mở thẳng trang Đồ thất lạc
+        if (
+            isStaff &&
+            (!notif?.action_url || notif.action_url === '/admin/rooms') &&
+            (titleLower.includes('thất lạc') || titleLower.includes('bỏ quên') || messageLower.includes('đồ thất lạc'))
+        ) {
+            return '/admin/lost-and-found';
+        }
+
+        // Thông báo dịch vụ / chuyến xe của khách hàng (kể cả thông báo cũ lưu '/booking-history') -> mở thẳng Lịch sử dịch vụ
+        if (
+            !isStaff &&
+            (!notif?.action_url || notif.action_url === '/booking-history') &&
+            (
+                type === 'service' ||
+                titleLower.includes('chuyến xe') ||
+                titleLower.includes('đưa đón') ||
+                titleLower.includes('dịch vụ') ||
+                titleLower.includes('món ăn') ||
+                titleLower.includes('spa') ||
+                messageLower.includes('chuyến xe')
+            )
+        ) {
+            return '/services?history=true';
+        }
+
         if (notif?.action_url) return notif.action_url;
 
         // Nếu là khách hàng

@@ -603,7 +603,7 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
                     message=f"{assigner_name} đã giao phiếu #{ticket.ticket_code} ({ticket.equipment_name}) tại Phòng {ticket.room.room_number} cho bạn xử lý.",
                     notification_type='room',
                     priority='urgent' if ticket.priority == 'urgent' else 'high',
-                    action_url='/admin/maintenance',
+                    action_url='/admin/rooms',
                 )
             except Exception as e:
                 print(f"Lỗi tạo thông báo phân công bảo trì: {e}")

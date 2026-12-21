@@ -600,7 +600,7 @@ def notify_on_service_request_events(sender, instance, created, **kwargs):
         category_name = instance.service.category.name if (instance.service and instance.service.category) else ""
         cat_type = get_service_category_type(service_name, category_name)
 
-        guest_url = "/booking-history"
+        guest_url = "/services?history=true"
         staff_url = "/admin/services"
 
         # ----------------------------------------------------------------------

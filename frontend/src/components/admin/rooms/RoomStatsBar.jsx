@@ -3,7 +3,7 @@ import {
     Building2,
     DoorOpen,
     UserCheck,
-    Sparkles,
+    BrushCleaning,
     Wrench
 } from 'lucide-react';
 
@@ -143,7 +143,7 @@ export default function RoomStatsBar({
                         </div>
                     </div>
                     <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-200/60 flex items-center justify-center shrink-0">
-                        <Sparkles className="w-4 h-4" />
+                        <BrushCleaning className="w-4 h-4" />
                     </div>
                 </div>
                 <div className="w-full bg-amber-100/70 h-1 rounded-full mt-2 overflow-hidden">
