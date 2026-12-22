@@ -240,18 +240,43 @@ class ConfirmPaymentView(APIView):
         room_charge = pure_room_charge
 
         # Tính toán tiền dịch vụ phát sinh & đặt trước
-        valid_requests = booking.service_requests.exclude(status='cancelled').select_related('service')
-        service_charge = Decimal(str(sum(
-            (req.total_price or ((req.service.price if req.service else 0) * req.quantity))
-            for req in valid_requests
-        )))
+        valid_requests = list(booking.service_requests.exclude(status='cancelled').select_related('service'))
+        service_charge = Decimal('0')
+        personal_service_charge = Decimal('0')
+        grp_contract_req_names = set()
+
+        for req in valid_requests:
+            req_total = Decimal(str(req.total_price or ((req.service.price if req.service else 0) * req.quantity)))
+            service_charge += req_total
+            req_note_low = (req.note or '').lower()
+            is_grp_item = (
+                'đặt kèm đoàn' in req_note_low
+                or 'xe đưa đón sân bay cho đoàn' in req_note_low
+            )
+            if is_grp_item and req.service:
+                grp_contract_req_names.add(req.service.name.strip().lower())
+            if not is_grp_item:
+                personal_service_charge += req_total
 
         for bes in booking.extra_services.all():
             raw_name = (bes.service_name or '').strip()
             if not re.search(r'\[Yêu cầu #\d+\]', raw_name, re.IGNORECASE):
                 clean_name = re.sub(r'\[.*?\]', '', raw_name).strip()
-                if not any((r.service.name if r.service else '').strip().lower() == clean_name.lower() for r in valid_requests):
-                    service_charge += Decimal(str((bes.price or 0) * (bes.quantity or 1)))
+                is_bes_grp_item = '[đặt kèm đoàn]' in raw_name.lower()
+                bes_total = Decimal(str((bes.price or 0) * (bes.quantity or 1)))
+                matched_req = next(
+                    (r for r in valid_requests if (r.service.name if r.service else '').strip().lower() == clean_name.lower()),
+                    None
+                )
+                if matched_req is None:
+                    service_charge += bes_total
+                    if not is_bes_grp_item:
+                        personal_service_charge += bes_total
+                elif is_bes_grp_item and clean_name.lower() not in grp_contract_req_names:
+                    # ServiceRequest trùng tên nhưng BookingExtraService đánh dấu [Đặt kèm đoàn] -> trừ khỏi dịch vụ cá nhân
+                    grp_contract_req_names.add(clean_name.lower())
+                    req_total = Decimal(str(matched_req.total_price or ((matched_req.service.price if matched_req.service else 0) * matched_req.quantity)))
+                    personal_service_charge = max(Decimal('0'), personal_service_charge - req_total)
 
         try:
             late_checkout_surcharge = Decimal(str(request.data.get('late_checkout_surcharge', 0) or 0))
@@ -273,17 +298,35 @@ class ConfirmPaymentView(APIView):
         ).exists()
         if late_checkout_surcharge > Decimal('0') and not has_late_surcharge_record:
             service_charge += late_checkout_surcharge
+            personal_service_charge += late_checkout_surcharge
 
         has_same_day_early_record = booking.extra_services.filter(
             service_name__icontains='Phụ thu nhận phòng sớm trong ngày'
         ).exists()
         if same_day_early_surcharge > Decimal('0') and not has_same_day_early_record:
             service_charge += same_day_early_surcharge
+            personal_service_charge += same_day_early_surcharge
 
         if early_checkin_surcharge > Decimal('0'):
             service_charge += early_checkin_surcharge
+            personal_service_charge += early_checkin_surcharge
+
+        is_group_sub_room = bool(booking.group_booking_id and getattr(booking, 'is_master_billed', True))
+        is_company_all_inclusive = bool(
+            is_group_sub_room
+            and booking.group_booking
+            and getattr(booking.group_booking, 'billing_type', 'ROOM_ONLY') == 'ALL_INCLUSIVE'
+        )
 
         grand_total = pure_room_charge + service_charge
+        # Với phòng thuộc đoàn (Master-Billing): tiền phòng & dịch vụ [Đặt kèm đoàn] thuộc Hóa đơn tổng đoàn;
+        # khách lẻ tại phòng chỉ phải thanh toán phần dịch vụ phát sinh cá nhân (ROOM_ONLY) hoặc 0đ (ALL_INCLUSIVE).
+        if is_company_all_inclusive:
+            payable_target_total = Decimal('0')
+        elif is_group_sub_room:
+            payable_target_total = personal_service_charge
+        else:
+            payable_target_total = grand_total
 
         # Số tiền đã thanh toán trước đó (COMPLETED payments)
         paid_amount = Decimal('0')
@@ -291,13 +334,13 @@ class ConfirmPaymentView(APIView):
             completed_payments = booking.payments.filter(payment_status='COMPLETED')
             if completed_payments.exists():
                 paid_amount = sum(Decimal(str(p.amount)) for p in completed_payments)
-        if paid_amount <= Decimal('0'):
+        if paid_amount <= Decimal('0') and not is_group_sub_room:
             if booking.status in ['paid', 'PAID'] or (hasattr(booking, 'invoice') and booking.invoice and booking.invoice.status == 'paid'):
                 paid_amount = Decimal(str(booking.total_amount or pure_room_charge))
             elif booking.note and ('vietqr: đã thanh toán' in booking.note.lower() or 'đã thanh toán thành công' in booking.note.lower()):
                 paid_amount = Decimal(str(booking.total_amount or pure_room_charge))
 
-        remaining_balance = max(Decimal('0'), grand_total - paid_amount)
+        remaining_balance = max(Decimal('0'), payable_target_total - paid_amount)
 
         # Kiểm tra vai trò theo ma trận quyền cho phân hệ tài chính (finance)
         is_staff = bool(
@@ -343,7 +386,7 @@ class ConfirmPaymentView(APIView):
             total_already_paid = sum(Decimal(str(p.amount)) for p in completed_payments)
 
             # Nếu đơn đặt phòng đã được thanh toán đủ (hoặc vượt): trả về giao dịch gần nhất, không tạo mới trùng lặp
-            if total_already_paid >= grand_total and completed_payments.exists():
+            if total_already_paid >= payable_target_total and completed_payments.exists():
                 latest_payment = completed_payments.order_by('-id').first()
                 return Response(
                     {
@@ -355,7 +398,7 @@ class ConfirmPaymentView(APIView):
                 )
 
             # Nếu số tiền thanh toán gửi lên vượt quá số dư còn nợ thực tế
-            current_remaining = max(Decimal('0'), grand_total - total_already_paid)
+            current_remaining = max(Decimal('0'), payable_target_total - total_already_paid)
             if amount_dec > (current_remaining + Decimal('1000')):
                 # Nếu đã trả đủ tiền phòng rồi và amount_dec bằng đúng tiền phòng (thao tác trùng từ modal cũ)
                 if total_already_paid > Decimal('0') and total_already_paid >= pure_room_charge:
@@ -429,7 +472,7 @@ class ConfirmPaymentView(APIView):
                     shift=active_shift
                 )
 
-            is_fully_paid = (total_already_paid + amount_dec) >= (grand_total - Decimal('1000'))
+            is_fully_paid = (total_already_paid + amount_dec) >= (payable_target_total - Decimal('1000'))
 
             # 4.3 Cập nhật hóa đơn nếu có
             try:
@@ -483,8 +526,20 @@ class ConfirmPaymentView(APIView):
 
             # 4.5 Chỉ cập nhật dịch vụ đi kèm sang is_paid = True khi đã thanh toán đủ
             if is_fully_paid:
-                booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
-                booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
+                if is_group_sub_room:
+                    # Chỉ đánh dấu đã thanh toán cho các dịch vụ phát sinh cá nhân của phòng con
+                    # (không làm thay đổi trạng thái dịch vụ/xe đặt kèm thuộc Hợp đồng đoàn)
+                    booking.service_requests.filter(is_paid=False).exclude(
+                        note__icontains='đặt kèm đoàn'
+                    ).exclude(
+                        note__icontains='xe đưa đón sân bay cho đoàn'
+                    ).update(is_paid=True, payment_method=paid_pm)
+                    booking.extra_services.filter(is_paid=False).exclude(
+                        service_name__icontains='[Đặt kèm đoàn]'
+                    ).update(is_paid=True, payment_method=paid_pm)
+                else:
+                    booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
+                    booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=paid_pm)
 
         # Ghi nhận Nhật ký thao tác hệ thống (Audit Log)
         acting_user = request.user if (request.user and request.user.is_authenticated) else getattr(booking, 'guest', None)

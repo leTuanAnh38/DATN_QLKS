@@ -1198,7 +1198,13 @@ export default function HotelInvoiceModal({ booking, payment, transaction, payme
                                                     </div>
                                                     <div className={`text-[10px] ${isDamageCompensation ? 'text-rose-600 font-medium' : isTimeSurcharge ? 'text-amber-700 font-medium print:text-slate-600' : 'text-slate-500'}`}>
                                                         {isGroupMaster 
-                                                            ? `Phục vụ ${service.room_number ? (String(service.room_number).startsWith('Phòng') ? service.room_number : `Phòng ${service.room_number}`) : ''} (Mã #${service.sub_booking_code || ''}) • Gộp vào HĐ đoàn`
+                                                            ? (isGroupContractService(service) && (
+                                                                String(service.note || '').toLowerCase().includes('xe đưa đón sân bay cho đoàn') ||
+                                                                cleanName.toLowerCase().includes('đưa đón') ||
+                                                                cleanName.toLowerCase().includes('sân bay')
+                                                            )
+                                                                ? `Dịch vụ đưa đón chung toàn đoàn ${bookingCodeDisplay} • Gộp vào HĐ đoàn`
+                                                                : `Phục vụ ${service.room_number ? (String(service.room_number).startsWith('Phòng') ? service.room_number : `Phòng ${service.room_number}`) : ''} (Mã #${service.sub_booking_code || ''}) • Gộp vào HĐ đoàn`)
                                                             : (isDamageCompensation 
                                                                 ? 'Bồi thường thiệt hại / hư hỏng thiết bị phòng' 
                                                                 : isTimeSurcharge 

@@ -1920,6 +1920,132 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(res_co_ok.status_code, 200)
         self.assertEqual(res_co_ok.data['group_booking']['status'], 'completed')
 
+    def test_room_only_sub_room_confirm_payment_marks_personal_services_paid_and_prevents_double_charge(self):
+        """
+        Tái hiện đúng luồng người dùng:
+        - Đoàn ROOM_ONLY 2 phòng (đã cọc 50%, đã check-in) + xe đưa đón đoàn 2.000đ.
+        - Phòng #1 phát sinh 180.000đ Phở Bò chưa thanh toán.
+        - Lễ tân bấm thu tiền dịch vụ (POST /api/payments/confirm/) NHƯNG CHƯA bấm Hoàn tất Check-out:
+          1) ServiceRequest Phở Bò lập tức chuyển sang is_paid=True (không bị kẹt False vì grand_total gộp tiền phòng).
+          2) Mở lại Check-out (GET /api/bookings/{id}/summary/) báo remaining_amount = 0đ và paid_amount = 180.000đ.
+          3) Gọi lại POST /api/payments/confirm/ không tạo giao dịch trùng.
+          4) Bấm Check-out đơn lẻ sau đó KHÔNG tạo thêm Payment TXN-CHECKOUT trùng (tổng Payment phòng #1 giữ nguyên 180.000đ).
+          5) Ngay cả khi dữ liệu cũ có Payment COMPLETED 180.000đ mà is_paid còn False, /summary/ vẫn trả remaining_amount = 0đ.
+        """
+        from ..payments.models import Payment
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        admin = User.objects.create_user(
+            username='admin_sub_pay_sync',
+            email='admin_sub_pay_sync@example.com',
+            password='Password123!',
+            role='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        Room.objects.create(room_number='931', floor=9, category=self.cat_std, status='available')
+        Room.objects.create(room_number='932', floor=9, category=self.cat_std, status='available')
+        transport_cat = ServiceCategory.objects.create(name='Đưa đón & Vận chuyển', icon='car')
+        food_cat = ServiceCategory.objects.create(name='Ẩm thực tại phòng', icon='utensils')
+        shuttle = ServiceItem.objects.create(category=transport_cat, name='Xe Maybach Sân Bay', price=Decimal('2000'), is_active=True)
+        pho = ServiceItem.objects.create(category=food_cat, name='Phở Bò', price=Decimal('180000'), is_active=True)
+
+        self.client.force_authenticate(user=admin)
+        check_in = self.today
+        check_out = self.today + timedelta(days=1)
+        pickup_dt = timezone.now() + timedelta(hours=2)
+
+        res_create = self.client.post(
+            '/api/bookings/groups/',
+            {
+                'group_name': 'Đoàn Sync Sub Payment',
+                'leader_name': 'Trưởng Đoàn Sync',
+                'leader_phone': '0909333444',
+                'check_in_date': check_in.isoformat(),
+                'check_out_date': check_out.isoformat(),
+                'billing_type': 'ROOM_ONLY',
+                'payment_option': 'DEPOSIT_50',
+                'deposit_payment_method': 'TRANSFER',
+                'is_deposit_paid': True,
+                'rooms': [{'category_id': self.cat_std.id, 'quantity': 2}],
+                'group_transport': {
+                    'service_id': shuttle.id,
+                    'quantity': 1,
+                    'request_time': pickup_dt.isoformat(),
+                    'transport_info': {
+                        'trip_type': 'pickup',
+                        'flight_code': 'VN888',
+                        'pickup_location': 'Sân bay Quốc tế Đà Nẵng',
+                        'passengers': 2,
+                    },
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(res_create.status_code, 201)
+        grp_id = res_create.data['group_booking']['id']
+        subs = res_create.data['group_booking']['sub_bookings']
+        lead_id = subs[0]['id']
+
+        self.assertEqual(self.client.post(f'/api/bookings/groups/{grp_id}/check-in/').status_code, 200)
+
+        sr_pho = ServiceRequest.objects.create(
+            booking_id=lead_id,
+            service=pho,
+            quantity=1,
+            unit_price=Decimal('180000'),
+            total_price=Decimal('180000'),
+            status='completed',
+            is_paid=False,
+        )
+
+        # 1. Thu tiền dịch vụ qua /api/payments/confirm/ (chưa bấm check-out)
+        res_pay = self.client.post(
+            '/api/payments/confirm/',
+            {'booking_id': lead_id, 'amount': 180000, 'payment_method': 'CASH'},
+            format='json',
+        )
+        self.assertEqual(res_pay.status_code, 200)
+        sr_pho.refresh_from_db()
+        self.assertTrue(sr_pho.is_paid)
+
+        # 2. Mở lại Check-out (/summary/) -> remaining_amount = 0đ
+        res_sum = self.client.get(f'/api/bookings/{lead_id}/summary/')
+        self.assertEqual(res_sum.status_code, 200)
+        self.assertEqual(float(res_sum.data['remaining_amount']), 0.0)
+        self.assertEqual(float(res_sum.data['paid_amount']), 180000.0)
+
+        # 3. Gọi /api/payments/confirm/ lần 2 -> idempotent, KHÔNG tạo Payment trùng
+        res_pay_dup = self.client.post(
+            '/api/payments/confirm/',
+            {'booking_id': lead_id, 'amount': 180000, 'payment_method': 'CASH'},
+            format='json',
+        )
+        self.assertEqual(res_pay_dup.status_code, 200)
+        self.assertEqual(Payment.objects.filter(booking_id=lead_id, payment_status='COMPLETED').count(), 1)
+
+        # 4. Giả lập dữ liệu cũ bị kẹt is_paid=False dù đã có Payment COMPLETED 180.000đ
+        ServiceRequest.objects.filter(pk=sr_pho.pk).update(is_paid=False)
+        res_sum_legacy = self.client.get(f'/api/bookings/{lead_id}/summary/')
+        self.assertEqual(res_sum_legacy.status_code, 200)
+        self.assertEqual(float(res_sum_legacy.data['remaining_amount']), 0.0)
+        pho_item = next(i for i in res_sum_legacy.data['extra_services'] if i['service_name'] == 'Phở Bò')
+        self.assertTrue(pho_item['is_paid'])
+
+        # 5. Bấm Check-out đơn lẻ -> thành công (200) và KHÔNG tạo thêm Payment trùng
+        res_co_sub = self.client.post(
+            f'/api/bookings/{lead_id}/check-out/',
+            {'payment_method': 'cash'},
+            format='json',
+        )
+        self.assertEqual(res_co_sub.status_code, 200)
+        self.assertEqual(Payment.objects.filter(booking_id=lead_id, payment_status='COMPLETED').count(), 1)
+        total_paid_sub = sum(
+            float(p.amount) for p in Payment.objects.filter(booking_id=lead_id, payment_status='COMPLETED')
+        )
+        self.assertEqual(total_paid_sub, 180000.0)
+
+
 
 
 

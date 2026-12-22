@@ -1478,9 +1478,19 @@ export default function GroupDetailModal({ group, isOpen, onClose, onRefresh }) 
                                                         <span>{b.room_name || 'Phòng tiêu chuẩn'}</span>
                                                         <span className="font-mono text-[10px] text-slate-400">#{b.booking_code}</span>
                                                     </div>
-                                                    <span className="text-[11px] text-slate-500">
-                                                        Giá: <strong className="text-slate-700">{formatCurrency(b.total_amount)}</strong>
-                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                                        <span>
+                                                            Giá phòng: <strong className="text-slate-700">{formatCurrency(b.room_charge != null ? b.room_charge : (b.room_amount ?? b.total_amount))}</strong>
+                                                        </span>
+                                                        {(Array.isArray(b.extra_services) && b.extra_services.some((s) => isGroupContractExtraItem(s))) && (
+                                                            <span
+                                                                className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200/80 text-[9.5px] font-semibold"
+                                                                title="Phòng đại diện tiếp nhận dịch vụ/xe đưa đón đặt kèm theo Hợp đồng đoàn (tính vào Hóa đơn tổng đoàn, không tính nợ riêng phòng này)"
+                                                            >
+                                                                Đại diện nhận DV/Xe đoàn
+                                                            </span>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </div>
 

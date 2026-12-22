@@ -854,16 +854,35 @@ class BookingFrontDeskMixin:
 
             room_charge = pure_room_charge
 
-            # Tính phí dịch vụ phát sinh & đặt trước
-            valid_requests = booking.service_requests.exclude(
+            # Tính phí dịch vụ phát sinh & đặt trước (tách riêng dịch vụ cá nhân vs dịch vụ [Đặt kèm đoàn])
+            valid_requests = list(booking.service_requests.exclude(
                 status='cancelled'
             ).exclude(
                 Q(service__name__icontains='Make-up') | Q(service__name__icontains='dọn dẹp')
-            ).select_related('service')
-            total_service_charge = float(sum(
-                (req.total_price or ((req.service.price if req.service else 0) * req.quantity))
-                for req in valid_requests
-            ))
+            ).select_related('service'))
+
+            total_service_charge = 0.0
+            personal_service_charge = 0.0
+            prepaid_svc_total = 0.0
+            prepaid_personal_svc_total = 0.0
+            grp_contract_req_keys = set()
+
+            for req in valid_requests:
+                req_tot = float(req.total_price or ((req.service.price if req.service else 0) * req.quantity))
+                total_service_charge += req_tot
+                req_note_low = (req.note or '').lower()
+                is_grp_item = (
+                    'đặt kèm đoàn' in req_note_low
+                    or 'xe đưa đón sân bay cho đoàn' in req_note_low
+                )
+                if is_grp_item and req.service:
+                    grp_contract_req_keys.add((req.service.name.strip().lower(), req.quantity))
+                else:
+                    personal_service_charge += req_tot
+                if getattr(req, 'is_paid', False):
+                    prepaid_svc_total += req_tot
+                    if not is_grp_item:
+                        prepaid_personal_svc_total += req_tot
 
             import re
             for bes in booking.extra_services.all():
@@ -873,8 +892,26 @@ class BookingFrontDeskMixin:
                     clean_name = re.sub(r'\[Đền bù hư hại\]\s*', 'Đền bù hư hại: ', clean_name, flags=re.IGNORECASE)
                     clean_name = re.sub(r'\[Minibar\]\s*', 'Minibar: ', clean_name, flags=re.IGNORECASE)
                     clean_name = re.sub(r'\[.*?\]', '', clean_name).strip()
-                    if not any((r.service.name if r.service else '').strip().lower() == clean_name.lower() and r.quantity == bes.quantity for r in valid_requests):
-                        total_service_charge += float((bes.price or 0) * (bes.quantity or 1))
+                    is_bes_grp = '[đặt kèm đoàn]' in raw_name.lower()
+                    bes_tot = float((bes.price or 0) * (bes.quantity or 1))
+                    matched_req = next(
+                        (r for r in valid_requests if (r.service.name if r.service else '').strip().lower() == clean_name.lower() and r.quantity == bes.quantity),
+                        None
+                    )
+                    if matched_req is None:
+                        total_service_charge += bes_tot
+                        if not is_bes_grp:
+                            personal_service_charge += bes_tot
+                        if getattr(bes, 'is_paid', False):
+                            prepaid_svc_total += bes_tot
+                            if not is_bes_grp:
+                                prepaid_personal_svc_total += bes_tot
+                    elif is_bes_grp and (clean_name.lower(), bes.quantity) not in grp_contract_req_keys:
+                        grp_contract_req_keys.add((clean_name.lower(), bes.quantity))
+                        req_tot = float(matched_req.total_price or ((matched_req.service.price if matched_req.service else 0) * matched_req.quantity))
+                        personal_service_charge = max(0.0, personal_service_charge - req_tot)
+                        if getattr(matched_req, 'is_paid', False):
+                            prepaid_personal_svc_total = max(0.0, prepaid_personal_svc_total - req_tot)
 
             # Phụ thu Trả phòng muộn (Late Check-out Surcharge)
             late_checkout_surcharge = float(request.data.get('late_checkout_surcharge', 0) or 0)
@@ -891,45 +928,43 @@ class BookingFrontDeskMixin:
                     is_paid=False
                 )
                 total_service_charge += late_checkout_surcharge
+                personal_service_charge += late_checkout_surcharge
 
             grand_total = float(room_charge + total_service_charge)
-
-
-            # Phân tách dịch vụ đã thanh toán trước (is_paid=True)
-            prepaid_svc_total = float(sum(
-                (req.total_price or ((req.service.price if req.service else 0) * req.quantity))
-                for req in valid_requests if getattr(req, 'is_paid', False)
-            ))
-            for bes in booking.extra_services.filter(is_paid=True):
-                raw_name = (bes.service_name or '').strip()
-                if not re.search(r'\[Yêu cầu #\d+\]', raw_name, re.IGNORECASE):
-                    clean_name = re.sub(r'\(x\d+\)', '', raw_name)
-                    clean_name = re.sub(r'\[Đền bù hư hại\]\s*', 'Đền bù hư hại: ', clean_name, flags=re.IGNORECASE)
-                    clean_name = re.sub(r'\[Minibar\]\s*', 'Minibar: ', clean_name, flags=re.IGNORECASE)
-                    clean_name = re.sub(r'\[.*?\]', '', clean_name).strip()
-                    if not any((r.service.name if r.service else '').strip().lower() == clean_name.lower() and r.quantity == bes.quantity for r in valid_requests):
-                        prepaid_svc_total += float((bes.price or 0) * (bes.quantity or 1))
-
-            # Xác định số tiền đã thanh toán trước và số tiền còn lại phải thu
-            paid_amount = 0.0
-            if hasattr(booking, 'payments'):
-                completed_payments = booking.payments.filter(payment_status='COMPLETED')
-                if completed_payments.exists():
-                    paid_amount = float(sum(p.amount for p in completed_payments))
-            if paid_amount <= 0:
-                if booking.status in ['paid', 'PAID'] or (hasattr(booking, 'invoice') and booking.invoice and booking.invoice.status == 'paid'):
-                    paid_amount = float(booking.total_amount or (room_charge + prepaid_svc_total))
-                elif booking.note and ('vietqr: đã thanh toán' in booking.note.lower() or 'đã thanh toán thành công' in booking.note.lower()):
-                    paid_amount = float(booking.total_amount or (room_charge + prepaid_svc_total))
-
-            if prepaid_svc_total > 0 and paid_amount < (room_charge + prepaid_svc_total):
-                has_svc_payment = booking.payments.filter(transaction_id__startswith='SVC-').exists() if hasattr(booking, 'payments') else False
-                if not has_svc_payment:
-                    paid_amount += prepaid_svc_total
 
             is_group_sub_room = bool(booking.group_booking_id and getattr(booking, 'is_master_billed', True))
             group = booking.group_booking
             is_company_all_inclusive = bool(is_group_sub_room and group and getattr(group, 'billing_type', 'ROOM_ONLY') == 'ALL_INCLUSIVE')
+
+            # Xác định số tiền đã thanh toán trước và số tiền còn lại phải thu
+            direct_paid_total = 0.0
+            if hasattr(booking, 'payments'):
+                completed_payments = booking.payments.filter(payment_status='COMPLETED')
+                if completed_payments.exists():
+                    direct_paid_total = float(sum(p.amount for p in completed_payments))
+
+            if is_group_sub_room:
+                paid_amount = max(direct_paid_total, prepaid_personal_svc_total)
+            else:
+                paid_amount = direct_paid_total
+                if paid_amount <= 0:
+                    if booking.status in ['paid', 'PAID'] or (hasattr(booking, 'invoice') and booking.invoice and booking.invoice.status == 'paid'):
+                        paid_amount = float(booking.total_amount or (room_charge + prepaid_svc_total))
+                    elif booking.note and ('vietqr: đã thanh toán' in booking.note.lower() or 'đã thanh toán thành công' in booking.note.lower()):
+                        paid_amount = float(booking.total_amount or (room_charge + prepaid_svc_total))
+
+                if prepaid_svc_total > 0:
+                    svc_payments_total = 0.0
+                    if hasattr(booking, 'payments'):
+                        svc_payments_total = float(sum(
+                            p.amount for p in booking.payments.filter(payment_status='COMPLETED', transaction_id__startswith='SVC-')
+                        ))
+                    if paid_amount >= room_charge:
+                        covered_svc = max(svc_payments_total, paid_amount - room_charge)
+                    else:
+                        covered_svc = svc_payments_total
+                    uncovered_paid_svc = max(0.0, prepaid_svc_total - covered_svc)
+                    paid_amount += uncovered_paid_svc
 
             if is_company_all_inclusive:
                 # Công ty chi trả toàn bộ (Cả tiền phòng lẫn mọi chi phí dịch vụ phát sinh)
@@ -938,10 +973,11 @@ class BookingFrontDeskMixin:
                 sub_room_charge = 0.0
                 sub_invoice_total = 0.0
             elif is_group_sub_room:
-                # Tiền phòng chuyển vào Master Folio của đoàn, số tiền khách lẻ tại quầy phải trả chỉ là dịch vụ phát sinh chưa thanh toán
-                remaining_amount = max(0.0, float(total_service_charge - prepaid_svc_total))
+                # Tiền phòng & dịch vụ [Đặt kèm đoàn] chuyển vào Master Folio của đoàn;
+                # số tiền khách lẻ tại quầy phải trả chỉ là dịch vụ phát sinh cá nhân chưa thanh toán.
+                remaining_amount = max(0.0, float(personal_service_charge - paid_amount))
                 sub_room_charge = 0.0
-                sub_invoice_total = float(total_service_charge)
+                sub_invoice_total = float(personal_service_charge)
             else:
                 remaining_amount = max(0.0, float(grand_total - paid_amount))
                 sub_room_charge = float(room_charge)
@@ -1058,8 +1094,18 @@ class BookingFrontDeskMixin:
             if not is_company_all_inclusive:
                 from ...payments.methods import canonical_payment_channel
                 checkout_pm = canonical_payment_channel(payment_method) or method_code
-                booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=checkout_pm)
-                booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=checkout_pm)
+                if is_group_sub_room:
+                    booking.service_requests.filter(is_paid=False).exclude(
+                        note__icontains='đặt kèm đoàn'
+                    ).exclude(
+                        note__icontains='xe đưa đón sân bay cho đoàn'
+                    ).update(is_paid=True, payment_method=checkout_pm)
+                    booking.extra_services.filter(is_paid=False).exclude(
+                        service_name__icontains='[Đặt kèm đoàn]'
+                    ).update(is_paid=True, payment_method=checkout_pm)
+                else:
+                    booking.service_requests.filter(is_paid=False).update(is_paid=True, payment_method=checkout_pm)
+                    booking.extra_services.filter(is_paid=False).update(is_paid=True, payment_method=checkout_pm)
 
             # 4. Cập nhật bảng Room: Nếu phòng đang có phiếu bảo trì chờ sửa ('fixing') thì chuyển sang 'maintenance',
             # ngược lại chuyển sang 'cleaning' (Đang dọn dẹp) để Buồng phòng xử lý

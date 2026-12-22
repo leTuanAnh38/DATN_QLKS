@@ -220,37 +220,51 @@ class BookingAnalyticsMixin:
         # 4. Tổng thanh toán cuối cùng (grand_total = pure_room_charge + total_service_charge)
         grand_total = float(room_charge + total_service_charge)
 
-        # 4.1. Xác định số tiền khách đã thanh toán trước (paid_amount)
-        paid_amount = 0.0
-        if hasattr(booking, 'payments'):
-            completed_payments = booking.payments.filter(payment_status='COMPLETED')
-            if completed_payments.exists():
-                paid_amount = float(sum(p.amount for p in completed_payments))
-
-        if paid_amount <= 0:
-            if booking.status in ['paid', 'PAID'] or (hasattr(booking, 'invoice') and booking.invoice and booking.invoice.status == 'paid'):
-                paid_amount = float(booking.total_amount or (room_charge + prepaid_services_total))
-            elif booking.note and ('vietqr: đã thanh toán' in booking.note.lower() or 'đã thanh toán thành công' in booking.note.lower()):
-                paid_amount = float(booking.total_amount or (room_charge + prepaid_services_total))
-
-        # Đảm bảo paid_amount bao gồm phần dịch vụ đã thu tiền (is_paid=True) chưa được ghi nhận trong Payment
-        if prepaid_services_total > 0:
-            svc_payments_total = 0.0
-            if hasattr(booking, 'payments'):
-                svc_payments_total = float(sum(
-                    p.amount for p in booking.payments.filter(payment_status='COMPLETED', transaction_id__startswith='SVC-')
-                ))
-            if paid_amount >= room_charge:
-                covered_svc = max(svc_payments_total, paid_amount - room_charge)
-            else:
-                covered_svc = svc_payments_total
-            uncovered_paid_svc = max(0.0, prepaid_services_total - covered_svc)
-            paid_amount += uncovered_paid_svc
-
         # Xác định chính sách thanh toán nếu là phòng thuộc đoàn (Master-Billing)
         is_group_sub_room = bool(booking.group_booking_id and getattr(booking, 'is_master_billed', True))
         group = booking.group_booking
         is_company_all_inclusive = bool(is_group_sub_room and group and getattr(group, 'billing_type', 'ROOM_ONLY') == 'ALL_INCLUSIVE')
+
+        # 4.1. Xác định số tiền khách đã thanh toán trước (paid_amount)
+        direct_payments_total = 0.0
+        if hasattr(booking, 'payments'):
+            completed_payments = booking.payments.filter(payment_status='COMPLETED')
+            if completed_payments.exists():
+                direct_payments_total = float(sum(p.amount for p in completed_payments))
+
+        if is_group_sub_room:
+            paid_personal_services = float(sum(
+                item['total_price']
+                for item in extra_services
+                if item['is_paid'] and not item.get('is_group_contract_item')
+            ))
+            personal_services_total = float(sum(
+                item['total_price']
+                for item in extra_services
+                if not item.get('is_group_contract_item')
+            ))
+            paid_amount = max(direct_payments_total, paid_personal_services)
+        else:
+            paid_amount = direct_payments_total
+            if paid_amount <= 0:
+                if booking.status in ['paid', 'PAID'] or (hasattr(booking, 'invoice') and booking.invoice and booking.invoice.status == 'paid'):
+                    paid_amount = float(booking.total_amount or (room_charge + prepaid_services_total))
+                elif booking.note and ('vietqr: đã thanh toán' in booking.note.lower() or 'đã thanh toán thành công' in booking.note.lower()):
+                    paid_amount = float(booking.total_amount or (room_charge + prepaid_services_total))
+
+            # Đảm bảo paid_amount bao gồm phần dịch vụ đã thu tiền (is_paid=True) chưa được ghi nhận trong Payment
+            if prepaid_services_total > 0:
+                svc_payments_total = 0.0
+                if hasattr(booking, 'payments'):
+                    svc_payments_total = float(sum(
+                        p.amount for p in booking.payments.filter(payment_status='COMPLETED', transaction_id__startswith='SVC-')
+                    ))
+                if paid_amount >= room_charge:
+                    covered_svc = max(svc_payments_total, paid_amount - room_charge)
+                else:
+                    covered_svc = svc_payments_total
+                uncovered_paid_svc = max(0.0, prepaid_services_total - covered_svc)
+                paid_amount += uncovered_paid_svc
 
         # Số tiền còn lại cần thanh toán khi check-out (remaining_amount)
         if is_company_all_inclusive:
@@ -258,13 +272,16 @@ class BookingAnalyticsMixin:
             remaining_amount = 0.0
         elif is_group_sub_room:
             # Tiền phòng và các hạng mục [Đặt kèm đoàn] (gồm xe đưa đón đoàn) kết chuyển HĐ đoàn;
-            # khách lẻ chỉ trả các dịch vụ phát sinh cá nhân chưa thanh toán.
-            unpaid_personal_services = float(sum(
-                item['total_price']
-                for item in extra_services
-                if not item['is_paid'] and not item.get('is_group_contract_item')
-            ))
-            remaining_amount = max(0.0, unpaid_personal_services)
+            # khách lẻ chỉ trả phần dịch vụ phát sinh cá nhân chưa được thanh toán qua Payment trực tiếp.
+            remaining_amount = max(0.0, float(personal_services_total - paid_amount))
+            # Nếu đã thu đủ tiền dịch vụ qua Payment COMPLETED (kể cả dữ liệu thu trước đó chưa kịp bật is_paid),
+            # đồng bộ hiển thị is_paid=True trên bảng kê Folio để lễ tân không bị thu trùng lần 2.
+            if personal_services_total > 0 and remaining_amount <= 0:
+                for item in extra_services:
+                    if not item.get('is_group_contract_item') and not item['is_paid']:
+                        item['is_paid'] = True
+                prepaid_services_total = float(sum(item['total_price'] for item in extra_services if item['is_paid']))
+                unpaid_services_total = float(sum(item['total_price'] for item in extra_services if not item['is_paid']))
         else:
             remaining_amount = max(0.0, float(grand_total - paid_amount))
 
