@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
     Search,
     Printer,
-    RefreshCw,
     ArrowRight,
     Check
 } from 'lucide-react';
@@ -12,7 +11,7 @@ import CloseShiftModal from '../modals/shift/CloseShiftModal';
 import Pagination from '../../common/Pagination';
 import { authStore } from '../../../store/authStore';
 
-export default function ShiftHistoryList({ onRefreshActiveShift }) {
+export default function ShiftHistoryList({ refreshKey = 0, onRefreshActiveShift }) {
     const currentUser = authStore.getUser();
     const isManagerRole = Boolean(
         currentUser?.role === 'admin' ||
@@ -76,7 +75,7 @@ export default function ShiftHistoryList({ onRefreshActiveShift }) {
 
     useEffect(() => {
         fetchShifts();
-    }, [fetchShifts]);
+    }, [fetchShifts, refreshKey]);
 
     const handleSearchSubmit = (e) => {
         e.preventDefault();
@@ -121,16 +120,6 @@ export default function ShiftHistoryList({ onRefreshActiveShift }) {
                         <option value="NIGHT">Ca Đêm</option>
                         <option value="STANDARD">Ca Hành Chính</option>
                     </select>
-
-                    <button
-                        type="button"
-                        onClick={fetchShifts}
-                        disabled={loading}
-                        className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition cursor-pointer"
-                        title="Tải lại danh sách"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
-                    </button>
                 </div>
             </div>
 

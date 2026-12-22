@@ -12,7 +12,6 @@ import {
     Coins,
     Calendar,
     RotateCcw,
-    PlusCircle,
     Landmark
 } from 'lucide-react';
 import { paymentService } from '../../../services/paymentService';
@@ -56,9 +55,7 @@ const getVoucherTypeBadge = (type) => {
 };
 
 export default function CashOutVoucherList({
-    refreshKey = 0,
-    canCashOut = false,
-    onOpenCreateCashOut = null
+    refreshKey = 0
 }) {
     const [vouchers, setVouchers] = useState([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -377,28 +374,6 @@ export default function CashOutVoucherList({
                             >
                                 <RotateCcw className="w-3.5 h-3.5" />
                                 <span>Xóa lọc</span>
-                            </button>
-                        )}
-
-                        <button
-                            type="button"
-                            onClick={fetchVouchers}
-                            disabled={isLoading}
-                            className="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition"
-                            title="Làm mới danh sách"
-                        >
-                            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                            <span className="hidden sm:inline">Làm mới</span>
-                        </button>
-
-                        {canCashOut && onOpenCreateCashOut && (
-                            <button
-                                type="button"
-                                onClick={onOpenCreateCashOut}
-                                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer transition active:scale-95"
-                            >
-                                <PlusCircle className="w-3.5 h-3.5" />
-                                <span>Lập phiếu chi</span>
                             </button>
                         )}
                     </div>

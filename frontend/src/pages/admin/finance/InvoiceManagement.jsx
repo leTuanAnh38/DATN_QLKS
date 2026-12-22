@@ -225,6 +225,18 @@ export default function InvoiceManagement() {
     const [selectedZReportShiftId, setSelectedZReportShiftId] = useState(null);
     const [activeTab, setActiveTab] = useState('TRANSACTIONS'); // 'TRANSACTIONS' | 'CASHOUTS' | 'SHIFTS'
     const [cashOutRefreshKey, setCashOutRefreshKey] = useState(0);
+    const [shiftRefreshKey, setShiftRefreshKey] = useState(0);
+
+    const handleRefreshActiveView = () => {
+        fetchCurrentShift();
+        if (activeTab === 'CASHOUTS') {
+            setCashOutRefreshKey((k) => k + 1);
+        } else if (activeTab === 'SHIFTS') {
+            setShiftRefreshKey((k) => k + 1);
+        } else {
+            fetchPayments();
+        }
+    };
 
     // Lấy thông tin ca làm việc đang mở hiện tại của thu ngân
     const fetchCurrentShift = async () => {
@@ -654,12 +666,12 @@ export default function InvoiceManagement() {
 
                     <button
                         type="button"
-                        onClick={fetchPayments}
-                        disabled={isLoading}
+                        onClick={handleRefreshActiveView}
+                        disabled={isLoading || isLoadingShift}
                         className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-                        title="Tải lại danh sách"
+                        title="Làm mới dữ liệu tab hiện tại và trạng thái ca trực"
                     >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${(isLoading || isLoadingShift) ? 'animate-spin text-blue-600' : ''}`} />
                         <span>Làm mới</span>
                     </button>
                 </div>
@@ -725,12 +737,13 @@ export default function InvoiceManagement() {
 
             {/* NỘI DUNG THEO TAB */}
             {activeTab === 'SHIFTS' ? (
-                <ShiftHistoryList onRefreshActiveShift={fetchCurrentShift} />
+                <ShiftHistoryList
+                    refreshKey={shiftRefreshKey}
+                    onRefreshActiveShift={fetchCurrentShift}
+                />
             ) : activeTab === 'CASHOUTS' ? (
                 <CashOutVoucherList
                     refreshKey={cashOutRefreshKey}
-                    canCashOut={canCreateCashOut || Boolean(currentUser?.is_superuser)}
-                    onOpenCreateCashOut={() => setIsCashOutOpen(true)}
                 />
             ) : (
                 <>
