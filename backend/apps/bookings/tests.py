@@ -1811,6 +1811,116 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(summary_fallback['cash_in'], 1000000.0)
         self.assertEqual(summary_fallback['expected_cash'], 4000000.0)
 
+    def test_room_only_group_checkout_blocks_unpaid_room_incidentals_until_settled(self):
+        """
+        Đoàn ROOM_ONLY (Khách tự trả phát sinh) có 2 phòng đang ở + xe đặt kèm đoàn 2.000đ:
+        - Nếu Phòng #1 gọi thêm Phở Bò 180.000đ chưa thanh toán -> Check-out toàn đoàn PHẢI BỊ CHẶN (400 UNSETTLED_ROOM_INCIDENTALS),
+          báo đúng 1 phòng nợ 180.000đ (không tính nhầm 2.000đ xe đặt kèm đoàn).
+        - Sau khi Phòng #1 đã thanh toán xong 180.000đ -> Check-out toàn đoàn THÀNH CÔNG (200).
+        """
+        from ..payments.models import Payment
+        from ..services.models import ServiceCategory, ServiceItem, ServiceRequest
+
+        admin = User.objects.create_user(
+            username='admin_grp_co_guard',
+            email='admin_grp_co_guard@example.com',
+            password='Password123!',
+            role='admin',
+            is_staff=True,
+            is_superuser=True,
+        )
+        Room.objects.create(room_number='921', floor=9, category=self.cat_std, status='available')
+        Room.objects.create(room_number='922', floor=9, category=self.cat_std, status='available')
+        transport_cat = ServiceCategory.objects.create(name='Đưa đón & Vận chuyển', icon='car')
+        food_cat = ServiceCategory.objects.create(name='Ẩm thực tại phòng', icon='utensils')
+        shuttle = ServiceItem.objects.create(category=transport_cat, name='Xe Maybach Sân Bay', price=Decimal('2000'), is_active=True)
+        pho = ServiceItem.objects.create(category=food_cat, name='Phở Bò', price=Decimal('180000'), is_active=True)
+
+        self.client.force_authenticate(user=admin)
+        check_in = self.today
+        check_out = self.today + timedelta(days=1)
+        pickup_dt = timezone.now() + timedelta(hours=2)
+
+        res_create = self.client.post(
+            '/api/bookings/groups/',
+            {
+                'group_name': 'Đoàn Guardrail ROOM_ONLY',
+                'leader_name': 'Trưởng Đoàn Guard',
+                'leader_phone': '0909111222',
+                'check_in_date': check_in.isoformat(),
+                'check_out_date': check_out.isoformat(),
+                'billing_type': 'ROOM_ONLY',
+                'payment_option': 'DEPOSIT_50',
+                'deposit_payment_method': 'TRANSFER',
+                'is_deposit_paid': True,
+                'rooms': [{'category_id': self.cat_std.id, 'quantity': 2}],
+                'group_transport': {
+                    'service_id': shuttle.id,
+                    'quantity': 1,
+                    'request_time': pickup_dt.isoformat(),
+                    'transport_info': {
+                        'trip_type': 'pickup',
+                        'flight_code': 'VN777',
+                        'pickup_location': 'Sân bay Quốc tế Đà Nẵng',
+                        'passengers': 2,
+                    },
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(res_create.status_code, 201)
+        grp_id = res_create.data['group_booking']['id']
+        subs = res_create.data['group_booking']['sub_bookings']
+        lead_id = subs[0]['id']
+
+        # Check-in toàn đoàn
+        res_ci = self.client.post(f'/api/bookings/groups/{grp_id}/check-in/')
+        self.assertEqual(res_ci.status_code, 200)
+
+        # Phòng #1 phát sinh 180.000đ Phở Bò chưa thanh toán
+        sr_pho = ServiceRequest.objects.create(
+            booking_id=lead_id,
+            service=pho,
+            quantity=1,
+            unit_price=Decimal('180000'),
+            total_price=Decimal('180000'),
+            status='completed',
+            is_paid=False,
+        )
+
+        # 1. Thử Check-out toàn đoàn ngay -> PHẢI bị chặn (400 UNSETTLED_ROOM_INCIDENTALS)
+        res_co_blocked = self.client.post(
+            f'/api/bookings/groups/{grp_id}/check-out/',
+            {'confirm_settle': True, 'payment_method': 'transfer'},
+            format='json',
+        )
+        self.assertEqual(res_co_blocked.status_code, 400)
+        self.assertEqual(res_co_blocked.data.get('code'), 'UNSETTLED_ROOM_INCIDENTALS')
+        self.assertEqual(len(res_co_blocked.data.get('unpaid_rooms', [])), 1)
+        self.assertEqual(float(res_co_blocked.data['unpaid_rooms'][0]['unpaid_amount']), 180000.0)
+        self.assertEqual(float(res_co_blocked.data['total_unpaid_incidentals']), 180000.0)
+
+        # 2. Khách phòng #1 thanh toán xong 180.000đ tiền Phở Bò
+        sr_pho.is_paid = True
+        sr_pho.save(update_fields=['is_paid'])
+        Payment.objects.create(
+            booking_id=lead_id,
+            amount=Decimal('180000'),
+            payment_method='CASH',
+            payment_status='COMPLETED',
+            transaction_id=f'SVC-REQ-{sr_pho.id}',
+        )
+
+        # 3. Check-out toàn đoàn lại -> THÀNH CÔNG (200)
+        res_co_ok = self.client.post(
+            f'/api/bookings/groups/{grp_id}/check-out/',
+            {'confirm_settle': True, 'payment_method': 'transfer'},
+            format='json',
+        )
+        self.assertEqual(res_co_ok.status_code, 200)
+        self.assertEqual(res_co_ok.data['group_booking']['status'], 'completed')
+
+
 
 
 

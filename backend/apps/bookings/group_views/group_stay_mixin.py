@@ -124,6 +124,50 @@ class GroupBookingStayMixin:
             active_prebooked_service = float(sum((b.price or 0) * (b.quantity or 1) for b in prebooked_svcs))
             active_room_charge = max(0.0, float(group.total_amount or 0) - active_prebooked_service)
 
+            # Nếu là ROOM_ONLY (Khách tự trả chi phí phát sinh):
+            # Chốt chặn tài chính — không cho phép Check-out toàn đoàn nếu vẫn còn phòng con
+            # đang nợ tiền dịch vụ phát sinh cá nhân / Minibar / Đền bù hư hại (chưa thanh toán).
+            if getattr(group, 'billing_type', 'ROOM_ONLY') == 'ROOM_ONLY':
+                from ..models import Booking
+                from ..serializers import BookingSerializer
+                bk_serializer = BookingSerializer()
+                unpaid_rooms = []
+                total_unpaid_room_debt = 0.0
+                active_subs_qs = (
+                    Booking.objects.filter(group_booking=group)
+                    .exclude(status='cancelled')
+                    .select_related('room', 'group_booking')
+                    .prefetch_related('extra_services', 'service_requests__service', 'payments')
+                )
+                for sub_b in active_subs_qs:
+                    sub_debt = float(bk_serializer.get_remaining_balance(sub_b) or 0.0)
+                    if sub_debt > 0:
+                        room_label = f"P.{sub_b.room.room_number}" if sub_b.room else f"#{sub_b.booking_code}"
+                        unpaid_rooms.append({
+                            'booking_id': sub_b.id,
+                            'booking_code': sub_b.booking_code,
+                            'room_number': sub_b.room.room_number if sub_b.room else None,
+                            'room_label': room_label,
+                            'unpaid_amount': sub_debt,
+                        })
+                        total_unpaid_room_debt += sub_debt
+
+                if unpaid_rooms:
+                    rooms_summary_str = ", ".join(
+                        f"{item['room_label']} ({item['unpaid_amount']:,.0f}đ)" for item in unpaid_rooms
+                    )
+                    return Response({
+                        'success': False,
+                        'code': 'UNSETTLED_ROOM_INCIDENTALS',
+                        'message': (
+                            f"Chốt chặn tài chính: Còn {len(unpaid_rooms)} phòng chưa thanh toán chi phí phát sinh cá nhân "
+                            f"({rooms_summary_str}). Vui lòng thu tiền / trả phòng lẻ cho các phòng này hoặc chuyển sang "
+                            f"'Công ty chi trả toàn bộ' trước khi Check-out toàn đoàn!"
+                        ),
+                        'unpaid_rooms': unpaid_rooms,
+                        'total_unpaid_incidentals': total_unpaid_room_debt,
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
             # Nếu công ty chi trả toàn bộ (ALL_INCLUSIVE):
             # Tự động quét và gom toàn bộ phụ phí dịch vụ phát sinh chưa thanh toán của các phòng hoạt động vào hóa đơn đoàn
             unpaid_incidental_services = 0.0
