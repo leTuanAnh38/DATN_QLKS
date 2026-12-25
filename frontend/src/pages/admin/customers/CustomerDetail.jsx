@@ -363,7 +363,7 @@ export default function CustomerDetail({ customerId: propCustomerId }) {
                             {/* Chi tiết liên hệ & CCCD */}
                             <div className="space-y-1.5 flex-1 min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h2 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
+                                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                                         {customer.full_name || customer.username}
                                     </h2>
                                     <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1.5 shadow-2xs ${vipConfig.badge}`}>

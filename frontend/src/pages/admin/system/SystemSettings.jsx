@@ -436,10 +436,10 @@ export default function SystemSettings() {
             )}
 
             {/* HEADER TIÊU ĐỀ TRANG CÀI ĐẶT */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
-                <div>
-                    <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight">
-                        Cài Đặt Hệ Thống & Vận Hành PMS
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Cài Đặt Hệ Thống &amp; Vận Hành PMS
                     </h1>
                     <p className="text-xs text-slate-500 mt-0.5">
                         Cấu hình thông tin thương hiệu, banner, quy định giờ giấc, thuế/cọc và cổng thanh toán VietQR

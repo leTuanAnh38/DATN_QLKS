@@ -354,7 +354,7 @@ export default function MinibarManagement() {
     };
 
     return (
-        <div className="space-y-6 animate-fadeIn pb-12">
+        <div className="space-y-4 animate-fadeIn pb-12">
             {/* Alert Floating Toast - Luôn nổi trên cùng (z-[99999]) */}
             {alertMessage && (
                 <div className="fixed top-5 right-5 z-[99999] max-w-md animate-slideDown">
@@ -382,12 +382,12 @@ export default function MinibarManagement() {
             )}
 
             {/* Header Section */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <span>Quản Lý Danh Mục Minibar & Bảng Giá</span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
+                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Quản Lý Danh Mục Minibar &amp; Bảng Giá
                     </h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-0.5">
                         Cấu hình bảng giá niêm yết, định mức tiêu chuẩn và kiểm soát trạng thái các món phục vụ trong tủ lạnh phòng
                     </p>
                 </div>

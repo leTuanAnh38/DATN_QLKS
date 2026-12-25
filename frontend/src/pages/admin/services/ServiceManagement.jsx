@@ -513,7 +513,7 @@ export default function ServiceManagement() {
     };
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* TOAST THÔNG BÁO NỔI - Luôn hiển thị trên cùng (z-[99999]) */}
             {toast && (
                 <div className="fixed top-6 right-6 z-[99999] max-w-md animate-bounce">
@@ -537,12 +537,12 @@ export default function ServiceManagement() {
             )}
 
             {/* BANNER HEADER & QUICK ACTIONS */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                <div>
+            <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 sm:px-5 sm:py-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản Lý Danh Mục Dịch Vụ
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1 max-w-xl">
+                    <p className="text-xs text-slate-500 mt-0.5 max-w-xl">
                         Thêm mới, điều chỉnh bảng giá, bật/tắt trạng thái phục vụ và tải ảnh dịch vụ phòng. Các dịch vụ đang phục vụ sẽ tự động xuất hiện trên màn hình đặt món của khách hàng tại <strong>/services</strong>.
                     </p>
                 </div>

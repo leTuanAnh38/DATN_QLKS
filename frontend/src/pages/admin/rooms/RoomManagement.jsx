@@ -978,14 +978,14 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
     }, {});
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* Header Banner & Quick Actions */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản Lý Danh Sách &amp; Sơ Đồ Phòng
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-0.5">
                         Kiểm soát trạng thái phòng thời gian thực, hỗ trợ Lễ tân đổi nhanh tình trạng phòng và cập nhật phòng mới.
                     </p>
                 </div>

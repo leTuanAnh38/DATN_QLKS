@@ -1125,7 +1125,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                             {/* Welcome & Time Filters Banner */}
                             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                                 <div>
-                                    <h1 className="text-lg sm:text-xl font-sans font-extrabold text-slate-900 tracking-tight">
+                                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                                         Xin chào, {user?.full_name || user?.username}
                                     </h1>
                                     <p className="text-xs text-slate-500 mt-0.5">

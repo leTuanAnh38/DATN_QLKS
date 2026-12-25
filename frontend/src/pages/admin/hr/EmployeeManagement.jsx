@@ -781,10 +781,10 @@ export default function EmployeeManagement() {
     const operationsCount = stats?.operations !== undefined ? stats.operations : employees.filter((e) => !['admin', 'owner', 'manager'].includes(e.role)).length;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* Header Banner */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản Lý Nhân Sự & Phân Quyền Vai Trò
                     </h1>
@@ -844,7 +844,7 @@ export default function EmployeeManagement() {
             )}
 
             {/* 4 Thẻ Thống Kê Nhanh */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs hover:shadow-md transition group">
                     <div className="flex items-center justify-between mb-3">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">

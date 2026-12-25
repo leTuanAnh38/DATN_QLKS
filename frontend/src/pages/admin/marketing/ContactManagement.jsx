@@ -202,7 +202,7 @@ export default function ContactManagement() {
     };
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* Toast - Luôn hiển thị trên cùng (z-[99999]) */}
             {toast && (
                 <div
@@ -218,7 +218,7 @@ export default function ContactManagement() {
             )}
 
             {/* Header & Nút Tải Lại */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 sm:px-5 sm:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <div className="flex items-center gap-2.5">
                         <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
@@ -228,7 +228,7 @@ export default function ContactManagement() {
                             {stats.total} yêu cầu
                         </span>
                     </div>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-0.5">
                         Tiếp nhận và xử lý các yêu cầu phản hồi, đặt phòng đoàn và thắc mắc từ khách hàng.
                     </p>
                 </div>

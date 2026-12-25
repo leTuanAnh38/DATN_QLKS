@@ -1772,7 +1772,7 @@ export default function Checkout() {
                                         </div>
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2">
-                                                <h2 className="font-serif font-bold text-base sm:text-xl text-slate-900 tracking-tight leading-snug">
+                                                <h2 className="font-sans font-bold text-base sm:text-lg text-slate-900 leading-snug">
                                                     <span className="sm:hidden">Dịch vụ gợi ý đi kèm</span>
                                                     <span className="hidden sm:inline">Nâng tầm kỳ nghỉ - Dịch vụ gợi ý đi kèm</span>
                                                 </h2>

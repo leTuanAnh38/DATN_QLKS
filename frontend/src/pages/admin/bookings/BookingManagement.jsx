@@ -846,7 +846,7 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                         <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                             Quản Lý Đặt Phòng
                         </h2>
-                        <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
                             Xác nhận đơn, kiểm tra CCCD, gán phòng & quản lý lưu trú
                         </p>
                     </div>

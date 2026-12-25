@@ -320,8 +320,8 @@ export default function ReviewManagement() {
             )}
 
             {/* HEADER */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
                     <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản lý Đánh giá & Phản hồi Khách hàng
                     </h2>

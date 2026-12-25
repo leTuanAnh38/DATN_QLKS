@@ -365,16 +365,16 @@ export default function Analytics({ onNavigateToCustomer }) {
     }, [topRooms]);
 
     return (
-        <div className="space-y-6 print:w-full print:m-0 print:p-0">
+        <div className="space-y-4 print:w-full print:m-0 print:p-0">
             {/* ========================================================================= */}
             {/* PHẦN 1: HEADER & BỘ LỌC THỜI GIAN                                          */}
             {/* ========================================================================= */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 print:mb-4">
-                <div>
-                    <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-                        Báo Cáo & Phân Tích Chuyên Sâu
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs print:mb-4">
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Báo Cáo &amp; Phân Tích Chuyên Sâu
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1 flex items-center gap-2">
+                    <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
                         <span>Giám sát thời gian thực dòng tiền, công suất buồng phòng & hành vi chi tiêu</span>
                         {lastUpdated && (
                             <span className="hidden sm:inline text-slate-400 font-mono">

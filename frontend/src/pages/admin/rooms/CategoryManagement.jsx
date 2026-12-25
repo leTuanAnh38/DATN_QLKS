@@ -474,14 +474,14 @@ export default function CategoryManagement() {
     const maxPrice = expensiveCat ? Number(expensiveCat.base_price) : 0;
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* 1. HEADER & ACTION BUTTONS */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-                <div>
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản Lý Hạng Phòng & Bảng Giá
                     </h1>
-                    <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+                    <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
                         Cấu hình diện tích, sức chứa, giá niêm yết theo đêm và bộ sưu tập hình ảnh phòng chất lượng cao phục vụ hiển thị trực tiếp cho khách hàng.
                     </p>
                 </div>

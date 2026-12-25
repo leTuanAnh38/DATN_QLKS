@@ -173,7 +173,7 @@ export default function CorporatePartnerManagement() {
     }
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* TOAST THÔNG BÁO NHANH - Luôn nổi lên trên cùng (z-[99999]) */}
             {toastMessage && (
                 <div className={`fixed top-5 right-5 z-[99999] max-w-lg px-4 py-3 rounded-2xl shadow-2xl border text-sm font-semibold flex items-start gap-3 animate-fadeIn ${
@@ -199,7 +199,7 @@ export default function CorporatePartnerManagement() {
             )}
 
             {/* HEADER TIÊU ĐỀ & HÀNH ĐỘNG */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl border border-slate-200 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div>
                     <div className="flex items-center gap-2.5 flex-wrap">
                         <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">

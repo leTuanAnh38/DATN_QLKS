@@ -610,23 +610,18 @@ export default function InvoiceManagement() {
     };
 
     return (
-        <div className="space-y-3.5 sm:space-y-4">
+        <div className="space-y-3">
             {/* ================================================================= */}
             {/* 1. HEADER TRANG: TITLE & THỐNG KÊ NHANH                          */}
             {/* ================================================================= */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-5 py-3.5 sm:px-6 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
-                <div className="flex items-center gap-3">
-                    <div>
-                        <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            <span>Thanh toán & Hóa đơn</span>
-                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                                PMS Quản lý
-                            </span>
-                        </h1>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                            Theo dõi các giao dịch thanh toán VietQR, quẹt thẻ POS, tiền mặt và xuất/in phiếu hóa đơn
-                        </p>
-                    </div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
+                    <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+                        Thanh toán &amp; Hóa đơn
+                    </h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                        Theo dõi các giao dịch thanh toán VietQR, quẹt thẻ POS, tiền mặt và xuất/in phiếu hóa đơn
+                    </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
@@ -744,12 +739,12 @@ export default function InvoiceManagement() {
             ) : (
                 <>
             {/* THẺ THỐNG KÊ TỔNG QUAN (KPIs) - BẤM ĐỂ LỌC NHANH */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                 <div 
                     onClick={() => setStatusFilter('ALL')}
-                    className={`bg-white p-3.5 sm:p-4 rounded-2xl border transition cursor-pointer shadow-xs ${
+                    className={`bg-white px-4 py-3 rounded-2xl border transition cursor-pointer shadow-xs ${
                         statusFilter === 'ALL'
-                            ? 'border-emerald-500 ring-2 ring-emerald-500/20 shadow-sm'
+                            ? 'border-emerald-500 ring-2 ring-emerald-500/15 shadow-sm'
                             : 'border-slate-200/80 hover:border-slate-300'
                     }`}
                     title="Tổng dòng tiền thu vào từ giao dịch thành công (gồm tiền cọc đặt trước, chưa trừ phiếu chi hoàn cọc)"
@@ -767,17 +762,17 @@ export default function InvoiceManagement() {
                             <ArrowUpRight className="w-3.5 h-3.5" />
                         </div>
                     </div>
-                    <div className="text-xl sm:text-2xl font-extrabold text-emerald-600 mt-1 font-sans tabular-nums tracking-tight">
+                    <div className="text-lg sm:text-xl font-extrabold text-emerald-600 mt-0.5 font-sans tabular-nums tracking-tight">
                         {formatVND(stats.totalRevenue)}
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Từ {stats.completedCount} giao dịch (gồm cọc, chưa trừ hoàn tiền)</p>
+                    <p className="text-[10.5px] text-slate-400 mt-0.5">Từ {stats.completedCount} giao dịch (gồm cọc, chưa trừ hoàn tiền)</p>
                 </div>
 
                 <div 
                     onClick={() => setStatusFilter('COMPLETED')}
-                    className={`bg-white p-3.5 sm:p-4 rounded-2xl border transition cursor-pointer shadow-xs ${
+                    className={`bg-white px-4 py-3 rounded-2xl border transition cursor-pointer shadow-xs ${
                         statusFilter === 'COMPLETED'
-                            ? 'border-blue-500 ring-2 ring-blue-500/20 shadow-sm bg-blue-50/20'
+                            ? 'border-blue-500 ring-2 ring-blue-500/15 shadow-sm bg-blue-50/20'
                             : 'border-slate-200/80 hover:border-slate-300'
                     }`}
                     title="Bấm để lọc các giao dịch đã hoàn tất"
@@ -788,44 +783,54 @@ export default function InvoiceManagement() {
                             <CheckCircle2 className="w-3.5 h-3.5" />
                         </div>
                     </div>
-                    <div className="text-xl sm:text-2xl font-black text-slate-900 mt-1">
+                    <div className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">
                         {stats.completedCount} <span className="text-xs font-normal text-slate-400">/ {stats.totalCount}</span>
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Đã đối soát & lưu vào hệ thống</p>
+                    <p className="text-[10.5px] text-slate-400 mt-0.5">Đã đối soát &amp; lưu vào hệ thống</p>
                 </div>
 
                 <div 
                     onClick={() => setStatusFilter('PENDING')}
-                    className={`bg-white p-3.5 sm:p-4 rounded-2xl border transition cursor-pointer shadow-xs ${
+                    className={`bg-white px-4 py-3 rounded-2xl border transition cursor-pointer shadow-xs ${
                         statusFilter === 'PENDING'
-                            ? 'border-amber-500 ring-2 ring-amber-500/20 shadow-sm bg-amber-50/20'
-                            : 'border-slate-200/80 hover:border-amber-300'
+                            ? 'border-amber-500 ring-2 ring-amber-500/15 shadow-sm bg-amber-50/20'
+                            : 'border-slate-200/80 hover:border-slate-300'
                     }`}
                     title="Bấm để lọc các giao dịch Chờ xử lý cần xác nhận"
                 >
                     <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-                        <span className="font-bold text-amber-900">Chờ xử lý / Đang chuyển</span>
-                        <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center animate-pulse">
+                        <span className={stats.pendingCount > 0 ? 'font-bold text-amber-900' : 'text-slate-500'}>
+                            Chờ xử lý / Đang chuyển
+                        </span>
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                            stats.pendingCount > 0
+                                ? 'bg-amber-100 text-amber-700 animate-pulse'
+                                : 'bg-slate-100 text-slate-400'
+                        }`}>
                             <Clock className="w-3.5 h-3.5" />
                         </div>
                     </div>
-                    <div className="text-xl sm:text-2xl font-black text-amber-600 mt-1 flex items-center gap-2">
+                    <div className={`text-lg sm:text-xl font-black mt-0.5 flex items-center gap-2 ${
+                        stats.pendingCount > 0 ? 'text-amber-600' : 'text-slate-700'
+                    }`}>
                         <span>{stats.pendingCount}</span>
                         {stats.pendingCount > 0 && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
                                 Cần xử lý ngay
                             </span>
                         )}
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Cần đối soát hoặc xác nhận lại</p>
+                    <p className="text-[10.5px] text-slate-400 mt-0.5">
+                        {stats.pendingCount > 0 ? 'Cần đối soát hoặc xác nhận lại' : 'Không có giao dịch chờ đối soát'}
+                    </p>
                 </div>
             </div>
 
             {/* ================================================================= */}
             {/* 2. THANH BỘ LỌC (FILTERS): SEARCH, STATUS, METHOD & DATE FILTER   */}
             {/* ================================================================= */}
-            <div className="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-xs space-y-3">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="bg-white px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-2xl border border-slate-200/80 shadow-xs space-y-2.5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                     {/* Input Tìm kiếm (mã đặt phòng, tên khách, mã giao dịch) */}
                     <div className="relative flex-1 max-w-md">
                         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -833,7 +838,7 @@ export default function InvoiceManagement() {
                             type="text"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Tìm theo mã phòng (BK-...), tên khách, mã TXN..."
+                            placeholder="Tìm theo mã đơn (BK-...), phòng, tên khách, mã TXN..."
                             className="w-full pl-10 pr-9 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                         />
                         {searchTerm && (

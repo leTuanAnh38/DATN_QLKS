@@ -529,7 +529,7 @@ export default function PromotionsPage() {
 
                             {/* Royal Headline */}
                             <h1
-                                className="animate-hero-up font-serif text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 leading-tight"
+                                className="animate-hero-up font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 leading-tight"
                                 style={{ animationDelay: '130ms' }}
                             >
                                 Kho Ưu Đãi & Voucher{' '}
@@ -845,7 +845,7 @@ export default function PromotionsPage() {
                                 <Crown className="w-4 h-4 text-amber-600" />
                                 <span>ĐẶC QUYỀN HỘI VIÊN TA CLUB</span>
                             </div>
-                            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-slate-900">
+                            <h2 className="font-serif text-2xl sm:text-3xl font-bold text-slate-900">
                                 Tích Điểm Tối Đa & Nâng Hạng Thẻ
                             </h2>
                             <p className="text-xs sm:text-sm text-slate-500 mt-2 leading-relaxed">

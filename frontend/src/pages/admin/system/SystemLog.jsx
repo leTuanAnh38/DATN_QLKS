@@ -201,20 +201,17 @@ export default function SystemLog() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl border border-slate-100 shadow-xs">
-        <div className="flex items-center gap-3">
-      
-          <div>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
-              Nhật Ký Thao Tác Hệ Thống
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Phân tách trách nhiệm (Separation of Duties) — Vai trò hiện tại:{' '}
-              <span className="font-semibold text-blue-600">{currentRole}</span>
-            </p>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+        <div className="min-w-0">
+          <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+            Nhật Ký Thao Tác Hệ Thống
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Phân tách trách nhiệm (Separation of Duties) — Vai trò hiện tại:{' '}
+            <span className="font-semibold text-blue-600">{currentRole}</span>
+          </p>
         </div>
 
         <AdminRefreshButton

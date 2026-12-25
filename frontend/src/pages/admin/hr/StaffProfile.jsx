@@ -303,7 +303,7 @@ export default function StaffProfile() {
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Hồ sơ Nhân viên &amp; Ban Quản trị
                     </h1>
-                    <p className="text-[11.5px] text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-500 mt-0.5">
                         Xem và cập nhật thông tin cá nhân của bạn trong hệ thống quản lý Khách sạn TA.
                     </p>
                 </div>

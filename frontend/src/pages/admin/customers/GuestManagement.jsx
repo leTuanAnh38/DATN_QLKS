@@ -340,14 +340,14 @@ export default function GuestManagement() {
            guests.filter(g => mapTierCode(g.current_tier?.name || g.guest_profile?.vip_tier) === 'Silver').length);
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             {/* Header & Quick stats */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
                     <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản Lý Hồ Sơ Khách Hàng (Guests)
                     </h2>
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-0.5">
                         Danh sách hội viên lưu trú, quản lý điểm tích lũy TA Club và phân hạng VIP
                     </p>
                 </div>
@@ -393,7 +393,7 @@ export default function GuestManagement() {
             )}
 
             {/* 4 Thẻ Thống Kê Nhanh */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex items-center justify-between">
                     <div>
                         <span className="text-[10px] font-bold uppercase text-slate-400 block tracking-wider">Tổng khách hàng</span>

@@ -264,7 +264,7 @@ export default function AmenityManagement() {
     const withoutDescription = totalAmenities - withDescription;
 
     return (
-        <div className="space-y-6 animate-fadeIn pb-12">
+        <div className="space-y-4 animate-fadeIn pb-12">
             {/* TOAST THÔNG BÁO NỔI - Luôn hiển thị trên cùng (z-[99999]) */}
             {toast && (
                 <div className={`fixed top-5 right-5 z-[99999] max-w-md flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl border backdrop-blur-md transition-all duration-300 animate-slideInRight ${
@@ -289,7 +289,7 @@ export default function AmenityManagement() {
             )}
 
             {/* HEADER: TIÊU ĐỀ "QUẢN LÝ TIỆN NGHI" VÀ NÚT "+ THÊM TIỆN NGHI" */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 sm:px-5 sm:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-4">
                     <div>
                         <div className="flex items-center gap-2">
@@ -300,7 +300,7 @@ export default function AmenityManagement() {
                                 {amenities.length} tiện ích
                             </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        <p className="text-xs text-slate-500 mt-0.5">
                             Quản lý danh sách các trang thiết bị, tiện ích phòng nghỉ để gắn vào từng Hạng phòng
                         </p>
                     </div>

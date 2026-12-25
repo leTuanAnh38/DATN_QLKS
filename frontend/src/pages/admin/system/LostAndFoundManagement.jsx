@@ -290,7 +290,7 @@ export default function LostAndFoundManagement() {
     const paginatedItems = sortedItems.slice(startIndex, endIndex);
 
     return (
-        <div className="space-y-6 animate-fadeIn pb-12">
+        <div className="space-y-4 animate-fadeIn pb-12">
             {/* Alert Floating - Luôn hiển thị trên cùng (z-[99999]) */}
             {alertMessage && (
                 <div
@@ -320,12 +320,12 @@ export default function LostAndFoundManagement() {
             )}
 
             {/* Header Title */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div className="min-w-0">
                     <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                         Quản Lý Đồ Thất Lạc (Lost &amp; Found)
                     </h2>
-                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    <p className="text-xs text-slate-500 mt-0.5">
                         Tiếp nhận, lưu kho bảo quản và trao trả tài sản khách bỏ quên tại phòng hoặc khu vực khách sạn
                     </p>
                 </div>
