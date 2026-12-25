@@ -9,6 +9,7 @@ from .cancel_policy import (
     strip_refund_bank_tag,
 )
 from ..rooms.models import Room, RoomCategory, MinibarCheck
+from ..reviews.models import get_booking_review_eligibility
 from ..users.models import User
 import datetime
 
@@ -135,6 +136,10 @@ class BookingSerializer(serializers.ModelSerializer):
     room_amount = serializers.SerializerMethodField()
     grand_total_amount = serializers.SerializerMethodField()
     review = serializers.SerializerMethodField()
+    can_review = serializers.SerializerMethodField()
+    review_expired = serializers.SerializerMethodField()
+    review_deadline = serializers.SerializerMethodField()
+    review_days_remaining = serializers.SerializerMethodField()
     is_paid = serializers.SerializerMethodField()
     payment_status = serializers.SerializerMethodField()
     payment_method = serializers.SerializerMethodField()
@@ -189,6 +194,10 @@ class BookingSerializer(serializers.ModelSerializer):
             'group_refunded_amount',
             'latest_inspection',
             'review',
+            'can_review',
+            'review_expired',
+            'review_deadline',
+            'review_days_remaining',
             'category',
             'room',
             'room_name',
@@ -886,6 +895,25 @@ class BookingSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return None
+
+    def _get_review_eligibility(self, obj):
+        return self._memo('review_eligibility', obj, lambda b: get_booking_review_eligibility(b))
+
+    def get_can_review(self, obj):
+        return self._get_review_eligibility(obj)['can_review']
+
+    def get_review_expired(self, obj):
+        return self._get_review_eligibility(obj)['is_expired']
+
+    def get_review_deadline(self, obj):
+        deadline = self._get_review_eligibility(obj)['deadline']
+        return deadline.isoformat() if deadline else None
+
+    def get_review_days_remaining(self, obj):
+        info = self._get_review_eligibility(obj)
+        if not info['can_review']:
+            return 0 if info['is_expired'] else None
+        return info['days_remaining']
 
     def _is_fully_paid_by_payments(self, obj, all_payments):
         from decimal import Decimal

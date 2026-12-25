@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useScrollAfterPageChange } from '../../utils/scrollUtils';
+import { getBookingReviewMeta, REVIEW_WINDOW_DAYS } from '../../utils/reviewUtils';
 import {
     Calendar,
     Clock,
@@ -1575,26 +1576,55 @@ export default function BookingHistory() {
                                                                 </Link>
                                                             )}
 
-                                                            {/* ĐƠN HOÀN TẤT (CHƯA ĐÁNH GIÁ): CTA CHÍNH LÊN ĐẦU TRÊN MOBILE, NGOÀI CÙNG BÊN PHẢI TRÊN DESKTOP */}
-                                                            {booking.status === 'completed' && !booking.review && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        const catId = booking.category_id || booking.room_category?.id || booking.category;
-                                                                        if (catId) {
-                                                                            navigate(`/rooms/${catId}?review_booking_id=${booking.id}#danh-gia`, {
-                                                                                state: { bookingToReview: booking }
-                                                                            });
-                                                                        } else {
-                                                                            handleOpenReviewModal(booking);
+                                                            {/* ĐƠN HOÀN TẤT (CHƯA ĐÁNH GIÁ): Mở trong vòng 30 ngày sau check-out */}
+                                                            {booking.status === 'completed' && !booking.review && (() => {
+                                                                const reviewMeta = getBookingReviewMeta(booking);
+                                                                if (reviewMeta.isExpired) {
+                                                                    return (
+                                                                        <span
+                                                                            title={
+                                                                                reviewMeta.deadlineStr
+                                                                                    ? `Thời hạn đánh giá (${REVIEW_WINDOW_DAYS} ngày sau trả phòng) đã kết thúc vào ${reviewMeta.deadlineStr}`
+                                                                                    : `Đã quá thời hạn ${REVIEW_WINDOW_DAYS} ngày sau trả phòng để gửi đánh giá`
+                                                                            }
+                                                                            className="order-2 last:odd:col-span-2 sm:last:odd:col-span-1 sm:order-none min-h-[42px] sm:min-h-0 w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100/90 text-slate-500 font-semibold text-xs flex items-center justify-center gap-1.5 select-none"
+                                                                        >
+                                                                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                                                                            <span>Hết hạn đánh giá</span>
+                                                                        </span>
+                                                                    );
+                                                                }
+
+                                                                return (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            const catId = booking.category_id || booking.room_category?.id || booking.category;
+                                                                            if (catId) {
+                                                                                navigate(`/rooms/${catId}?review_booking_id=${booking.id}#danh-gia`, {
+                                                                                    state: { bookingToReview: booking }
+                                                                                });
+                                                                            } else {
+                                                                                handleOpenReviewModal(booking);
+                                                                            }
+                                                                        }}
+                                                                        title={
+                                                                            reviewMeta.deadlineStr
+                                                                                ? `Mở đánh giá đến ${reviewMeta.deadlineStr} (trong vòng ${REVIEW_WINDOW_DAYS} ngày sau trả phòng)`
+                                                                                : `Gửi đánh giá kỳ nghỉ (trong vòng ${REVIEW_WINDOW_DAYS} ngày sau trả phòng)`
                                                                         }
-                                                                    }}
-                                                                    className="order-1 col-span-2 sm:order-none min-h-[44px] sm:min-h-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm shadow-sky-900/20 active:scale-95"
-                                                                >
-                                                                    <Star className="w-3.5 h-3.5 fill-amber-200 text-amber-200 shrink-0" />
-                                                                    <span>Đánh giá</span>
-                                                                </button>
-                                                            )}
+                                                                        className="order-1 col-span-2 sm:order-none min-h-[44px] sm:min-h-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-sm shadow-sky-900/20 active:scale-95"
+                                                                    >
+                                                                        <Star className="w-3.5 h-3.5 fill-amber-200 text-amber-200 shrink-0" />
+                                                                        <span>Đánh giá</span>
+                                                                        {typeof reviewMeta.daysRemaining === 'number' && reviewMeta.daysRemaining <= 7 && (
+                                                                            <span className="ml-0.5 px-1.5 py-0.5 rounded-md bg-white/20 text-[10px] font-bold">
+                                                                                {reviewMeta.daysRemaining === 0 ? 'Hôm nay' : `Còn ${reviewMeta.daysRemaining} ngày`}
+                                                                            </span>
+                                                                        )}
+                                                                    </button>
+                                                                );
+                                                            })()}
 
                                                             {/* Nút Thanh toán ngay (VietQR): CTA CHÍNH LÊN ĐẦU TRÊN MOBILE */}
                                                             {booking.status === 'pending' && !isPaid && (!groupInfo.isGroup || !groupInfo.isMasterBilled) && (

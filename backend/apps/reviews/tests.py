@@ -88,3 +88,66 @@ class ReviewCommentRequirementTests(APITestCase):
         self.assertEqual(review.overall_rating, 2.5)
         self.assertIn('Điều hòa', review.comment)
 
+    def test_review_window_30_days_boundary(self):
+        self.client.force_authenticate(user=self.guest)
+        today = timezone.localdate()
+
+        # Đúng ngày thứ 30 sau check-out -> vẫn cho phép đánh giá
+        booking_day_30 = Booking.objects.create(
+            guest=self.guest,
+            category=self.category,
+            check_in_date=today - timedelta(days=32),
+            check_out_date=today - timedelta(days=30),
+            total_amount=Decimal('3000000'),
+            status='completed',
+        )
+        res_ok = self.client.post('/api/reviews/', {
+            'booking_id': booking_day_30.id,
+            'cleanliness_score': 5,
+            'service_score': 5,
+            'location_score': 5,
+            'value_score': 5,
+            'comment': 'Trải nghiệm tuyệt vời!',
+        }, format='json')
+        self.assertEqual(res_ok.status_code, 201)
+        self.assertEqual(res_ok.data['data']['stay_nights'], 2)
+        self.assertEqual(res_ok.data['data']['stay_check_in'], str(today - timedelta(days=32)))
+
+        # Quá 30 ngày (ngày thứ 31 sau check-out) -> bị từ chối 400
+        booking_day_31 = Booking.objects.create(
+            guest=self.guest,
+            category=self.category,
+            check_in_date=today - timedelta(days=33),
+            check_out_date=today - timedelta(days=31),
+            total_amount=Decimal('3000000'),
+            status='completed',
+        )
+        res_expired = self.client.post('/api/reviews/', {
+            'booking_id': booking_day_31.id,
+            'cleanliness_score': 5,
+            'service_score': 5,
+            'location_score': 5,
+            'value_score': 5,
+            'comment': 'Quá hạn đánh giá',
+        }, format='json')
+        self.assertEqual(res_expired.status_code, 400)
+        self.assertIn('booking_id', res_expired.data)
+        self.assertFalse(Review.objects.filter(booking=booking_day_31).exists())
+
+        # Kiểm tra API danh sách đơn của khách trả về đủ cờ can_review / review_expired
+        res_my_bookings = self.client.get('/api/bookings/')
+        self.assertEqual(res_my_bookings.status_code, 200)
+        bookings_payload = (
+            res_my_bookings.data.get('bookings')
+            or res_my_bookings.data.get('results')
+            or res_my_bookings.data
+        ) if isinstance(res_my_bookings.data, dict) else res_my_bookings.data
+        by_id = {b['id']: b for b in bookings_payload}
+        self.assertTrue(by_id[self.booking_high.id]['can_review'])
+        self.assertFalse(by_id[self.booking_high.id]['review_expired'])
+        self.assertFalse(by_id[booking_day_31.id]['can_review'])
+        self.assertTrue(by_id[booking_day_31.id]['review_expired'])
+        self.assertFalse(by_id[booking_day_30.id]['can_review'])
+        self.assertFalse(by_id[booking_day_30.id]['review_expired'])
+
+

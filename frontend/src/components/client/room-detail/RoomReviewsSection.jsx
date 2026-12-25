@@ -13,6 +13,7 @@ import {
 import UserAvatar from '../../common/UserAvatar';
 import { reviewService } from '../../../services/reviewService';
 import { useScrollAfterPageChange } from '../../../utils/scrollUtils';
+import { getBookingReviewMeta, formatReviewStayLabel, REVIEW_WINDOW_DAYS } from '../../../utils/reviewUtils';
 
 const REVIEWS_PER_PAGE = 4;
 
@@ -599,32 +600,41 @@ export default function RoomReviewsSection({
                 </div>
             )}
 
-            {/* 5. GỢI Ý ĐÁNH GIÁ NẾU KHÁCH CÓ ĐƠN COMPLETED CHƯA REVIEW */}
-            {!bookingToReview && eligibleBooking && (
-                <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-50/70 via-slate-50 to-orange-50/40 rounded-2xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center text-lg shrink-0 shadow-xs">
-                            <Star className="w-5 h-5 text-white fill-white" />
+            {/* 5. GỢI Ý ĐÁNH GIÁ NẾU KHÁCH CÓ ĐƠN COMPLETED TRONG VÒNG 30 NGÀY CHƯA REVIEW */}
+            {!bookingToReview && eligibleBooking && (() => {
+                const reviewMeta = getBookingReviewMeta(eligibleBooking);
+                if (!reviewMeta.canReview) return null;
+                return (
+                    <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-50/70 via-slate-50 to-orange-50/40 rounded-2xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center text-lg shrink-0 shadow-xs">
+                                <Star className="w-5 h-5 text-white fill-white" />
+                            </div>
+                            <div>
+                                <strong className="text-xs sm:text-sm text-slate-900 block font-bold">
+                                    Quý khách vừa hoàn tất kỳ nghỉ tại phòng này (Mã đơn: #{eligibleBooking.booking_code})!
+                                </strong>
+                                <p className="text-[11px] text-slate-600 mt-0.5">
+                                    Hãy chia sẻ cảm nhận trải nghiệm của bạn để giúp cộng đồng du khách và hỗ trợ khách sạn hoàn thiện hơn.
+                                    {reviewMeta.deadlineStr && (
+                                        <span className="text-amber-800 font-semibold">
+                                            {' '}• Mở đánh giá đến {reviewMeta.deadlineStr} (trong vòng {REVIEW_WINDOW_DAYS} ngày sau trả phòng).
+                                        </span>
+                                    )}
+                                </p>
+                            </div>
                         </div>
-                        <div>
-                            <strong className="text-xs sm:text-sm text-slate-900 block font-bold">
-                                Quý khách vừa hoàn tất kỳ nghỉ tại phòng này (Mã đơn: #{eligibleBooking.booking_code})!
-                            </strong>
-                            <p className="text-[11px] text-slate-600 mt-0.5">
-                                Hãy chia sẻ cảm nhận trải nghiệm của bạn để giúp cộng đồng du khách và hỗ trợ khách sạn hoàn thiện hơn.
-                            </p>
-                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setBookingToReview(eligibleBooking)}
+                            className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-black text-xs rounded-xl shadow-md shadow-sky-900/15 hover:shadow-lg transition shrink-0 cursor-pointer flex items-center justify-center gap-2 active:scale-95"
+                        >
+                            <Star className="w-4 h-4 fill-white" />
+                            <span>Viết Đánh Giá Ngay</span>
+                        </button>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => setBookingToReview(eligibleBooking)}
-                        className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-black text-xs rounded-xl shadow-md shadow-sky-900/15 hover:shadow-lg transition shrink-0 cursor-pointer flex items-center justify-center gap-2 active:scale-95"
-                    >
-                        <Star className="w-4 h-4 fill-white" />
-                        <span>Viết Đánh Giá Ngay</span>
-                    </button>
-                </div>
-            )}
+                );
+            })()}
 
             {/* 6. DANH SÁCH ĐÁNH GIÁ THỰC TẾ TỪ CƠ SỞ DỮ LIỆU */}
             <div className="space-y-4">
@@ -721,6 +731,7 @@ export default function RoomReviewsSection({
                                   year: 'numeric'
                               })
                             : '';
+                        const stayLabel = formatReviewStayLabel(rev);
                         return (
                             <div
                                 key={rev.id}
@@ -743,8 +754,13 @@ export default function RoomReviewsSection({
                                                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-bold shrink-0">
                                                     ✓ Đã lưu trú
                                                 </span>
+                                                {stayLabel && (
+                                                    <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70 text-[10px] font-semibold shrink-0">
+                                                        {stayLabel}
+                                                    </span>
+                                                )}
                                             </div>
-                                            <span className="block text-[10.5px] sm:text-[11px] text-slate-400 truncate">
+                                            <span className="block text-[10.5px] sm:text-[11px] text-slate-400 truncate mt-0.5">
                                                 {reviewDateStr
                                                     ? `Đánh giá ngày ${reviewDateStr}`
                                                     : 'Đánh giá đã xác thực'}{' '}

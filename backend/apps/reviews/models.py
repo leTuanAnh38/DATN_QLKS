@@ -1,8 +1,49 @@
+from datetime import timedelta
 from django.db import models
 from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 from ..users.models import User
 from ..bookings.models import Booking
 from ..rooms.models import RoomCategory
+
+REVIEW_WINDOW_DAYS = 30
+
+
+def get_booking_review_eligibility(booking):
+    """
+    Tính trạng thái được phép đánh giá cho một đơn đặt phòng.
+    Quy tắc: đơn phải ở trạng thái completed, chưa từng đánh giá và nằm trong vòng
+    REVIEW_WINDOW_DAYS (30 ngày) kể từ ngày trả phòng (ưu tiên actual_check_out).
+    """
+    has_review = False
+    try:
+        has_review = bool(getattr(booking, 'review', None))
+    except Exception:
+        has_review = Review.objects.filter(booking_id=booking.id).exists()
+
+    checkout_date = None
+    actual_check_out = getattr(booking, 'actual_check_out', None)
+    if actual_check_out:
+        checkout_date = timezone.localtime(actual_check_out).date()
+    elif getattr(booking, 'check_out_date', None):
+        checkout_date = booking.check_out_date
+
+    deadline = (checkout_date + timedelta(days=REVIEW_WINDOW_DAYS)) if checkout_date else None
+    today = timezone.localdate()
+    raw_days_remaining = (deadline - today).days if deadline else None
+    is_expired = bool(deadline and today > deadline)
+    is_completed = getattr(booking, 'status', None) == 'completed'
+    can_review = bool(is_completed and not has_review and not is_expired)
+
+    return {
+        'can_review': can_review,
+        'has_review': has_review,
+        'is_expired': bool(is_completed and not has_review and is_expired),
+        'window_days': REVIEW_WINDOW_DAYS,
+        'checkout_date': checkout_date,
+        'deadline': deadline,
+        'days_remaining': max(0, raw_days_remaining) if raw_days_remaining is not None else None,
+    }
 
 
 class Review(models.Model):

@@ -48,6 +48,7 @@ import {
 } from '../../components/client/room-detail';
 import { useHotelSettings } from '../../store/hotelSettingStore';
 import Reveal from '../../components/common/Reveal';
+import { getBookingReviewMeta, REVIEW_WINDOW_DAYS } from '../../utils/reviewUtils';
 
 // Hàm tiện ích format ngày thành chuỗi YYYY-MM-DD
 const formatDateToInput = (date) => {
@@ -321,8 +322,28 @@ export default function DetailRoom() {
         const searchParams = new URLSearchParams(location.search);
         const reviewBookingId = searchParams.get('review_booking_id');
 
+        const openBookingReviewIfEligible = (bookingObj) => {
+            if (!bookingObj) return;
+            const meta = getBookingReviewMeta(bookingObj);
+            if (bookingObj.review) {
+                setReviewToast({
+                    type: 'error',
+                    text: `Đơn đặt phòng #${bookingObj.booking_code} đã được đánh giá trước đó.`
+                });
+                return;
+            }
+            if (meta.isExpired) {
+                setReviewToast({
+                    type: 'error',
+                    text: `Đơn đặt phòng #${bookingObj.booking_code} đã quá thời hạn ${REVIEW_WINDOW_DAYS} ngày sau trả phòng nên không còn mở đánh giá.`
+                });
+                return;
+            }
+            setBookingToReview(bookingObj);
+        };
+
         if (location.state?.bookingToReview) {
-            setBookingToReview(location.state.bookingToReview);
+            openBookingReviewIfEligible(location.state.bookingToReview);
             setTimeout(() => {
                 const el = document.getElementById('danh-gia');
                 if (el) {
@@ -335,7 +356,7 @@ export default function DetailRoom() {
                 const bookingsList = res?.bookings || res?.results || (Array.isArray(res) ? res : []);
                 const found = bookingsList.find((b) => String(b.id) === String(reviewBookingId));
                 if (found) {
-                    setBookingToReview(found);
+                    openBookingReviewIfEligible(found);
                 }
                 setTimeout(() => {
                     const el = document.getElementById('danh-gia');
@@ -356,22 +377,26 @@ export default function DetailRoom() {
         }
     }, [location.search, location.state, location.hash, isAuthenticated]);
 
-    // Tìm đơn hoàn tất của khách cho hạng phòng này để gợi ý đánh giá nếu chưa đánh giá
+    // Tìm đơn hoàn tất trong vòng 30 ngày của khách cho hạng phòng này để gợi ý đánh giá nếu chưa đánh giá
     const [eligibleBooking, setEligibleBooking] = useState(null);
-    useEffect(() => {
-        if (!isAuthenticated || !room?.id) return;
+    const refreshEligibleBooking = React.useCallback((categoryId) => {
+        if (!isAuthenticated || !categoryId) {
+            setEligibleBooking(null);
+            return;
+        }
         bookingService.getMyBookings().then((res) => {
             const bookingsList = res?.bookings || res?.results || (Array.isArray(res) ? res : []);
-            const match = bookingsList.find((b) => 
-                b.status === 'completed' && 
-                !b.review && 
-                (String(b.category_id) === String(room.id) || String(b.room_category?.id) === String(room.id))
+            const match = bookingsList.find((b) =>
+                getBookingReviewMeta(b).canReview &&
+                (String(b.category_id) === String(categoryId) || String(b.room_category?.id) === String(categoryId))
             );
-            if (match) {
-                setEligibleBooking(match);
-            }
+            setEligibleBooking(match || null);
         }).catch(() => {});
-    }, [isAuthenticated, room?.id]);
+    }, [isAuthenticated]);
+
+    useEffect(() => {
+        refreshEligibleBooking(room?.id);
+    }, [room?.id, refreshEligibleBooking]);
 
     // Tính toán thống kê đánh giá thời gian thực
     const reviewStats = useMemo(() => {
@@ -1376,7 +1401,12 @@ export default function DetailRoom() {
                             setEligibleBooking={setEligibleBooking}
                             reviewToast={reviewToast}
                             setReviewToast={setReviewToast}
-                            onReviewSubmitted={() => room?.id && fetchRoomReviews(room.id)}
+                            onReviewSubmitted={async () => {
+                                if (room?.id) {
+                                    await fetchRoomReviews(room.id);
+                                    refreshEligibleBooking(room.id);
+                                }
+                            }}
                         />
                     </div>
 

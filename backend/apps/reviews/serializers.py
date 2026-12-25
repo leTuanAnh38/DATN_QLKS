@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Review
+from .models import Review, REVIEW_WINDOW_DAYS, get_booking_review_eligibility
 from ..bookings.models import Booking
 
 
@@ -9,6 +9,9 @@ class ReviewSerializer(serializers.ModelSerializer):
     guest_avatar = serializers.SerializerMethodField()
     room_category_name = serializers.CharField(source='room_category.name', read_only=True)
     booking_code = serializers.CharField(source='booking.booking_code', read_only=True)
+    stay_check_in = serializers.DateField(source='booking.check_in_date', read_only=True)
+    stay_check_out = serializers.DateField(source='booking.check_out_date', read_only=True)
+    stay_nights = serializers.SerializerMethodField()
 
     class Meta:
         model = Review
@@ -16,6 +19,9 @@ class ReviewSerializer(serializers.ModelSerializer):
             'id',
             'booking',
             'booking_code',
+            'stay_check_in',
+            'stay_check_out',
+            'stay_nights',
             'guest',
             'guest_name',
             'guest_email',
@@ -44,6 +50,12 @@ class ReviewSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'comment': {'required': False, 'allow_blank': True},
         }
+
+    def get_stay_nights(self, obj):
+        booking = getattr(obj, 'booking', None)
+        if booking and booking.check_in_date and booking.check_out_date:
+            return max(1, (booking.check_out_date - booking.check_in_date).days)
+        return None
 
     def get_guest_name(self, obj):
         if obj.guest:
@@ -96,6 +108,19 @@ class ReviewCreateSerializer(serializers.ModelSerializer):
         # Kiểm tra đã đánh giá chưa
         if Review.objects.filter(booking=booking).exists() or hasattr(booking, 'review'):
             raise serializers.ValidationError("Đơn đặt phòng này đã được đánh giá trước đó.")
+
+        # Kiểm tra thời hạn 30 ngày kể từ ngày trả phòng
+        eligibility = get_booking_review_eligibility(booking)
+        if eligibility['is_expired']:
+            checkout_str = (
+                eligibility['checkout_date'].strftime('%d/%m/%Y')
+                if eligibility['checkout_date']
+                else ''
+            )
+            detail_date = f" ({checkout_str})" if checkout_str else ""
+            raise serializers.ValidationError(
+                f"Đã quá thời hạn {REVIEW_WINDOW_DAYS} ngày kể từ ngày trả phòng{detail_date}, đơn đặt phòng này không còn mở đánh giá."
+            )
 
         if not booking.category:
             raise serializers.ValidationError("Đơn đặt phòng không xác định được hạng phòng để đánh giá.")

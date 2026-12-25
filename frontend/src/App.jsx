@@ -3,7 +3,13 @@ import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-route
 import Home from './pages/client/Home';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import NotFound from './pages/common/NotFound';
+import ScrollToTopButton from './components/client/ScrollToTopButton';
 import { hotelSettingStore, useHotelSettings, applyDocumentTitle } from './store/hotelSettingStore';
+
+// Tắt tự động khôi phục vị trí cuộn của trình duyệt để khi F5/tải lại trang luôn quay về đầu trang
+if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
+  window.history.scrollRestoration = 'manual';
+}
 
 // Lazy-load các trang để tách bundle: chỉ tải code của trang khi người dùng truy cập
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
@@ -33,11 +39,21 @@ function PageLoader() {
 }
 
 function ScrollToTop() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
 
   useEffect(() => {
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    if (hash) return;
+
     window.scrollTo(0, 0);
-  }, [pathname]);
+    // Đảm bảo giữ vị trí đầu trang sau frame đầu tiên nếu trình duyệt cố khôi phục scroll khi F5
+    const rafId = window.requestAnimationFrame(() => {
+      window.scrollTo(0, 0);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pathname, hash]);
 
   return null;
 }
@@ -121,6 +137,7 @@ function App() {
       <BrowserRouter>
         <ScrollToTop />
         <ClientEscapeHandler />
+        <ScrollToTopButton />
         <CustomerChatbot />
         <Suspense fallback={<PageLoader />}>
         <Routes>

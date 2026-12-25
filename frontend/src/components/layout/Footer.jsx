@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
 import {
     MapPin,
@@ -10,11 +10,13 @@ import {
     CheckCircle2,
     ShieldCheck,
     Loader2,
-    FileText
+    FileText,
+    ArrowUp
 } from 'lucide-react';
 import { useHotelSettings } from '../../store/hotelSettingStore';
 import { useAuth } from '../../store/authStore';
 import { contactService } from '../../services/contactService';
+import { prefersReducedMotion } from '../../hooks/useMotion';
 import ModalDialog from '../common/ModalDialog';
 import Reveal from '../common/Reveal';
 
@@ -26,6 +28,15 @@ export default function Footer() {
     const [legalModal, setLegalModal] = useState(null); // 'terms' | 'privacy' | null
     const { settings: hotelInfo } = useHotelSettings();
     const { isAuthenticated } = useAuth();
+    const location = useLocation();
+
+    const scrollToTopSmooth = () => {
+        window.scrollTo({
+            top: 0,
+            left: 0,
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
+    };
 
     const currentYear = new Date().getFullYear();
     const hotelName = hotelInfo?.hotel_name || 'Khách Sạn TA Đà Nẵng';
@@ -76,7 +87,15 @@ export default function Footer() {
                     
                     {/* CỘT 1: THƯƠNG HIỆU & GIẢI THƯỞNG (lg:col-span-4) */}
                     <div className="lg:col-span-4 space-y-3.5 sm:space-y-4">
-                        <Link to="/" className="inline-flex items-center space-x-3 group">
+                        <Link
+                            to="/"
+                            onClick={() => {
+                                if (location.pathname === '/') {
+                                    scrollToTopSmooth();
+                                }
+                            }}
+                            className="inline-flex items-center space-x-3 group"
+                        >
                             {hotelInfo?.logo_url ? (
                                 <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center overflow-hidden shrink-0 group-hover:scale-105 transition-all duration-300">
                                     <img
@@ -374,6 +393,15 @@ export default function Footer() {
                         </button>
                         <span className="hidden sm:inline text-slate-300">•</span>
                         <Link to="/contact" className="py-1.5 sm:py-0 hover:text-sky-700 transition">Sơ đồ & Chỉ đường</Link>
+                        <span className="hidden sm:inline text-slate-300">•</span>
+                        <button
+                            type="button"
+                            onClick={scrollToTopSmooth}
+                            className="inline-flex items-center gap-1 py-1.5 sm:py-0 font-semibold text-sky-700 hover:text-sky-800 transition cursor-pointer"
+                        >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                            <span>Lên đầu trang</span>
+                        </button>
                     </div>
                 </div>
             </div>

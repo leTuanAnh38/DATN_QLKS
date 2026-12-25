@@ -10,7 +10,7 @@ import UserAvatar from '../common/UserAvatar';
 import NotificationBell from '../common/NotificationBell';
 import { isStaffRole, getRoleTitle } from '../../utils/permission';
 import { useHotelSettings } from '../../store/hotelSettingStore';
-import { useScrolled } from '../../hooks/useMotion';
+import { useScrolled, prefersReducedMotion } from '../../hooks/useMotion';
 import { Phone, CalendarClock, User, KeyRound, LayoutDashboard } from 'lucide-react';
 
 const getAvatarUrl = (avatar) => resolveMediaUrl(avatar, null);
@@ -152,6 +152,16 @@ export default function Navbar({
         }
     };
 
+    const handleSameRouteScrollTop = (targetPath) => {
+        if (location.pathname === targetPath) {
+            window.scrollTo({
+                top: 0,
+                left: 0,
+                behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+            });
+        }
+    };
+
     return (
         <>
             {/* 1. TOP ANNOUNCEMENT BAR (Ẩn trên mobile < sm để tiết kiệm chiều cao & tránh đè Popup Chuông) */}
@@ -221,7 +231,11 @@ export default function Navbar({
                     }`}
                 >
                     {/* Brand Logo: Khung huy hiệu tròn sang trọng, không lộ viền vuông trên nền kính mờ */}
-                    <Link to="/" className="flex items-center space-x-2 sm:space-x-3 cursor-pointer group min-w-0 flex-1 xl:flex-none xl:shrink-0">
+                    <Link
+                        to="/"
+                        onClick={() => handleSameRouteScrollTop('/')}
+                        className="flex items-center space-x-2 sm:space-x-3 cursor-pointer group min-w-0 flex-1 xl:flex-none xl:shrink-0"
+                    >
                         {settings?.logo_url ? (
                             <div
                                 className={`${
@@ -257,6 +271,7 @@ export default function Navbar({
                                 <Link
                                     key={item.path}
                                     to={item.path}
+                                    onClick={() => handleSameRouteScrollTop(item.path)}
                                     className={`nav-link-luxury whitespace-nowrap transition-colors duration-200 py-1 ${
                                         active
                                             ? 'nav-link-active text-amber-700 font-bold'
@@ -563,7 +578,10 @@ export default function Navbar({
                                     <Link
                                         key={item.path}
                                         to={item.path}
-                                        onClick={() => setMobileMenuOpen(false)}
+                                        onClick={() => {
+                                            setMobileMenuOpen(false);
+                                            handleSameRouteScrollTop(item.path);
+                                        }}
                                         className={`flex items-center min-h-[38px] sm:min-h-[42px] px-3 py-2 sm:py-2.5 rounded-xl sm:rounded-lg text-[13px] sm:text-sm font-medium transition last:odd:col-span-2 ${
                                             active
                                                 ? 'bg-amber-50 text-amber-800 font-bold border border-amber-200/90 sm:border-0 sm:border-l-4 sm:border-amber-600'
