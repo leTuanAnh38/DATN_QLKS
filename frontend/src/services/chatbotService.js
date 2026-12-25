@@ -5,9 +5,11 @@ import api from './api';
  * @param {string} message - Câu hỏi của khách hàng
  * @param {Array} history - Lịch sử tối đa 8 tin nhắn gần nhất trong phiên trò chuyện [{role: 'user'|'model', text: '...'}]
  * @param {string} lang - Ngôn ngữ giao diện hiện tại ('vi' | 'en' | 'ko' | 'zh')
+ * @param {number|null} bookingId - ID đơn đang chọn (nếu đang lưu trú nhiều phòng)
+ * @param {Object|null} imageAttachment - Ảnh đính kèm tùy chọn { base64, mime }
  * @returns {Promise<Object>} { success: true, reply: '...', source: '...' }
  */
-export const askChatbot = async (message, history = [], lang = 'vi', bookingId = null) => {
+export const askChatbot = async (message, history = [], lang = 'vi', bookingId = null, imageAttachment = null) => {
     const payload = {
         message,
         history,
@@ -15,6 +17,12 @@ export const askChatbot = async (message, history = [], lang = 'vi', bookingId =
     };
     if (bookingId) {
         payload.booking_id = bookingId;
+    }
+    if (imageAttachment && imageAttachment.base64) {
+        payload.image_base64 = imageAttachment.base64;
+        if (imageAttachment.mime) {
+            payload.image_mime = imageAttachment.mime;
+        }
     }
     const response = await api.post('/chatbot/ask/', payload);
     return response.data;

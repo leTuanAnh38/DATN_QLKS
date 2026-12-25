@@ -34,6 +34,12 @@ from .inhouse_requests import (
     handle_lost_and_found_inquiry,
 )
 from .fallback_rules import local_smart_fallback
+from .smart_features import (
+    build_room_matchmaker,
+    build_travel_itinerary,
+    parse_uploaded_chat_image,
+    analyze_image_with_gemini_vision,
+)
 
 
 MAX_MESSAGE_LENGTH = 1500
@@ -165,6 +171,15 @@ class ChatbotAskView(APIView):
         history = request.data.get('history', [])
         preferred_lang = request.data.get('lang')
         preferred_booking_id = request.data.get('booking_id')
+        image_base64 = request.data.get('image_base64')
+        image_mime = request.data.get('image_mime')
+
+        image_info, image_err = parse_uploaded_chat_image(image_base64, image_mime=image_mime)
+        if image_err:
+            return Response({'error': image_err}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not message and image_info:
+            message = 'Nhờ kiểm tra hình ảnh hiện trường tôi vừa gửi giúp tôi'
 
         if not message:
             return Response(
@@ -196,6 +211,19 @@ class ChatbotAskView(APIView):
         date_info = extract_dates_from_conversation(message, history=sanitized_history)
         guest_count = extract_guest_count(message, history=sanitized_history)
 
+        # 0b. Kiểm tra Gemini API Key sớm để dùng Gemini Vision khi khách đính kèm ảnh
+        if hasattr(settings, 'GEMINI_API_KEY'):
+            gemini_api_key = str(getattr(settings, 'GEMINI_API_KEY', '') or '').strip()
+        else:
+            gemini_api_key = os.getenv('GEMINI_API_KEY', '').strip()
+
+        is_key_valid = bool(
+            gemini_api_key
+            and 'your_gemini_api_key' not in gemini_api_key.lower()
+            and 'your_api_key' not in gemini_api_key.lower()
+        )
+        vision_result = analyze_image_with_gemini_vision(image_info, message, gemini_api_key) if (image_info and is_key_valid) else None
+
         # 1. Thu thập ngữ cảnh Database thời gian thực theo đúng ngày, số khách & phòng đang chọn
         hotel_context = build_hotel_context(
             request,
@@ -205,7 +233,9 @@ class ChatbotAskView(APIView):
             message=message,
             preferred_booking_id=preferred_booking_id,
         )
-        maintenance_action = handle_inhouse_maintenance_request(message, request, history=sanitized_history)
+        maintenance_action = handle_inhouse_maintenance_request(
+            message, request, history=sanitized_history, image_info=image_info, vision_result=vision_result
+        )
         housekeeping_action = None if maintenance_action else handle_inhouse_housekeeping_request(
             message, request, hotel_context, history=sanitized_history
         )
@@ -227,6 +257,16 @@ class ChatbotAskView(APIView):
         price_estimate = estimate_booking_price(
             message, hotel_context, lang=detected_lang, history=sanitized_history
         )
+        has_special_action = bool(
+            maintenance_action or housekeeping_action or lost_found_action
+            or pending_action or cancel_eligibility or price_estimate
+        )
+        room_matchmaker = None if has_special_action else build_room_matchmaker(
+            message, hotel_context, lang=detected_lang, history=sanitized_history
+        )
+        travel_itinerary = None if (has_special_action or room_matchmaker) else build_travel_itinerary(
+            message, hotel_context, lang=detected_lang, history=sanitized_history
+        )
         system_prompt = generate_system_prompt(
             hotel_context,
             housekeeping_action=housekeeping_action,
@@ -235,6 +275,9 @@ class ChatbotAskView(APIView):
             lost_found_action=lost_found_action,
             cancel_eligibility=cancel_eligibility,
             price_estimate=price_estimate,
+            room_matchmaker=room_matchmaker,
+            travel_itinerary=travel_itinerary,
+            vision_result=vision_result,
         )
 
         active_stay_summary = None
@@ -306,6 +349,9 @@ class ChatbotAskView(APIView):
                     'equipment_name': maintenance_action.get('equipment_name'),
                     'room_number': maintenance_action.get('room_number'),
                     'priority': maintenance_action.get('priority'),
+                    'has_photo': bool(maintenance_action.get('has_photo')),
+                    'image_url': maintenance_action.get('image_url'),
+                    'vision_summary': maintenance_action.get('vision_summary') or '',
                 }
                 if maintenance_action and not maintenance_action.get('requires_auth')
                 else None
@@ -327,8 +373,10 @@ class ChatbotAskView(APIView):
             ),
             'cancel_eligibility': cancel_eligibility,
             'price_estimate': price_estimate,
+            'room_matchmaker': room_matchmaker,
+            'travel_itinerary': travel_itinerary,
             'lookup_verification_required': bool(hotel_context.get('lookup_verification_hint')),
-            'suggested_rooms': suggested_rooms,
+            'suggested_rooms': [] if room_matchmaker else suggested_rooms,
             'suggested_services': suggested_services,
             'tracked_bookings': tracked_bookings
         }
@@ -343,6 +391,9 @@ class ChatbotAskView(APIView):
             'lost_found_action': lost_found_action,
             'cancel_eligibility': cancel_eligibility,
             'price_estimate': price_estimate,
+            'room_matchmaker': room_matchmaker,
+            'travel_itinerary': travel_itinerary,
+            'vision_result': vision_result,
         }
 
         intent_category, action_triggered = _classify_chatbot_intent(
@@ -379,25 +430,14 @@ class ChatbotAskView(APIView):
                 **base_meta,
             })
 
-        # 2. Kiểm tra Gemini API Key
-        if hasattr(settings, 'GEMINI_API_KEY'):
-            gemini_api_key = str(getattr(settings, 'GEMINI_API_KEY', '') or '').strip()
-        else:
-            gemini_api_key = os.getenv('GEMINI_API_KEY', '').strip()
-
-        is_key_valid = (
-            gemini_api_key and
-            'your_gemini_api_key' not in gemini_api_key.lower() and
-            'your_api_key' not in gemini_api_key.lower()
-        )
-
+        # 2. Nếu không có Gemini API Key hợp lệ -> dùng Local Smart Fallback ngay
         if not is_key_valid:
             fallback_reply = local_smart_fallback(
                 message, request.user, hotel_context, **fallback_kwargs
             )
             return _build_logged_response(fallback_reply, 'local_smart_fallback')
 
-        # 3. Chuẩn bị nội dung gửi Gemini REST API
+        # 3. Chuẩn bị nội dung gửi Gemini REST API (hỗ trợ Multimodal Vision nếu có ảnh đính kèm)
         gemini_url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={gemini_api_key}"
 
         contents = []
@@ -408,9 +448,18 @@ class ChatbotAskView(APIView):
                 'parts': [{'text': item['text']}]
             })
 
+        user_parts = [{'text': message}]
+        if image_info:
+            user_parts.append({
+                'inline_data': {
+                    'mime_type': image_info['mime'],
+                    'data': image_info['base64'],
+                }
+            })
+
         contents.append({
             'role': 'user',
-            'parts': [{'text': message}]
+            'parts': user_parts
         })
 
         payload = {
@@ -484,6 +533,7 @@ def _confirm_msg(lang, key, **kwargs):
             'not_checked_in': 'Chỉ có thể đặt dịch vụ tại phòng khi đơn đang ở trạng thái Đang lưu trú (Checked-in).',
             'service_not_found': 'Dịch vụ không tồn tại hoặc đã ngừng phục vụ.',
             'service_confirmed': 'Đã xác nhận đặt {quantity}x {service_name} cho Phòng {room_number} thành công! Nhân viên sẽ chuẩn bị và phục vụ Quý khách ngay ạ.',
+            'service_confirmed_booking': 'Đã xác nhận đặt {quantity}x {service_name} cho đơn #{booking_code} thành công! Nhân viên sẽ chuẩn bị và phục vụ Quý khách ngay ạ.',
             'handoff_missing_fields': 'Vui lòng cung cấp đầy đủ Họ tên, Email và Nội dung cần hỗ trợ.',
             'handoff_confirmed': 'Đã chuyển yêu cầu của Quý khách tới Lễ tân & Quản lý trực ca. Nhân viên sẽ phản hồi trong ít phút!',
         },
@@ -495,6 +545,7 @@ def _confirm_msg(lang, key, **kwargs):
             'not_checked_in': 'In-room services can only be ordered for an active Checked-In stay.',
             'service_not_found': 'This service is unavailable or no longer active.',
             'service_confirmed': 'Confirmed {quantity}x {service_name} for Room {room_number}! Our team is preparing your request now.',
+            'service_confirmed_booking': 'Confirmed {quantity}x {service_name} for reservation #{booking_code}! Our team is preparing your request now.',
             'handoff_missing_fields': 'Please provide your Full Name, Email, and Message so our staff can reach you.',
             'handoff_confirmed': 'Your request has been forwarded to our Front Desk & Duty Manager. A staff member will respond shortly!',
         },
@@ -506,6 +557,7 @@ def _confirm_msg(lang, key, **kwargs):
             'not_checked_in': '체크인 완료(투숙 중) 상태의 예약만 객실 서비스를 주문할 수 있습니다.',
             'service_not_found': '해당 서비스는 존재하지 않거나 현재 이용할 수 없습니다.',
             'service_confirmed': '{room_number}호 객실로 {service_name} {quantity}개 주문이 확정되었습니다! 직원이 신속히 준비하겠습니다.',
+            'service_confirmed_booking': '예약 #{booking_code}에 대해 {service_name} {quantity}개 주문이 확정되었습니다! 직원이 신속히 준비하겠습니다.',
             'handoff_missing_fields': '성함, 이메일, 문의 내용을 모두 입력해 주세요.',
             'handoff_confirmed': '프런트 데스크 및 당직 매니저에게 요청이 전달되었습니다. 곧 직원이 답변드리겠습니다!',
         },
@@ -517,6 +569,7 @@ def _confirm_msg(lang, key, **kwargs):
             'not_checked_in': '仅限在住（已入住）状态的订单可在线下单客房服务。',
             'service_not_found': '该服务不存在或已停止供应。',
             'service_confirmed': '已为 {room_number} 号房成功确认 {quantity} 份 {service_name}！工作人员将尽快为您安排。',
+            'service_confirmed_booking': '已为订单 #{booking_code} 成功确认 {quantity} 份 {service_name}！工作人员将尽快为您安排。',
             'handoff_missing_fields': '请完整填写您的姓名、电子邮箱和需要协助的内容。',
             'handoff_confirmed': '您的请求已转交至酒店前台与值班经理，工作人员将在几分钟内与您联系！',
         },
@@ -658,6 +711,7 @@ class ChatbotActionConfirmView(APIView):
             user_message=f"[Xác nhận dịch vụ] {quantity}x {service_item.name} (#{booking.booking_code})",
             bot_reply=f"Đã tạo ServiceRequest #{sr.id}",
         )
+        confirm_key = 'service_confirmed' if booking.room else 'service_confirmed_booking'
         return Response({
             'success': True,
             'request_id': sr.id,
@@ -669,10 +723,11 @@ class ChatbotActionConfirmView(APIView):
             'detected_lang': lang,
             'message': _confirm_msg(
                 lang,
-                'service_confirmed',
+                confirm_key,
                 quantity=quantity,
                 service_name=service_item.name,
                 room_number=room_display,
+                booking_code=booking.booking_code,
             )
         }, status=status.HTTP_201_CREATED)
 

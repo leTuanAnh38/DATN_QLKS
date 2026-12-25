@@ -7,6 +7,7 @@ logger = logging.getLogger(__name__)
 from .context_builder import build_active_stay_details
 from .text_utils import format_currency_multilingual
 from .nlp_parser import resolve_room_from_conversation
+from .smart_features import format_room_matchmaker_reply, format_travel_itinerary_reply
 
 
 def _verification_message(hint, lang='vi'):
@@ -320,6 +321,7 @@ def local_smart_fallback(
     message, user, hotel_context, tracked_bookings=None, lang='vi', history=None,
     housekeeping_action=None, maintenance_action=None, pending_action=None,
     lost_found_action=None, cancel_eligibility=None, price_estimate=None,
+    room_matchmaker=None, travel_itinerary=None, vision_result=None,
 ):
     """
     CƠ CHẾ FALLBACK THÔNG MINH ĐA NGÔN NGỮ (Offline / No Key / Quota Exceeded / Network Error):
@@ -373,28 +375,35 @@ def local_smart_fallback(
         r_num = maintenance_action['room_number']
         t_code = maintenance_action.get('ticket_code') or 'MT-AUTO'
         eq_name = maintenance_action.get('equipment_name', 'Thiết bị phòng')
+        has_photo = bool(maintenance_action.get('has_photo'))
+        v_sum = maintenance_action.get('vision_summary') or ''
         if lang == 'en':
+            photo_line = "\n• **Photo Evidence**: Attached directly to the maintenance ticket for our technician." if has_photo else ""
             return (
                 f"Dear **{maintenance_action['guest_name']}**, I apologize for the inconvenience and have immediately created Maintenance Ticket **`{t_code}`** for **Room P.{r_num}** (Booking `#{maintenance_action['booking_code']}`):\n\n"
-                f"• **Category**: {eq_name}\n"
+                f"• **Category**: {eq_name}{photo_line}\n"
                 f"• ⏱️ **Estimated Response**: Our Technician will arrive at your room within **10 minutes**."
             )
         if lang == 'ko':
+            photo_line = "\n• **현장 사진**: 기술 담당자가 확인할 수 있도록 접수서에 첨부되었습니다." if has_photo else ""
             return (
                 f"**{maintenance_action['guest_name']}** 고객님, 불편을 드려 죄송합니다. **P.{r_num}호**에 대한 시설 수리 접수(**`{t_code}`**)를 즉시 완료하였습니다:\n\n"
-                f"• **점검 항목**: {eq_name}\n"
+                f"• **점검 항목**: {eq_name}{photo_line}\n"
                 f"• ⏱️ **방문 예정**: 기술 담당자가 **10분 이내**에 객실로 방문하여 조치하겠습니다."
             )
         if lang == 'zh':
+            photo_line = "\n• **现场照片**: 已随报修单直接发送给工程技术人员。" if has_photo else ""
             return (
                 f"尊敬的 **{maintenance_action['guest_name']}**，非常抱歉给您带来不便！已立即为您的 **P.{r_num}号房** 创建工程报修单 **`{t_code}`**：\n\n"
-                f"• **报修设备**: {eq_name}\n"
+                f"• **报修设备**: {eq_name}{photo_line}\n"
                 f"• ⏱️ **响应时间**: 工程技术人员将在 **10 分钟内**上门为您处理。"
             )
+        photo_line = "\n• **Ảnh hiện trường**: Đã đính kèm trực tiếp vào phiếu để Kỹ thuật viên xem trước tình trạng." if has_photo else ""
+        vision_line = f"\n• **AI nhận diện**: {v_sum}" if v_sum else ""
         return (
             f"Dạ em thành thật xin lỗi Quý khách **{maintenance_action['guest_name']}** về sự bất tiện này! Em đã lập ngay **Phiếu Kỹ thuật `{t_code}`** cho **Phòng P.{r_num}** (Mã đơn `#{maintenance_action['booking_code']}`) ạ:\n\n"
             f"• **Hạng mục tiếp nhận**: {eq_name}\n"
-            f"• **Nội dung**: *{maintenance_action['description']}*\n"
+            f"• **Nội dung**: *{maintenance_action['description']}*{vision_line}{photo_line}\n"
             f"• ⏱️ **Thời gian xử lý**: Kỹ thuật viên đang trên đường lên hỗ trợ Quý khách trong khoảng **10 phút** nữa ạ!"
         )
 
@@ -540,6 +549,12 @@ def local_smart_fallback(
 
     if qp:
         return _promo_status_message(qp, lang=lang)
+
+    if room_matchmaker:
+        return format_room_matchmaker_reply(room_matchmaker, hotel_context, lang=lang)
+
+    if travel_itinerary:
+        return format_travel_itinerary_reply(travel_itinerary, hotel_context, lang=lang)
 
     # -------------------------------------------------------------------------
     # 1. TRỢ LÝ CHO KHÁCH ĐANG LƯU TRÚ: HÓA ĐƠN TẠM TÍNH / TIẾN TRÌNH ĐỒ ĂN / WIFI & HỒ BƠI
@@ -943,13 +958,39 @@ def local_smart_fallback(
     # 5. TRA CỨU PHÒNG TRỐNG THEO NGÀY, SỐ KHÁCH & BẢNG SO SÁNH GIÁ PHÒNG
     # -------------------------------------------------------------------------
     guest_count = hotel_context.get('guest_count')
-    is_room_query = bool(guest_count and any(k in msg for k in ['phòng', 'room', 'đặt', 'book', '객실', '房'])) or any(k in msg for k in [
-        'phòng', 'giá', 'trống', 'còn phòng', 'hạng phòng', 'loại phòng', 'room', 'đêm', 'bao nhiêu',
-        'ngày mai', 'cuối tuần', 'tuần sau', 'tối nay', 'hôm nay', 'so sánh',
-        'rate', 'rates', 'cost', 'available', 'availability', 'suite', 'deluxe', 'tomorrow', 'weekend',
-        '객실', '방', '요금', '가격', '예약', '스위트', '디럭스', '내일',
-        '房', '客房', '价格', '房价', '预订', '套房', '空房', '明天'
+    is_explicit_room_avail = any(k in msg for k in [
+        'phòng trống', 'còn phòng', 'hạng phòng', 'loại phòng', 'so sánh phòng', 'bảng giá phòng',
+        'available room', 'rooms available', 'room rates', 'suite', 'deluxe',
+        '예약 가능 객실', '잔여 객실', '空房', '房价'
     ])
+    is_corporate_mice_q = any(k in msg for k in [
+        'm.i.c.e', 'mice', 'đặt đoàn', 'phòng đoàn', 'công ty', 'doanh nghiệp', 'vat', 'b2b',
+        'hợp đồng', 'corporate', '단체', '법인', '세금계산서', '企业', '发票', '团队'
+    ])
+    is_promo_list_q = any(k in msg for k in [
+        'khuyến mãi', 'voucher', 'ưu đãi', 'giảm giá', 'coupon', 'promo', 'thành viên',
+        'membership', '할인', '프로모션', '멤버십', '쿠폰', '优惠', '折扣', '会员'
+    ]) and not is_explicit_room_avail
+    is_service_menu_q = any(k in msg for k in [
+        'dịch vụ', 'spa', 'ẩm thực', 'thực đơn', 'menu', 'massage', 'limousine', 'đưa đón', 'sân bay',
+        'giặt ủi', 'dining', 'transfer', 'shuttle', '스파', '다이닝', '공항', '水疗', '餐饮', '接送'
+    ]) and not is_explicit_room_avail
+
+    is_room_query = (
+        not is_corporate_mice_q
+        and not is_promo_list_q
+        and not is_service_menu_q
+        and (
+            bool(guest_count and any(k in msg for k in ['phòng', 'room', 'đặt', 'book', '객실', '房']))
+            or any(k in msg for k in [
+                'phòng', 'giá', 'trống', 'còn phòng', 'hạng phòng', 'loại phòng', 'room', 'đêm', 'bao nhiêu',
+                'ngày mai', 'cuối tuần', 'tuần sau', 'tối nay', 'hôm nay', 'so sánh',
+                'rate', 'rates', 'cost', 'available', 'availability', 'suite', 'deluxe', 'tomorrow', 'weekend',
+                '객실', '방', '요금', '가격', '예약', '스위트', '디럭스', '내일',
+                '房', '客房', '价格', '房价', '预订', '套房', '空房', '明天'
+            ])
+        )
+    )
     if is_room_query and rooms:
         display_rooms = rooms
         if guest_count:

@@ -53,14 +53,14 @@ def detect_language(text, preferred_lang=None):
     if vietnamese_accents:
         return 'vi'
 
-    # 4. Kiểm tra các từ tiếng Việt không dấu phổ biến
+    # 4. Kiểm tra các từ tiếng Việt không dấu phổ biến (không đưa danh từ riêng quốc tế như Da Nang / Hoi An / Ba Na vào đây để tránh nhận nhầm câu tiếng Anh)
     unaccented_vi_keywords = [
         'phong', 'gia', 'dat', 'khach', 'ngay', 'hom nay', 'ngay mai', 'cuoi tuan',
         'xin chao', 'cam on', 'bao nhieu', 'con khong', 'don', 'dich vu',
-        'hoa don', 'tam tinh', 'don phong', 'ho boi', 'an sang', 'da nang',
-        'cau rong', 'hoi an', 'ba na', 'thanh toan', 'khuyen mai', 'uu dai',
+        'hoa don', 'tam tinh', 'don phong', 'ho boi', 'an sang',
+        'cau rong', 'thanh toan', 'khuyen mai', 'uu dai',
         'tra cuu', 'kiem tra', 'giup toi', 'cho toi', 'nhan phong', 'tra phong',
-        'mat khau', 'may gio', 'huy phong'
+        'mat khau', 'may gio', 'huy phong', 'lich trinh', 'du lich', 'goi y'
     ]
     if any(re.search(rf'\b{re.escape(kw)}\b', text_lower) for kw in unaccented_vi_keywords):
         return 'vi'
@@ -68,7 +68,7 @@ def detect_language(text, preferred_lang=None):
     # 5. Kiểm tra từ khóa tiếng Anh phổ biến
     english_keywords = [
         'hello', 'hi', 'hey', 'good morning', 'good afternoon', 'good evening',
-        'thank', 'thanks', 'please', 'yes', 'no', 'okay', 'sure', 'help',
+        'thank', 'thanks', 'please', 'yes', 'no', 'okay', 'sure', 'help', 'create', 'recommend',
         'room', 'rooms', 'price', 'prices', 'rate', 'rates', 'cost', 'available', 'availability',
         'hotel', 'booking', 'bookings', 'reservation', 'reservations', 'book', 'reserve',
         'check in', 'check out', 'check-in', 'check-out', 'how much', 'how many',
@@ -78,10 +78,10 @@ def detect_language(text, preferred_lang=None):
         'what', 'where', 'when', 'which', 'tell me', 'show me', 'do you have', 'can i', 'could you',
         'track', 'status', 'my booking', 'reservation status', 'cancel', 'cancellation', 'refund',
         'early', 'late', 'policy', 'policies', 'discount', 'promo', 'voucher', 'vip', 'member',
-        'tomorrow', 'tonight', 'today', 'weekend', 'night', 'nights', 'guest', 'guests', 'adult', 'adults', 'people',
+        'tomorrow', 'tonight', 'today', 'weekend', 'day', 'days', 'night', 'nights', 'guest', 'guests', 'adult', 'adults', 'people',
         'wifi', 'wi-fi', 'password', 'bill', 'invoice', 'folio', 'charges', 'clean', 'housekeeping', 'towel', 'towels', 'water',
-        'tour', 'travel', 'dragon bridge', 'ba na', 'hoi an', 'jacuzzi', 'bathtub', 'sea view', 'ocean view',
-        'group', 'corporate', 'company', 'tax'
+        'tour', 'travel', 'itinerary', 'sightseeing', 'dragon bridge', 'ba na', 'hoi an', 'da nang', 'jacuzzi', 'bathtub', 'sea view', 'ocean view',
+        'group', 'corporate', 'company', 'tax', 'compare', 'budget'
     ]
     if any(re.search(rf'\b{re.escape(kw)}\b', text_lower) for kw in english_keywords):
         return 'en'

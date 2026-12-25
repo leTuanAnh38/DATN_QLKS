@@ -17,6 +17,12 @@ from .inhouse_requests import (
 from .prompt_builder import generate_system_prompt
 from .fallback_rules import local_smart_fallback
 from .response_parsers import extract_suggestions, extract_booking_tracker, evaluate_booking_cancel_context
+from .smart_features import (
+    build_room_matchmaker,
+    build_travel_itinerary,
+    parse_uploaded_chat_image,
+    analyze_image_with_gemini_vision,
+)
 from .views import (
     ChatbotAskView,
     ChatbotActionConfirmView,

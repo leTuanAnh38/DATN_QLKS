@@ -156,28 +156,40 @@ def _classify_maintenance_issue(msg_low):
     return issue_type, equipment_name, priority
 
 
-def handle_inhouse_maintenance_request(message, request, history=None):
+def handle_inhouse_maintenance_request(message, request, history=None, image_info=None, vision_result=None):
     """
     Tự động tiếp nhận báo hỏng thiết bị từ khách đang lưu trú (`checked_in`) có xác thực:
-    - Tạo phiếu `MaintenanceTicket` gắn đúng `room` & `booking`.
+    - Tạo phiếu `MaintenanceTicket` gắn đúng `room` & `booking` (đính kèm ảnh `image_before` nếu khách gửi ảnh).
+    - Tận dụng kết quả phân tích Gemini Vision (`vision_result`) nếu có để phân loại thiết bị/ưu tiên chính xác.
     - Bắn `Notification` ưu tiên cao tới Kỹ thuật viên, Lễ tân và Quản lý.
     - Yêu cầu xác thực nếu khách chưa đăng nhập và chưa nhập `BK-... + SĐT`.
     """
-    msg_low = f" {message.strip().lower()} "
-    if _is_informational_question(msg_low):
+    msg_low = f" {(message or '').strip().lower()} "
+    if _is_informational_question(msg_low) and not image_info:
         return None
 
     fault_keywords = [
         'bị hỏng', 'hỏng rồi', 'bị hư', 'hư rồi', 'không lạnh', 'không nóng', 'rò rỉ', 'chảy nước',
         'bị nghẹt', 'bị tắc', 'mất điện', 'chập điện', 'nhấp nháy', 'báo sửa', 'sửa chữa', 'sửa giúp',
         'kêu to', 'không hoạt động', 'bị gãy', 'bị kẹt', 'hư máy lạnh', 'hư điều hòa', 'hỏng điều hòa',
-        'hỏng tv', 'hỏng tivi', 'mất nước', 'không mở được cửa', 'khóa cửa hỏng',
+        'hỏng tv', 'hỏng tivi', 'mất nước', 'không mở được cửa', 'khóa cửa hỏng', 'sự cố', 'báo lỗi',
         'broken', 'not working', 'does not work', "doesn't work", 'leaking', 'leak', 'malfunction',
         'no hot water', 'no power', 'fix my', 'repair', 'aircon issue', 'ac not cooling',
         '고장', '수리', '안 나와요', '물 새', '누수', '안 됨',
         '坏了', '维修', '漏水', '不制冷', '用不了', '停水', '停电'
     ]
-    if not any(k in msg_low for k in fault_keywords):
+    has_fault_kw = any(k in msg_low for k in fault_keywords)
+    vision_is_maint = bool(vision_result and vision_result.get('category') == 'maintenance')
+    photo_looks_like_issue = bool(
+        image_info
+        and not any(k in msg_low for k in ['quên', 'thất lạc', 'mất đồ', 'bỏ quên', 'lost', 'forgot', 'phòng trống', 'giá phòng', 'lịch trình'])
+        and (
+            vision_is_maint
+            or has_fault_kw
+            or any(k in msg_low for k in ['kiểm tra', 'xem giúp', 'hỗ trợ', 'ảnh', 'chụp', 'hiện trường', 'kỹ thuật', 'check', 'issue', 'photo'])
+        )
+    )
+    if not (has_fault_kw or photo_looks_like_issue):
         return None
 
     active_bk, requested_room_num, is_authenticated, _ = _resolve_verified_checked_in_booking(
@@ -192,30 +204,61 @@ def handle_inhouse_maintenance_request(message, request, history=None):
 
     room = active_bk.room
     issue_type, equipment_name, priority = _classify_maintenance_issue(msg_low)
+    vision_summary = ''
+    if vision_result and vision_result.get('category') == 'maintenance':
+        v_type = str(vision_result.get('issue_type') or '').strip()
+        if v_type in ('ac', 'plumbing', 'electric', 'electronics', 'furniture', 'other'):
+            issue_type = v_type
+        v_eq = str(vision_result.get('equipment_name') or '').strip()
+        if v_eq:
+            equipment_name = v_eq[:140]
+        v_prio = str(vision_result.get('priority') or '').strip()
+        if v_prio in ('urgent', 'high', 'normal'):
+            priority = v_prio
+        vision_summary = str(vision_result.get('summary') or '').strip()[:250]
+
     guest_name = active_bk.guest.get_full_name() or active_bk.guest.username
     ticket_code = None
+    image_url = None
+    has_photo = False
 
     try:
-        ticket = MaintenanceTicket.objects.create(
+        desc_parts = [f"[AI Concierge - #{active_bk.booking_code}] Khách {guest_name}: {(message or '').strip()[:350]}"]
+        if vision_summary:
+            desc_parts.append(f"[AI Vision]: {vision_summary}")
+        if image_info:
+            desc_parts.append("[Có ảnh hiện trường đính kèm]")
+
+        ticket = MaintenanceTicket(
             room=room,
             equipment_name=equipment_name,
             issue_type=issue_type,
             priority=priority,
-            description=f"[AI Concierge - #{active_bk.booking_code}] Khách {guest_name}: {message.strip()[:400]}",
+            description="\n".join(desc_parts),
             booking=active_bk,
             created_by=request.user if (request.user and request.user.is_authenticated) else active_bk.guest,
             status='fixing'
         )
+        if image_info and image_info.get('content_file'):
+            ticket.image_before = image_info['content_file']
+            has_photo = True
+        ticket.save()
         ticket_code = ticket.ticket_code
+        if ticket.image_before:
+            try:
+                image_url = request.build_absolute_uri(ticket.image_before.url)
+            except Exception:
+                image_url = ticket.image_before.url
 
         staff_users = User.objects.filter(
             Q(role__in=['technician', 'manager', 'receptionist', 'admin']) | Q(is_superuser=True)
         ).distinct()
+        photo_tag = " [Kèm ảnh hiện trường]" if has_photo else ""
         notifs = [
             Notification(
                 recipient=u,
-                title=f"[AI Kỹ thuật] Phòng {room.room_number} báo sự cố: {equipment_name}",
-                message=f"Phiếu {ticket_code} | Khách {guest_name} (Phòng {room.room_number} - #{active_bk.booking_code}): {message.strip()[:250]}",
+                title=f"[AI Kỹ thuật] Phòng {room.room_number} báo sự cố: {equipment_name}{photo_tag}",
+                message=f"Phiếu {ticket_code} | Khách {guest_name} (Phòng {room.room_number} - #{active_bk.booking_code}): {(vision_summary or message or '').strip()[:250]}",
                 notification_type='room',
                 action_url='/admin/rooms',
                 priority='urgent' if priority == 'urgent' else 'high'
@@ -235,7 +278,10 @@ def handle_inhouse_maintenance_request(message, request, history=None):
         'room_number': room.room_number,
         'booking_code': active_bk.booking_code,
         'guest_name': guest_name,
-        'description': message.strip()
+        'description': (message or '').strip(),
+        'has_photo': has_photo,
+        'image_url': image_url,
+        'vision_summary': vision_summary,
     }
 
 

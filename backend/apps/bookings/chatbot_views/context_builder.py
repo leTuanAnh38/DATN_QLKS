@@ -220,6 +220,15 @@ _PROMO_CONTEXT_KEYWORDS = [
     'mã', 'khuyến mãi', 'giảm giá', 'voucher', 'coupon', 'promo', 'code',
     'ưu đãi', 'discount', 'áp dụng', 'còn hạn', 'hết hạn', '할인', '코드', '쿠폰', '优惠', '折扣', '优惠码'
 ]
+_PROMO_NON_CODE_WORDS = {
+    'VOUCHER', 'VOUCHERS', 'COUPON', 'COUPONS', 'PROMO', 'PROMOS', 'PROMOTION', 'PROMOTIONS',
+    'CODE', 'CODES', 'DISCOUNT', 'DISCOUNTS', 'OFFER', 'OFFERS', 'DEAL', 'DEALS',
+    'VIP', 'MEMBER', 'MEMBERSHIP', 'HOTEL', 'ROOM', 'ROOMS', 'BOOKING', 'PRICE',
+    'MICE', 'VAT', 'USD', 'VND', 'KRW', 'CNY', 'WIFI', 'SPA',
+    'GIẢM', 'GIAM', 'PHÒNG', 'PHONG', 'KHUYẾN', 'KHUYEN', 'DÙNG', 'DUNG', 'ĐƯỢC', 'DUOC',
+    'KHÁCH', 'KHACH', 'THÀNH', 'THANH', 'VIÊN', 'VIEN', 'HIỆN', 'HIEN', 'ĐANG', 'DANG',
+    'NHỮNG', 'NHUNG', 'CHƯƠNG', 'CHUONG', 'TRÌNH', 'TRINH', 'KHÔNG', 'KHONG', 'NÀO', 'NAO',
+}
 
 
 def evaluate_queried_promo(message):
@@ -242,6 +251,8 @@ def evaluate_queried_promo(message):
         up = tok.upper()
         if up.startswith(('BK-', 'BK_', 'GRP-', 'GRP_', 'MT-')):
             continue
+        if up in _PROMO_NON_CODE_WORDS:
+            continue
         if up in seen:
             continue
         seen.add(up)
@@ -255,7 +266,7 @@ def evaluate_queried_promo(message):
         after_kw = re.search(r'(?:mã|code|voucher|coupon|promo)\s*(?:giảm\s*giá|khuyến\s*mãi)?\s*[:#`"]?\s*([A-Za-z0-9_-]{4,20})', msg, re.IGNORECASE)
         if after_kw:
             tok = after_kw.group(1).upper()
-            if not tok.startswith(('BK-', 'GRP-', 'MT-')) and tok not in {'GIẢM', 'PHÒNG', 'KHUYẾN', 'DÙNG', 'ĐƯỢC'}:
+            if not tok.startswith(('BK-', 'GRP-', 'MT-')) and tok not in _PROMO_NON_CODE_WORDS:
                 candidates.append(tok)
 
     if not candidates:

@@ -38,7 +38,11 @@ import {
     Plus,
     Minus,
     Headphones,
-    Clock
+    Clock,
+    Globe,
+    ImagePlus,
+    Scale,
+    MapPin
 } from 'lucide-react';
 import {
     askChatbot,
@@ -51,6 +55,52 @@ import { useAuth } from '../../store/authStore';
 
 const getStorageKey = (userId) =>
     userId ? `ta_hotel_ai_chat_history_v5_u_${userId}` : 'ta_hotel_ai_chat_history_v5_guest';
+
+/** Nén ảnh nhẹ phía client (tối đa 1024px, JPEG 0.82) để gửi AI Vision nhanh và ổn định. */
+function compressImageForChat(file) {
+    return new Promise((resolve, reject) => {
+        if (!file || !/^image\/(jpeg|jpg|png|webp)$/i.test(file.type || '')) {
+            reject(new Error('Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP.'));
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            reject(new Error('Ảnh quá lớn (tối đa 10MB). Vui lòng chọn ảnh khác.'));
+            return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không thể đọc tệp hình ảnh.'));
+        reader.onload = (ev) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Tệp hình ảnh không hợp lệ.'));
+            img.onload = () => {
+                const MAX_EDGE = 1024;
+                let w = img.width || 1;
+                let h = img.height || 1;
+                if (w > MAX_EDGE || h > MAX_EDGE) {
+                    const scale = MAX_EDGE / Math.max(w, h);
+                    w = Math.max(1, Math.round(w * scale));
+                    h = Math.max(1, Math.round(h * scale));
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                const mime = 'image/jpeg';
+                const dataUrl = canvas.toDataURL(mime, 0.82);
+                const base64 = dataUrl.split(',')[1] || '';
+                resolve({
+                    dataUrl,
+                    base64,
+                    mime,
+                    name: file.name || 'photo.jpg',
+                });
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
 
 // Bảng mã ngôn ngữ cho Web Speech API (STT & TTS)
 const SPEECH_LANG_MAP = {
@@ -75,10 +125,10 @@ function cleanTextForSpeech(text) {
 }
 
 const SUPPORTED_LANGS = [
-    { code: 'vi', flag: '🇻🇳', label: 'Tiếng Việt' },
-    { code: 'en', flag: '🇬🇧', label: 'English' },
-    { code: 'ko', flag: '🇰🇷', label: '한국어' },
-    { code: 'zh', flag: '🇨🇳', label: '中文' }
+    { code: 'vi', short: 'VI', label: 'Tiếng Việt' },
+    { code: 'en', short: 'EN', label: 'English' },
+    { code: 'ko', short: 'KO', label: '한국어' },
+    { code: 'zh', short: 'ZH', label: '中文' }
 ];
 
 function formatPriceByLang(amount, lang = 'vi') {
@@ -91,10 +141,10 @@ function formatPriceByLang(amount, lang = 'vi') {
 }
 
 const getWelcomeMessages = (stars = 5, hotelName = 'Khách Sạn TA Đà Nẵng') => ({
-    vi: `Dạ em kính chào Quý khách! Em là Trợ lý ảo AI Concierge của **${hotelName} ${stars}★**.\n\nEm luôn sẵn sàng hỗ trợ Quý khách 24/7:\n• **Kiểm tra phòng trống theo ngày, ước tính chi phí & Đặt đoàn M.I.C.E**\n• **Thực đơn Ẩm thực tại phòng, Ocean Spa & Xe Limousine đón sân bay**\n• **Tư vấn lịch trình Du lịch Đà Nẵng – Hội An – Bà Nà Hills**\n• **Trợ lý lưu trú: Hóa đơn tạm tính, dọn phòng, báo hỏng, tìm đồ thất lạc & kết nối Lễ tân**\n\nQuý khách có thể bấm nhanh các gợi ý bên dưới hoặc gửi tin nhắn cho em nhé ạ!`,
-    en: `Dear Valued Guest! I am your ${stars}-Star AI Concierge at **${hotelName}**.\n\nI am at your service 24/7 to assist with:\n• **Date-Specific Room Availability, Price Estimator & Group M.I.C.E**\n• **Fine Dining Menus, Ocean Spa & Private Airport Limousine**\n• **Da Nang – Hoi An – Ba Na Hills Sightseeing Itinerary**\n• **In-House Concierge: Live Folio, Housekeeping, Maintenance, Lost & Found & Front Desk**\n\nPlease select one of the quick suggestions below or send me your inquiry!`,
-    ko: `고객님 안녕하십니까! **${hotelName} ${stars}성급 호텔 & 리조트**의 AI 컨시어지입니다.\n\n고객님의 완벽한 휴식을 위해 24시간 맞춤 안내를 제공합니다:\n• **날짜별 실시간 잔여 객실, 예상 요금 계산 & 단체 M.I.C.E**\n• **인룸 다이닝 메뉴, 오션 스파 & 다낭 공항 리무진 픽업**\n• **다낭 · 호이안 · 바나힐 핵심 관광 코스 안내**\n• **투숙객 전용: 실시간 정산서, 객실 청소, 시설 보수, 분실물 및 직원 연결**\n\n아래 빠른 질문 버튼을 누르시거나 언제든 편하게 질문해 주세요!`,
-    zh: `尊敬的贵宾，您好！我是**${hotelName} ${stars}星级度假酒店**的专属AI礼宾顾问。\n\n我将24小时竭诚为您提供服务：\n• **按日期查询实时空房、费用预算及企业团队 M.I.C.E**\n• **客房送餐菜单、海景水疗SPA与豪华专车接送机**\n• **岘港 · 会安 · 巴拿山精选旅游攻略**\n• **在住贵宾服务：实时账单、客房清洁、工程报修、失物招领及转人工前台**\n\n您可以点击下方快捷问题或直接输入您的需求！`
+    vi: `Xin chào Quý khách! Em là Trợ lý AI của **${hotelName} ${stars}★**, sẵn sàng hỗ trợ 24/7 về phòng trống, dịch vụ, ưu đãi và hỗ trợ lưu trú.\n\nQuý khách có thể chọn nhanh gợi ý bên dưới hoặc gửi câu hỏi nhé ạ!`,
+    en: `Welcome! I am your ${stars}★ AI Concierge at **${hotelName}**, available 24/7 for room availability, services, offers, and in-house requests.\n\nTap a quick suggestion below or type your question anytime!`,
+    ko: `안녕하세요! **${hotelName} ${stars}★** AI 컨시어지입니다. 객실 조회, 서비스, 혜택 및 투숙 중 요청을 24시간 도와드립니다.\n\n아래 빠른 질문을 선택하시거나 편하게 문의해 주세요!`,
+    zh: `您好！我是**${hotelName} ${stars}★** AI礼宾助手，24小时为您查询空房、服务价格、优惠活动及在住需求。\n\n请点击下方快捷问题或直接输入您的需求！`
 });
 
 const QUICK_CHIPS_BY_LANG = {
@@ -169,7 +219,8 @@ const I18N_DICT = {
         cancelled_warning: 'Đơn đặt phòng này đã bị hủy. Quý khách vui lòng liên hệ lễ tân để được hỗ trợ.',
         booking_history: 'Lịch sử đặt',
         hotline_call: 'Lễ tân +84 1900 8899',
-        input_placeholder: 'Hỏi phòng trống ngày mai, hóa đơn phòng, Cầu Rồng, đặt xe...',
+        input_placeholder: 'Hỏi phòng trống, giá dịch vụ, hóa đơn...',
+        enter_to_send: 'Nhấn Enter để gửi',
         typing_indicator: 'Trợ lý đang tra cứu số liệu...',
         instant_response: 'Phản hồi tức thì 24/7',
         speak_btn: 'Nghe đọc',
@@ -206,7 +257,7 @@ const I18N_DICT = {
         group_mice_btn: 'Đặt đoàn M.I.C.E',
         maint_ticket_title: (code, room) => `Phiếu Kỹ Thuật ${code} • P.${room}`,
         maint_priority_label: 'Ưu tiên',
-        svc_confirm_title: (room) => `Xác nhận đặt dịch vụ • P.${room}`,
+        svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `Xác nhận đặt dịch vụ • ${room || ''}`.trim() : `Xác nhận đặt dịch vụ • P.${room}`,
         svc_confirm_btn: 'Xác nhận đặt ngay',
         svc_confirm_loading: 'Đang gửi yêu cầu...',
         svc_confirm_done: '✓ Đã xác nhận đặt',
@@ -262,7 +313,8 @@ const I18N_DICT = {
         cancelled_warning: 'This reservation has been cancelled. Please contact concierge for assistance.',
         booking_history: 'My Bookings',
         hotline_call: 'Concierge +84 1900 8899',
-        input_placeholder: 'Ask about tomorrow rooms, live bill, Dragon Bridge, airport car...',
+        input_placeholder: 'Ask about rooms, services, live bill...',
+        enter_to_send: 'Press Enter to send',
         typing_indicator: 'AI Concierge is fetching real-time data...',
         instant_response: 'Instant 24/7 Response',
         speak_btn: 'Listen',
@@ -299,7 +351,7 @@ const I18N_DICT = {
         group_mice_btn: 'Group M.I.C.E',
         maint_ticket_title: (code, room) => `Maintenance Ticket ${code} • Room P.${room}`,
         maint_priority_label: 'Priority',
-        svc_confirm_title: (room) => `Confirm Room Service • P.${room}`,
+        svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `Confirm Service Order • ${room || ''}`.trim() : `Confirm Room Service • P.${room}`,
         svc_confirm_btn: 'Confirm Order Now',
         svc_confirm_loading: 'Submitting order...',
         svc_confirm_done: '✓ Order Confirmed',
@@ -355,7 +407,8 @@ const I18N_DICT = {
         cancelled_warning: '취소된 예약 내역입니다.',
         booking_history: '예약 내역',
         hotline_call: '핫라인 +84 1900 8899',
-        input_placeholder: '내일 객실 요금, 다이닝, 공항 픽업, 예약 상태 질문...',
+        input_placeholder: '객실, 서비스, 실시간 요금 문의...',
+        enter_to_send: 'Enter로 전송',
         typing_indicator: 'AI 컨시어지가 데이터를 조회 중입니다...',
         instant_response: '24시간 연중무휴 즉시 응답',
         speak_btn: '음성 듣기',
@@ -392,7 +445,7 @@ const I18N_DICT = {
         group_mice_btn: '단체 M.I.C.E',
         maint_ticket_title: (code, room) => `시설 점검 접수 ${code} • ${room}호`,
         maint_priority_label: '우선순위',
-        svc_confirm_title: (room) => `객실 서비스 주문 확인 • ${room}호`,
+        svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `서비스 주문 확인 • ${room || ''}`.trim() : `객실 서비스 주문 확인 • ${room}호`,
         svc_confirm_btn: '지금 주문 확정',
         svc_confirm_loading: '요청 전송 중...',
         svc_confirm_done: '✓ 주문 확정 완료',
@@ -448,7 +501,8 @@ const I18N_DICT = {
         cancelled_warning: '该订单已取消。如需咨询请联系前台礼宾部。',
         booking_history: '预订记录',
         hotline_call: '礼宾热线 +84 1900 8899',
-        input_placeholder: '咨询明日房价、特色餐饮、订单查询...',
+        input_placeholder: '咨询空房、服务价格、实时账单...',
+        enter_to_send: '按 Enter 发送',
         typing_indicator: 'AI礼宾专员正在查询最新系统数据...',
         instant_response: '24小时极速即时回复',
         speak_btn: '语音朗读',
@@ -485,7 +539,7 @@ const I18N_DICT = {
         group_mice_btn: '团队 M.I.C.E',
         maint_ticket_title: (code, room) => `工程报修单 ${code} • ${room}号房`,
         maint_priority_label: '优先级',
-        svc_confirm_title: (room) => `确认客房服务订单 • ${room}号房`,
+        svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `确认服务订单 • ${room || ''}`.trim() : `确认客房服务订单 • ${room}号房`,
         svc_confirm_btn: '立即确认下单',
         svc_confirm_loading: '正在提交请求...',
         svc_confirm_done: '✓ 已确认下单',
@@ -765,6 +819,10 @@ export default function AIChatbotWidget() {
     const [actionStates, setActionStates] = useState({});
     const [handoffForms, setHandoffForms] = useState({});
     const [serviceOrderDrafts, setServiceOrderDrafts] = useState({});
+    const [itineraryDayTabs, setItineraryDayTabs] = useState({});
+    const [pendingImage, setPendingImage] = useState(null);
+    const [imageError, setImageError] = useState('');
+    const fileInputRef = useRef(null);
 
     // Khởi tạo lịch sử chat tách riêng theo user.id hoặc guest
     const loadMessagesForKey = (key, langCode = 'vi') => {
@@ -773,6 +831,15 @@ export default function AIChatbotWidget() {
             if (saved) {
                 const parsed = JSON.parse(saved);
                 if (Array.isArray(parsed) && parsed.length > 0) {
+                    if (parsed.length === 1 && String(parsed[0]?.id || '').startsWith('welcome')) {
+                        const savedLang = parsed[0]?.detected_lang || langCode;
+                        return [
+                            {
+                                ...parsed[0],
+                                text: welcomeMessages[savedLang] || welcomeMessages.vi
+                            }
+                        ];
+                    }
                     return parsed;
                 }
             }
@@ -1244,7 +1311,11 @@ export default function AIChatbotWidget() {
 
     useEffect(() => {
         try {
-            const serialized = JSON.stringify(messages.slice(-30));
+            // Bỏ chuỗi dataUrl ảnh base64 khi lưu xuống storage để không đầy bộ nhớ trình duyệt
+            const compactMsgs = messages.slice(-30).map((m) =>
+                m.attached_image_preview ? { ...m, attached_image_preview: null, had_image: true } : m
+            );
+            const serialized = JSON.stringify(compactMsgs);
             sessionStorage.setItem(storageKey, serialized);
             localStorage.setItem(storageKey, serialized);
         } catch (e) {
@@ -1296,9 +1367,26 @@ export default function AIChatbotWidget() {
         }
     };
 
+    const handleSelectChatImage = async (e) => {
+        const file = e.target.files?.[0];
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+        if (!file) return;
+        setImageError('');
+        try {
+            const compressed = await compressImageForChat(file);
+            setPendingImage(compressed);
+        } catch (err) {
+            setImageError(err?.message || 'Không thể tải ảnh lên.');
+        }
+    };
+
     const handleSendMessage = async (textToSend) => {
-        const query = (textToSend || inputValue).trim();
-        if (!query || isLoading) return;
+        const attachment = textToSend ? null : pendingImage;
+        const rawText = (textToSend || inputValue).trim();
+        const query = rawText || (attachment ? 'Nhờ kiểm tra hình ảnh hiện trường tôi vừa gửi giúp tôi' : '');
+        if ((!query && !attachment) || isLoading) return;
 
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
             window.speechSynthesis.cancel();
@@ -1318,12 +1406,18 @@ export default function AIChatbotWidget() {
             id: `user-${Date.now()}`,
             role: 'user',
             text: query,
+            attached_image_preview: attachment?.dataUrl || null,
+            attached_image_name: attachment?.name || null,
             time: userTime
         };
 
         const updatedMessages = [...messages, userMsg];
         setMessages(updatedMessages);
         setInputValue('');
+        if (attachment) {
+            setPendingImage(null);
+            setImageError('');
+        }
         setIsLoading(true);
 
         try {
@@ -1332,7 +1426,13 @@ export default function AIChatbotWidget() {
                 text: m.text
             }));
 
-            const data = await askChatbot(query, history, selectedLang, activeStayInfo?.booking_id || null);
+            const data = await askChatbot(
+                query,
+                history,
+                selectedLang,
+                activeStayInfo?.booking_id || null,
+                attachment ? { base64: attachment.base64, mime: attachment.mime } : null
+            );
 
             const hotlineNum = settings?.hotline || '1900 8899';
             const botTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -1366,6 +1466,8 @@ export default function AIChatbotWidget() {
                 lost_found_info: data?.lost_found_info || null,
                 cancel_eligibility: data?.cancel_eligibility || null,
                 price_estimate: data?.price_estimate || null,
+                room_matchmaker: data?.room_matchmaker || null,
+                travel_itinerary: data?.travel_itinerary || null,
                 pending_action: data?.pending_action || null,
                 suggested_rooms: Array.isArray(data?.suggested_rooms) ? data.suggested_rooms : [],
                 suggested_services: Array.isArray(data?.suggested_services) ? data.suggested_services : [],
@@ -1658,7 +1760,7 @@ export default function AIChatbotWidget() {
             {/* 2. CỬA SỔ CHAT WINDOW SANG TRỌNG DỊU MẮT (Mở/Thu gọn mượt từ góc dưới phải) */}
             {(isOpen || shouldRenderChat) && (
                 <div
-                    className={`fixed z-[9999] flex flex-col bg-white shadow-2xl border border-sky-100 overflow-hidden backdrop-blur-md origin-bottom-right transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] inset-x-0 top-0 h-[100dvh] max-h-[100dvh] rounded-none sm:rounded-2xl sm:inset-auto sm:bottom-20 sm:right-6 sm:w-[410px] sm:h-[550px] sm:max-h-[calc(100vh-6rem)] ${
+                    className={`fixed z-[9999] flex flex-col bg-white shadow-2xl border border-sky-100 overflow-hidden backdrop-blur-md origin-bottom-right transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] inset-x-0 top-0 h-[100dvh] max-h-[100dvh] rounded-none sm:rounded-2xl sm:inset-auto sm:bottom-20 sm:right-6 sm:w-[416px] sm:h-[600px] sm:max-h-[calc(100vh-5.5rem)] ${
                         isChatVisible
                             ? 'opacity-100 scale-100 translate-y-0 pointer-events-auto'
                             : 'opacity-0 scale-95 translate-y-3 pointer-events-none'
@@ -1670,32 +1772,33 @@ export default function AIChatbotWidget() {
                 >
                     {/* A. HEADER TÔNG XANH PASTEL & TRẮNG NGỌC TRAI DỊU MẮT */}
                     <header
-                        className="bg-gradient-to-r from-sky-50/95 via-white to-cyan-50/90 text-slate-800 px-3 sm:px-4 py-2.5 sm:py-3 border-b border-sky-100/90 flex items-center justify-between gap-2 shadow-2xs select-none"
+                        className="bg-gradient-to-r from-sky-50/95 via-white to-cyan-50/90 text-slate-800 px-3.5 py-2.5 border-b border-sky-100/90 flex items-center justify-between gap-2 shadow-2xs select-none"
                         style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0.625rem))' }}
                     >
-                        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
                             <div className="relative flex-shrink-0">
                                 <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-sky-500 via-blue-500 to-cyan-500 p-0.5 shadow-xs">
                                     <div className="w-full h-full rounded-full bg-white flex items-center justify-center text-sky-600">
                                         <Bot className="w-4 h-4" />
                                     </div>
                                 </div>
-                                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"></span>
+                                <span
+                                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white"
+                                    title="Online 24/7"
+                                ></span>
                             </div>
 
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5">
-                                    <h2 className="text-sm font-bold text-slate-800 tracking-tight font-sans m-0 whitespace-nowrap">
+                                    <h2 className="text-sm font-bold text-slate-900 tracking-tight font-sans m-0 whitespace-nowrap">
                                         Trợ Lý AI {starCount}★
                                     </h2>
                                     <span className="hidden sm:inline-block text-[9px] bg-sky-100/80 text-sky-700 border border-sky-200 px-1.5 py-0.2 rounded font-semibold tracking-wider flex-shrink-0 uppercase">
                                         Concierge
                                     </span>
                                 </div>
-                                <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 min-w-0">
-                                    <span className="truncate">{hotelName}</span>
-                                    <span className="text-slate-300 shrink-0">•</span>
-                                    <span className="text-emerald-600 font-medium whitespace-nowrap shrink-0">Online 24/7</span>
+                                <p className="text-[11px] text-slate-500 mt-0.5 truncate" title={hotelName}>
+                                    {hotelName}
                                 </p>
                             </div>
                         </div>
@@ -1705,11 +1808,11 @@ export default function AIChatbotWidget() {
                             <div className="relative">
                                 <button
                                     onClick={() => setShowLangDropdown(!showLangDropdown)}
-                                    className="flex items-center gap-1 px-2.5 min-h-[38px] sm:min-h-0 py-1.5 sm:py-1 rounded-lg text-xs font-semibold bg-white hover:bg-sky-50 text-slate-700 border border-sky-200/80 shadow-2xs transition-all cursor-pointer active:scale-95"
+                                    className="flex items-center gap-1 px-2 min-h-[36px] sm:min-h-0 py-1.5 sm:py-1 rounded-lg text-xs font-semibold bg-white hover:bg-sky-50 text-slate-700 border border-sky-200/80 shadow-2xs transition-all cursor-pointer active:scale-95"
                                     title="Chọn ngôn ngữ / Select language"
                                     aria-label="Chọn ngôn ngữ giao tiếp"
                                 >
-                                    <span className="text-sm leading-none">{SUPPORTED_LANGS.find((l) => l.code === selectedLang)?.flag}</span>
+                                    <Globe className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                                     <span className="font-bold text-[11px] text-sky-700">{selectedLang.toUpperCase()}</span>
                                     <ChevronDown className="w-3 h-3 text-slate-400" />
                                 </button>
@@ -1731,7 +1834,7 @@ export default function AIChatbotWidget() {
                                                 }`}
                                             >
                                                 <span className="flex items-center gap-2">
-                                                    <span>{lang.flag}</span>
+                                                    <span className="inline-block w-5 text-[10px] font-bold text-slate-400">{lang.short}</span>
                                                     <span>{lang.label}</span>
                                                 </span>
                                                 {selectedLang === lang.code && <span className="w-1.5 h-1.5 rounded-full bg-sky-600"></span>}
@@ -1760,51 +1863,53 @@ export default function AIChatbotWidget() {
                         </div>
                     </header>
 
-                    {/* B. THANH ĐẶC QUYỀN KHÁCH ĐANG LƯU TRÚ (IN-HOUSE GUEST CONCIERGE BAR - TÔNG SÁNG) */}
+                    {/* B. THANH ĐẶC QUYỀN KHÁCH ĐANG LƯU TRÚ (IN-HOUSE GUEST CONCIERGE BAR - ĐỒNG BỘ TÔNG SÁNG) */}
                     {activeStayInfo && activeStayInfo.is_checked_in && (
-                        <div className="bg-amber-50/90 border-b border-amber-200/80 px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-800">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
-                                {activeStaysList.length > 1 ? (
-                                    <div className="flex items-center gap-1.5 min-w-0">
-                                        <select
-                                            aria-label="Chọn phòng đang lưu trú"
-                                            value={String(activeStayInfo.booking_id || activeStayInfo.booking_code || '')}
-                                            onChange={(e) => {
-                                                const picked = activeStaysList.find(
-                                                    (s) => String(s.booking_id || s.booking_code) === e.target.value
-                                                );
-                                                if (picked) {
-                                                    setActiveStayInfo(picked);
-                                                }
-                                            }}
-                                            className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 text-amber-950 text-[11px] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-amber-400 max-w-[180px] truncate"
-                                        >
-                                            {activeStaysList.map((st) => (
-                                                <option
-                                                    key={st.booking_id || st.booking_code}
-                                                    value={String(st.booking_id || st.booking_code)}
-                                                >
-                                                    P.{st.room_number} • #{st.booking_code}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <span className="text-[10px] font-bold text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded-md border border-amber-200 whitespace-nowrap shrink-0">
-                                            {activeStaysList.length} phòng
+                        <div className="bg-slate-50/95 border-b border-slate-200/80 px-3.5 py-2 space-y-1.5 text-[11px] text-slate-800">
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+                                    {activeStaysList.length > 1 ? (
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            <select
+                                                aria-label="Chọn phòng đang lưu trú"
+                                                value={String(activeStayInfo.booking_id || activeStayInfo.booking_code || '')}
+                                                onChange={(e) => {
+                                                    const picked = activeStaysList.find(
+                                                        (s) => String(s.booking_id || s.booking_code) === e.target.value
+                                                    );
+                                                    if (picked) {
+                                                        setActiveStayInfo(picked);
+                                                    }
+                                                }}
+                                                className="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-slate-800 text-[11px] font-bold cursor-pointer focus:outline-none focus:ring-1 focus:ring-sky-400 max-w-[180px] truncate"
+                                            >
+                                                {activeStaysList.map((st) => (
+                                                    <option
+                                                        key={st.booking_id || st.booking_code}
+                                                        value={String(st.booking_id || st.booking_code)}
+                                                    >
+                                                        P.{st.room_number} • #{st.booking_code}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <span className="text-[10px] font-bold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded-md border border-sky-200/80 whitespace-nowrap shrink-0">
+                                                {activeStaysList.length} phòng
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <span className="font-semibold text-slate-700 truncate">
+                                            {currentDict.inhouse_badge(activeStayInfo.room_number)}
                                         </span>
-                                    </div>
-                                ) : (
-                                    <span className="font-semibold text-amber-900 truncate">
-                                        {currentDict.inhouse_badge(activeStayInfo.room_number)}
-                                    </span>
-                                )}
+                                    )}
+                                </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 flex-shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                     type="button"
                                     disabled={isLoading}
                                     onClick={() => handleSendMessage(currentDict.folio_query)}
-                                    className="px-2.5 py-1.5 sm:py-0.5 min-h-[32px] sm:min-h-0 rounded-lg bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-[11px] sm:text-[10px] font-semibold cursor-pointer transition disabled:opacity-50"
+                                    className="px-2.5 py-1.5 sm:py-1 min-h-[32px] sm:min-h-0 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200/90 text-[11px] sm:text-[10.5px] font-semibold cursor-pointer transition disabled:opacity-50"
                                 >
                                     {currentDict.btn_folio}
                                 </button>
@@ -1812,7 +1917,7 @@ export default function AIChatbotWidget() {
                                     type="button"
                                     disabled={isLoading}
                                     onClick={() => handleSendMessage(currentDict.clean_query)}
-                                    className="px-2.5 py-1.5 sm:py-0.5 min-h-[32px] sm:min-h-0 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] sm:text-[10px] font-medium cursor-pointer transition disabled:opacity-50"
+                                    className="px-2.5 py-1.5 sm:py-1 min-h-[32px] sm:min-h-0 rounded-lg bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 hover:border-sky-200 text-[11px] sm:text-[10.5px] font-medium cursor-pointer transition disabled:opacity-50"
                                 >
                                     {currentDict.btn_clean}
                                 </button>
@@ -1820,7 +1925,7 @@ export default function AIChatbotWidget() {
                                     type="button"
                                     disabled={isLoading}
                                     onClick={() => handleSendMessage(currentDict.issue_query)}
-                                    className="px-2.5 py-1.5 sm:py-0.5 min-h-[32px] sm:min-h-0 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[11px] sm:text-[10px] font-medium cursor-pointer transition disabled:opacity-50"
+                                    className="px-2.5 py-1.5 sm:py-1 min-h-[32px] sm:min-h-0 rounded-lg bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 hover:border-sky-200 text-[11px] sm:text-[10.5px] font-medium cursor-pointer transition disabled:opacity-50"
                                 >
                                     {currentDict.btn_issue}
                                 </button>
@@ -1828,7 +1933,7 @@ export default function AIChatbotWidget() {
                                     type="button"
                                     disabled={isLoading}
                                     onClick={() => handleSendMessage(currentDict.lost_found_query)}
-                                    className="px-2.5 py-1.5 sm:py-0.5 min-h-[32px] sm:min-h-0 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-[11px] sm:text-[10px] font-medium cursor-pointer transition disabled:opacity-50"
+                                    className="px-2.5 py-1.5 sm:py-1 min-h-[32px] sm:min-h-0 rounded-lg bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 hover:border-sky-200 text-[11px] sm:text-[10.5px] font-medium cursor-pointer transition disabled:opacity-50"
                                 >
                                     {currentDict.btn_lost_found}
                                 </button>
@@ -1863,7 +1968,7 @@ export default function AIChatbotWidget() {
                     {/* C. KHUNG HIỂN THỊ TIN NHẮN (MESSAGES STREAM) */}
                     <div
                         ref={chatContainerRef}
-                        className="flex-1 p-3.5 overflow-y-auto overflow-x-hidden space-y-3.5 bg-gradient-to-b from-slate-50/50 to-white overscroll-contain"
+                        className="chatbot-scrollbar flex-1 p-3.5 overflow-y-auto overflow-x-hidden space-y-3 bg-gradient-to-b from-slate-50/50 to-white overscroll-contain"
                         tabIndex={0}
                         aria-label="Danh sách tin nhắn cuộc trò chuyện"
                     >
@@ -1872,8 +1977,9 @@ export default function AIChatbotWidget() {
                             const hasRooms = isBot && Array.isArray(msg.suggested_rooms) && msg.suggested_rooms.length > 0;
                             const hasServices = isBot && Array.isArray(msg.suggested_services) && msg.suggested_services.length > 0;
                             const hasBookings = isBot && Array.isArray(msg.tracked_bookings) && msg.tracked_bookings.length > 0;
+                            const hasRichCard = isBot && Boolean(msg.room_matchmaker || msg.travel_itinerary);
                             const isWelcome = isBot && msg.id.startsWith('welcome');
-                            const hasSuggestions = hasRooms || hasServices || hasBookings || isWelcome;
+                            const hasSuggestions = hasRooms || hasServices || hasBookings || hasRichCard || isWelcome;
 
                             const msgLang = msg.detected_lang || selectedLang || 'vi';
                             const dict = I18N_DICT[msgLang] || I18N_DICT.vi;
@@ -1900,18 +2006,33 @@ export default function AIChatbotWidget() {
                                         }`}
                                     >
                                         <div className="leading-relaxed">
+                                            {!isBot && msg.attached_image_preview && (
+                                                <div className="mb-2 overflow-hidden rounded-xl border border-white/25 bg-slate-900/20">
+                                                    <img
+                                                        src={msg.attached_image_preview}
+                                                        alt={msg.attached_image_name || 'Ảnh đính kèm'}
+                                                        className="max-h-40 w-full object-cover"
+                                                    />
+                                                </div>
+                                            )}
+                                            {!isBot && !msg.attached_image_preview && msg.had_image && (
+                                                <div className="mb-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 text-[10px] font-medium">
+                                                    <ImagePlus className="w-3 h-3" />
+                                                    <span>Đã gửi kèm ảnh hiện trường</span>
+                                                </div>
+                                            )}
                                             {isBot ? renderFormattedContent(msg.text) : <div className="whitespace-pre-wrap">{msg.text}</div>}
                                         </div>
 
                                         {/* 1. CÁC GỢI Ý HỎI NHANH 1 CHẠM NẰM TRONG BONG BÓNG CHÀO MỪNG */}
                                         {isWelcome && (
-                                            <div className="mt-3 pt-2.5 border-t border-amber-100/90 space-y-2">
-                                                <div className="text-[11px] font-bold text-amber-900 flex flex-wrap items-center justify-between gap-1.5">
+                                            <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2">
+                                                <div className="text-[11px] font-bold text-slate-700 flex flex-wrap items-center justify-between gap-1.5">
                                                     <span className="flex items-center gap-1.5">
-                                                        <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                                                        <Sparkles className="w-3.5 h-3.5 text-sky-600" />
                                                         {dict.quick_title}
                                                     </span>
-                                                    <span className="text-[9px] text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded font-normal">
+                                                    <span className="text-[9px] text-sky-700 bg-sky-50 border border-sky-200/80 px-1.5 py-0.2 rounded font-medium">
                                                         {selectedLang === 'vi' ? 'Quy đổi USD/KRW/CNY' : 'Auto USD/KRW/CNY'}
                                                     </span>
                                                 </div>
@@ -1923,16 +2044,38 @@ export default function AIChatbotWidget() {
                                                                 key={chip.id}
                                                                 onClick={() => handleSendMessage(chip.query)}
                                                                 disabled={isLoading}
-                                                                className="flex items-center gap-2 text-left text-[11px] p-2 sm:p-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100/90 border border-amber-200/90 text-slate-800 font-medium transition-all shadow-2xs hover:shadow-xs cursor-pointer active:scale-95 disabled:opacity-50 group"
+                                                                className="flex items-center gap-2 text-left text-[11px] px-2.5 py-2 rounded-xl bg-slate-50/80 hover:bg-sky-50 border border-slate-200/80 hover:border-sky-200 text-slate-700 hover:text-sky-800 font-medium transition-all cursor-pointer active:scale-95 disabled:opacity-50 group"
                                                             >
-                                                                <span className="w-5 h-5 rounded-lg bg-amber-100/90 text-amber-800 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                                                                    <ChipIcon className="w-3.5 h-3.5 text-amber-700" />
+                                                                <span className="w-5 h-5 rounded-lg bg-sky-50 text-sky-600 group-hover:bg-sky-100 flex items-center justify-center shrink-0 transition-colors">
+                                                                    <ChipIcon className="w-3.5 h-3.5" />
                                                                 </span>
                                                                 <span className="truncate">{chip.label}</span>
                                                             </button>
                                                         );
                                                     })}
                                                 </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleSendMessage(
+                                                            selectedLang === 'en'
+                                                                ? 'Compare rooms under $100/night for a couple with ocean view'
+                                                                : 'Tư vấn & so sánh phòng view biển dưới 2 triệu cho 2 người'
+                                                        )
+                                                    }
+                                                    disabled={isLoading}
+                                                    className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50/80 hover:bg-sky-100/80 border border-sky-200/80 text-[11px] font-semibold text-sky-800 transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-50"
+                                                >
+                                                    <span className="flex items-center gap-1.5 truncate">
+                                                        <Scale className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                                        <span className="truncate">
+                                                            {selectedLang === 'en'
+                                                                ? 'AI Room Matchmaker & Side-by-Side Comparison'
+                                                                : 'Tư vấn chọn & so sánh phòng theo ngân sách'}
+                                                        </span>
+                                                    </span>
+                                                    <span className="text-[10px] font-bold text-sky-600 shrink-0">AI →</span>
+                                                </button>
                                             </div>
                                         )}
 
@@ -2111,20 +2254,264 @@ export default function AIChatbotWidget() {
                                             </div>
                                         )}
 
-                                        {/* 2B. THẺ XÁC NHẬN PHIẾU BẢO TRÌ KỸ THUẬT */}
+                                        {/* 2B. THẺ XÁC NHẬN PHIẾU BẢO TRÌ KỸ THUẬT (HỖ TRỢ ẢNH HIỆN TRƯỜNG & AI VISION) */}
                                         {msg.maintenance_ticket && (
-                                            <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50/90 border border-amber-300/80 text-[11px] text-amber-950 flex items-start gap-2">
-                                                <Wrench className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" />
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="font-bold">
-                                                        {dict.maint_ticket_title(msg.maintenance_ticket.ticket_code, msg.maintenance_ticket.room_number)}
-                                                    </div>
-                                                    <div className="text-[10.5px] text-amber-800">
-                                                        {msg.maintenance_ticket.equipment_name} ({dict.maint_priority_label}: {msg.maintenance_ticket.priority})
+                                            <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50/90 border border-amber-300/80 text-[11px] text-amber-950 space-y-2">
+                                                <div className="flex items-start gap-2">
+                                                    <Wrench className="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5" />
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-bold">
+                                                            {dict.maint_ticket_title(msg.maintenance_ticket.ticket_code, msg.maintenance_ticket.room_number)}
+                                                        </div>
+                                                        <div className="text-[10.5px] text-amber-800">
+                                                            {msg.maintenance_ticket.equipment_name} ({dict.maint_priority_label}: {msg.maintenance_ticket.priority})
+                                                        </div>
+                                                        {msg.maintenance_ticket.vision_summary && (
+                                                            <div className="text-[10.5px] text-slate-700 mt-1 bg-white/80 px-2 py-1 rounded-lg border border-amber-200/70">
+                                                                <strong className="text-sky-700">AI Vision:</strong> {msg.maintenance_ticket.vision_summary}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
+                                                {msg.maintenance_ticket.has_photo && (
+                                                    <div className="flex items-center gap-2 pt-1.5 border-t border-amber-200/70">
+                                                        {msg.maintenance_ticket.image_url && (
+                                                            <img
+                                                                src={msg.maintenance_ticket.image_url}
+                                                                alt="Ảnh hiện trường sự cố"
+                                                                className="w-12 h-12 rounded-lg object-cover border border-amber-200 shrink-0"
+                                                            />
+                                                        )}
+                                                        <div className="text-[10.5px] text-emerald-800 font-semibold flex items-center gap-1">
+                                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                            <span>Đã đính kèm ảnh hiện trường cho Kỹ thuật viên</span>
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
+
+                                        {/* 2B-5. THẺ AI ROOM MATCHMAKER & SO SÁNH NHANH 2 HẠNG PHÒNG */}
+                                        {msg.room_matchmaker && Array.isArray(msg.room_matchmaker.comparison) && msg.room_matchmaker.comparison.length > 0 && (() => {
+                                            const mm = msg.room_matchmaker;
+                                            return (
+                                                <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-2.5">
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                                                            <Scale className="w-3.5 h-3.5 text-sky-600" />
+                                                            <span>AI Matchmaker &amp; So Sánh Nhanh</span>
+                                                        </span>
+                                                        <span className="text-[10px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-full truncate max-w-full">
+                                                            {mm.criteria_summary}
+                                                        </span>
+                                                    </div>
+
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                        {mm.comparison.map((room, rIdx) => {
+                                                            const isBest = rIdx === 0;
+                                                            const isAvail = (room.available_count || 0) > 0;
+                                                            return (
+                                                                <div
+                                                                    key={room.id || rIdx}
+                                                                    className={`rounded-xl border overflow-hidden flex flex-col justify-between transition-all ${
+                                                                        isBest
+                                                                            ? 'bg-sky-50/40 border-sky-300 shadow-xs'
+                                                                            : 'bg-white border-slate-200'
+                                                                    }`}
+                                                                >
+                                                                    <div>
+                                                                        <div className="relative h-24 w-full bg-slate-100 overflow-hidden">
+                                                                            <img
+                                                                                src={room.image_url}
+                                                                                alt={room.name}
+                                                                                loading="lazy"
+                                                                                className="w-full h-full object-cover"
+                                                                            />
+                                                                            <span
+                                                                                className={`absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold shadow-xs ${
+                                                                                    isBest
+                                                                                        ? 'bg-sky-600 text-white'
+                                                                                        : 'bg-slate-900/75 text-white'
+                                                                                }`}
+                                                                            >
+                                                                                {isBest ? `Phù hợp nhất • ${room.match_score}%` : `Khớp ${room.match_score}%`}
+                                                                            </span>
+                                                                        </div>
+
+                                                                        <div className="p-2.5 space-y-1.5">
+                                                                            <div>
+                                                                                <h4 className="font-bold text-slate-900 text-xs truncate" title={room.name}>
+                                                                                    {room.name}
+                                                                                </h4>
+                                                                                <div className="text-xs font-extrabold text-sky-700 mt-0.5">
+                                                                                    {room.price_formatted}
+                                                                                    <span className="text-[9.5px] font-normal text-slate-500">{dict.per_night}</span>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="grid grid-cols-2 gap-1 text-[10px] text-slate-600 bg-slate-50/90 rounded-lg p-1.5 border border-slate-100">
+                                                                                <span>• {Math.round(room.size || 0)}m²</span>
+                                                                                <span>• {room.capacity} khách</span>
+                                                                                <span className="col-span-2 truncate">• {room.bed_type || 'Giường tiêu chuẩn'}</span>
+                                                                            </div>
+
+                                                                            {Array.isArray(room.reasons) && room.reasons.length > 0 && (
+                                                                                <div className="space-y-0.5">
+                                                                                    {room.reasons.slice(0, 2).map((rs, i) => (
+                                                                                        <div key={i} className="text-[10px] text-emerald-700 flex items-start gap-1 leading-snug">
+                                                                                            <Check className="w-3 h-3 shrink-0 mt-0.5 text-emerald-600" />
+                                                                                            <span>{rs}</span>
+                                                                                        </div>
+                                                                                    ))}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+
+                                                                    <div className="px-2.5 pb-2.5 pt-1 flex items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setIsOpen(false);
+                                                                                navigate(`/rooms/${room.id}`);
+                                                                            }}
+                                                                            className="flex-1 py-1.5 px-1.5 text-[10px] font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                                                                        >
+                                                                            {dict.view_details}
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={!isAvail}
+                                                                            onClick={() => {
+                                                                                if (!isAvail) return;
+                                                                                setIsOpen(false);
+                                                                                const qs =
+                                                                                    mm.check_in && mm.check_out
+                                                                                        ? `?checkIn=${encodeURIComponent(mm.check_in)}&checkOut=${encodeURIComponent(mm.check_out)}`
+                                                                                        : '';
+                                                                                navigate(`/checkout/${room.id}${qs}`, {
+                                                                                    state: { checkInDate: mm.check_in, checkOutDate: mm.check_out }
+                                                                                });
+                                                                            }}
+                                                                            className={`flex-1 py-1.5 px-1.5 text-[10px] font-bold rounded-lg transition-all cursor-pointer ${
+                                                                                isAvail
+                                                                                    ? 'bg-sky-600 hover:bg-sky-700 text-white active:scale-95'
+                                                                                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                                                            }`}
+                                                                        >
+                                                                            {isAvail ? dict.book_now : dict.sold_out}
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {/* 2B-6. THẺ LỊCH TRÌNH ĐÀ NẴNG CÁ NHÂN HÓA + 1-TAP ĐẶT DỊCH VỤ */}
+                                        {msg.travel_itinerary && Array.isArray(msg.travel_itinerary.days) && msg.travel_itinerary.days.length > 0 && (() => {
+                                            const itin = msg.travel_itinerary;
+                                            const activeDayIdx = Math.min(itineraryDayTabs[msg.id] ?? 0, itin.days.length - 1);
+                                            const activeDay = itin.days[activeDayIdx];
+                                            return (
+                                                <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-2.5">
+                                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                                        <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                                                            <MapPin className="w-3.5 h-3.5 text-sky-600" />
+                                                            <span>{itin.title}</span>
+                                                        </span>
+                                                        {itin.is_from_booking && (
+                                                            <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                                                                Theo lịch đặt phòng
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Tabs chọn từng ngày */}
+                                                    <div className="flex items-center gap-1 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
+                                                        {itin.days.map((day, dIdx) => {
+                                                            const isActive = dIdx === activeDayIdx;
+                                                            return (
+                                                                <button
+                                                                    key={day.day_number}
+                                                                    type="button"
+                                                                    onClick={() => setItineraryDayTabs((prev) => ({ ...prev, [msg.id]: dIdx }))}
+                                                                    className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1 border ${
+                                                                        isActive
+                                                                            ? 'bg-sky-600 text-white border-sky-600 shadow-2xs'
+                                                                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-sky-50 hover:text-sky-700'
+                                                                    }`}
+                                                                >
+                                                                    <span>Ngày {day.day_number} ({day.date_display})</span>
+                                                                    {day.is_weekend && (
+                                                                        <span
+                                                                            className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-amber-300' : 'bg-amber-500'}`}
+                                                                            title="Cuối tuần có Cầu Rồng phun lửa 21:00"
+                                                                        />
+                                                                    )}
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+
+                                                    {/* Nội dung chi tiết của ngày đang chọn */}
+                                                    {activeDay && (
+                                                        <div className="rounded-xl border border-slate-200/90 bg-slate-50/50 p-2.5 space-y-2">
+                                                            <div className="text-[10.5px] font-bold text-sky-800 flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/70">
+                                                                <span className="truncate">{activeDay.weekday_label} • {activeDay.theme}</span>
+                                                            </div>
+                                                            <div className="space-y-2">
+                                                                {activeDay.slots.map((slot, sIdx) => (
+                                                                    <div key={sIdx} className="bg-white rounded-lg p-2 border border-slate-100 space-y-1">
+                                                                        <div className="flex items-center justify-between gap-1.5">
+                                                                            <span className="text-[10px] font-bold text-sky-600 font-mono">{slot.time}</span>
+                                                                            {slot.highlight_badge && (
+                                                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                                                                                    {slot.highlight_badge}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                        <div className="text-[11px] font-bold text-slate-800">{slot.title}</div>
+                                                                        <div className="text-[10.5px] text-slate-500 leading-snug">{slot.detail}</div>
+
+                                                                        {slot.upsell_service && (
+                                                                            <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                                                                                <div className="min-w-0">
+                                                                                    <div className="text-[10px] font-bold text-slate-800 truncate">
+                                                                                        {slot.upsell_service.name}
+                                                                                    </div>
+                                                                                    <div className="text-[9.5px] font-semibold text-sky-700">
+                                                                                        {slot.upsell_service.price_formatted}
+                                                                                    </div>
+                                                                                </div>
+                                                                                <button
+                                                                                    type="button"
+                                                                                    disabled={isLoading}
+                                                                                    onClick={() => {
+                                                                                        const svc = slot.upsell_service;
+                                                                                        if (activeStayInfo?.is_checked_in || (userId && svc.kind === 'transport')) {
+                                                                                            handleSendMessage(`Đặt ${svc.name} giúp tôi`);
+                                                                                        } else {
+                                                                                            setIsOpen(false);
+                                                                                            navigate(`/services?serviceId=${encodeURIComponent(svc.id)}&q=${encodeURIComponent(svc.name)}`);
+                                                                                        }
+                                                                                    }}
+                                                                                    className="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[10px] font-bold whitespace-nowrap cursor-pointer active:scale-95 transition"
+                                                                                >
+                                                                                    Đặt dịch vụ →
+                                                                                </button>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
 
                                         {/* 2B-2. THẺ ĐỒ THẤT LẠC (LOST & FOUND) */}
                                         {msg.lost_found_info && (
@@ -2756,14 +3143,14 @@ export default function AIChatbotWidget() {
                         {/* Hiệu ứng đang soạn tin nhắn (Typing indicator) */}
                         {isLoading && (
                             <div className="flex items-start gap-2.5">
-                                <div className="w-7 h-7 rounded-full bg-amber-100 border border-amber-300 text-amber-800 flex-shrink-0 flex items-center justify-center text-xs shadow-xs mt-0.5">
+                                <div className="w-7 h-7 rounded-full bg-sky-50 border border-sky-200 text-sky-600 flex-shrink-0 flex items-center justify-center text-xs shadow-2xs mt-0.5">
                                     <Bot className="w-4 h-4" />
                                 </div>
                                 <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-xs px-4 py-3 shadow-xs">
                                     <div className="flex items-center gap-1.5">
-                                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style={{ animationDelay: '0ms' }} />
-                                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style={{ animationDelay: '150ms' }} />
-                                        <span className="w-2 h-2 rounded-full bg-amber-500 animate-bounce" style={{ animationDelay: '300ms' }} />
+                                        <span className="w-2 h-2 rounded-full bg-sky-500 animate-bounce" style={{ animationDelay: '0ms' }} />
+                                        <span className="w-2 h-2 rounded-full bg-sky-500 animate-bounce" style={{ animationDelay: '150ms' }} />
+                                        <span className="w-2 h-2 rounded-full bg-sky-500 animate-bounce" style={{ animationDelay: '300ms' }} />
                                         <span className="text-xs text-slate-500 ml-2 italic">{currentDict.typing_indicator}</span>
                                     </div>
                                 </div>
@@ -2824,18 +3211,86 @@ export default function AIChatbotWidget() {
                         </div>
                     )}
 
+                    {imageError && (
+                        <div className="px-3 py-1.5 bg-rose-50 border-t border-rose-200 text-rose-600 text-[11px] flex items-center justify-between gap-1.5">
+                            <span className="flex items-center gap-1.5">
+                                <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+                                <span>{imageError}</span>
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setImageError('')}
+                                className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                                aria-label="Đóng thông báo lỗi ảnh"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    )}
+
+                    {/* PREVIEW ẢNH HIỆN TRƯỜNG ĐÍNH KÈM (AI VISION / BÁO SỰ CỐ) */}
+                    {pendingImage && (
+                        <div className="px-3 py-2 bg-sky-50/80 border-t border-sky-200/80 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <img
+                                    src={pendingImage.dataUrl}
+                                    alt={pendingImage.name}
+                                    className="w-10 h-10 rounded-lg object-cover border border-sky-200 shrink-0"
+                                />
+                                <div className="min-w-0">
+                                    <div className="text-[11px] font-bold text-slate-800 truncate">{pendingImage.name}</div>
+                                    <div className="text-[10px] text-sky-700 font-medium">
+                                        Sẵn sàng gửi kèm ảnh cho AI Vision / Kỹ thuật
+                                    </div>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPendingImage(null)}
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 hover:text-rose-600 hover:bg-white transition cursor-pointer shrink-0"
+                                title="Xóa ảnh đính kèm"
+                                aria-label="Xóa ảnh đính kèm"
+                            >
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+                    )}
+
                     {/* E. KHUNG NHẬP CÂU HỎI (INPUT AREA) */}
                     <div
                         className="p-3 bg-white border-t border-slate-200"
                         style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))' }}
                     >
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handleSelectChatImage}
+                            className="hidden"
+                        />
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
                                 handleSendMessage();
                             }}
-                            className="flex items-center gap-2"
+                            className="flex items-center gap-1.5"
                         >
+                            {/* Nút đính kèm ảnh chụp sự cố / đồ vật (AI Vision) */}
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={isLoading}
+                                className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 rounded-xl font-medium transition-all duration-200 cursor-pointer flex items-center justify-center ${
+                                    pendingImage
+                                        ? 'bg-sky-600 text-white shadow-xs'
+                                        : 'bg-slate-50 hover:bg-sky-50 text-slate-600 hover:text-sky-700 border border-slate-200 hover:border-sky-200 active:scale-95'
+                                }`}
+                                title="Đính kèm ảnh chụp sự cố / đồ thất lạc (AI Vision)"
+                                aria-label="Đính kèm ảnh"
+                            >
+                                <ImagePlus className="w-4 h-4" />
+                            </button>
+
                             <input
                                 ref={inputRef}
                                 type="text"
@@ -2844,7 +3299,7 @@ export default function AIChatbotWidget() {
                                 onKeyDown={handleKeyDown}
                                 placeholder={currentDict.input_placeholder}
                                 disabled={isLoading}
-                                className="flex-1 bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 focus:bg-white transition-all disabled:opacity-50"
+                                className="flex-1 min-w-0 bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 focus:bg-white transition-all disabled:opacity-50"
                             />
 
                             {/* Nút Micro thu âm câu hỏi bằng giọng nói (Voice AI) */}
@@ -2870,9 +3325,9 @@ export default function AIChatbotWidget() {
 
                             <button
                                 type="submit"
-                                disabled={!inputValue.trim() || isLoading}
+                                disabled={(!inputValue.trim() && !pendingImage) || isLoading}
                                 className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 rounded-xl font-medium transition-all duration-200 cursor-pointer flex items-center justify-center ${
-                                    inputValue.trim() && !isLoading
+                                    (inputValue.trim() || pendingImage) && !isLoading
                                         ? 'bg-gradient-to-r from-sky-600 to-blue-700 hover:from-sky-700 hover:to-blue-800 text-white shadow-xs active:scale-95 border border-sky-500'
                                         : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                                 }`}
@@ -2883,8 +3338,8 @@ export default function AIChatbotWidget() {
                             </button>
                         </form>
 
-                        <div className="flex items-center justify-between text-[10px] text-slate-400 mt-2 px-1">
-                            <span>{hotelName} {starCount}-Star Resort</span>
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1.5 px-1">
+                            <span>{currentDict.enter_to_send}</span>
                             <span className="flex items-center gap-1">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                                 {currentDict.instant_response}

@@ -2046,6 +2046,235 @@ class GroupBookingCancellationTests(APITestCase):
         self.assertEqual(total_paid_sub, 180000.0)
 
 
+class ChatbotRegressionFixesTests(APITestCase):
+    """Kiểm thử hồi quy cho 4 lỗi đã khắc phục của Trợ lý AI Concierge."""
+
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.now = timezone.now()
+        self.guest = User.objects.create_user(
+            username='cb_fix_guest',
+            email='cbfix@example.com',
+            password='Password123!',
+            phone_number='0905112233',
+            role='guest',
+        )
+        self.cat_deluxe = RoomCategory.objects.create(
+            name='Deluxe Ocean View',
+            slug='cb-deluxe-ocean',
+            base_price=Decimal('1500000'),
+            capacity=2,
+            size=35,
+        )
+        Room.objects.create(room_number='701', floor=7, category=self.cat_deluxe, status='available')
+        self.promo = Promotion.objects.create(
+            code='DANANG20',
+            name='Ưu đãi Đà Nẵng 20%',
+            discount_type='percentage',
+            discount_value=Decimal('20'),
+            valid_from=self.now - timedelta(days=1),
+            valid_to=self.now + timedelta(days=30),
+            usage_limit=50,
+            used_count=1,
+            min_order_value=Decimal('1000000'),
+            max_discount_amount=Decimal('500000'),
+            is_active=True,
+        )
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_promo_chip_does_not_treat_word_voucher_as_code(self):
+        resp = self.client.post(
+            '/api/chatbot/ask/',
+            {
+                'message': 'Khách sạn đang có những mã giảm giá Voucher và ưu đãi thẻ thành viên VIP nào?',
+                'lang': 'vi',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        reply = resp.json().get('reply', '')
+        self.assertNotIn('không tồn tại', reply)
+        self.assertIn('DANANG20', reply)
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_mice_vat_chip_returns_corporate_policy(self):
+        resp = self.client.post(
+            '/api/chatbot/ask/',
+            {
+                'message': 'Cho tôi hỏi chính sách đặt phòng đoàn M.I.C.E, chiết khấu công ty và xuất hóa đơn VAT',
+                'lang': 'vi',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        reply = resp.json().get('reply', '')
+        self.assertIn('M.I.C.E', reply)
+        self.assertIn('VAT', reply)
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_price_estimate_respects_explicit_nights_without_date(self):
+        resp = self.client.post(
+            '/api/chatbot/ask/',
+            {
+                'message': 'Ước tính giá phòng Deluxe Ocean View 2 đêm áp mã DANANG20',
+                'lang': 'vi',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        pe = resp.json().get('price_estimate')
+        self.assertIsNotNone(pe)
+        self.assertEqual(pe['nights'], 2)
+        self.assertEqual(pe['subtotal'], 3000000)
+        self.assertEqual(pe['promo_discount'], 500000)
+
+    def test_pre_checkin_transport_confirm_message_has_no_duplicate_room_prefix(self):
+        from ..services.models import ServiceCategory, ServiceItem
+
+        car_cat = ServiceCategory.objects.create(name='Xe Đưa Đón Sân Bay & Tham Quan')
+        car_svc = ServiceItem.objects.create(
+            category=car_cat,
+            name='Xe Limousine Đón Sân Bay',
+            price=Decimal('450000'),
+            is_active=True,
+        )
+        bk = Booking.objects.create(
+            guest=self.guest,
+            category=self.cat_deluxe,
+            identity_card='048200009999',
+            check_in_date=self.today + timedelta(days=3),
+            check_out_date=self.today + timedelta(days=5),
+            total_amount=Decimal('3000000'),
+            status='confirmed',
+        )
+        self.client.force_authenticate(user=self.guest)
+        resp = self.client.post(
+            '/api/chatbot/confirm-action/',
+            {
+                'action_type': 'create_service_request',
+                'lang': 'vi',
+                'booking_id': bk.id,
+                'booking_code': bk.booking_code,
+                'service_id': car_svc.id,
+                'quantity': 1,
+                'note': 'Đón chuyến VN123',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 201)
+        msg = resp.json().get('message', '')
+        self.assertNotIn('Phòng Đơn', msg)
+        self.assertIn(f'cho đơn #{bk.booking_code}', msg)
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_ai_room_matchmaker_and_comparison_card(self):
+        from ..rooms.models import Amenity
+
+        am_sea = Amenity.objects.create(name='View biển Mỹ Khê')
+        am_bal = Amenity.objects.create(name='Ban công riêng')
+        self.cat_deluxe.amenities.add(am_sea, am_bal)
+
+        cat_suite = RoomCategory.objects.create(
+            name='Executive Suite',
+            slug='cb-exec-suite',
+            base_price=Decimal('3500000'),
+            capacity=4,
+            size=65,
+        )
+        Room.objects.create(room_number='801', floor=8, category=cat_suite, status='available')
+
+        resp = self.client.post(
+            '/api/chatbot/ask/',
+            {
+                'message': 'Tư vấn & so sánh phòng view biển dưới 2 triệu cho 2 người',
+                'lang': 'vi',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        mm = data.get('room_matchmaker')
+        self.assertIsNotNone(mm)
+        self.assertEqual(mm['top_pick']['name'], 'Deluxe Ocean View')
+        self.assertEqual(len(mm['comparison']), 2)
+        self.assertGreaterEqual(mm['top_pick']['match_score'], mm['comparison'][1]['match_score'])
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_personalized_travel_itinerary_with_service_upsell(self):
+        from ..services.models import ServiceCategory, ServiceItem
+
+        spa_cat = ServiceCategory.objects.create(name='Ocean Spa & Thư giãn')
+        car_cat = ServiceCategory.objects.create(name='Xe Đưa Đón Sân Bay')
+        ServiceItem.objects.create(category=spa_cat, name='Massage Toàn Thân 60 phút', price=Decimal('550000'), is_active=True)
+        ServiceItem.objects.create(category=car_cat, name='Xe Limousine Đón Sân Bay', price=Decimal('450000'), is_active=True)
+
+        resp = self.client.post(
+            '/api/chatbot/ask/',
+            {
+                'message': 'Lập lịch trình du lịch Đà Nẵng 3 ngày 2 đêm giúp tôi',
+                'lang': 'vi',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        itin = resp.json().get('travel_itinerary')
+        self.assertIsNotNone(itin)
+        self.assertEqual(itin['num_days'], 3)
+        self.assertEqual(len(itin['days']), 3)
+        all_upsells = [
+            slot['upsell_service']['name']
+            for day in itin['days']
+            for slot in day['slots']
+            if slot.get('upsell_service')
+        ]
+        self.assertIn('Xe Limousine Đón Sân Bay', all_upsells)
+        self.assertIn('Massage Toàn Thân 60 phút', all_upsells)
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_multimodal_photo_upload_attaches_to_maintenance_ticket(self):
+        import base64
+        from ..rooms.models import MaintenanceTicket
+
+        room_702 = Room.objects.create(room_number='702', floor=7, category=self.cat_deluxe, status='occupied')
+        Booking.objects.create(
+            guest=self.guest,
+            category=self.cat_deluxe,
+            room=room_702,
+            identity_card='048200008888',
+            check_in_date=self.today,
+            check_out_date=self.today + timedelta(days=2),
+            total_amount=Decimal('3000000'),
+            status='checked_in',
+        )
+        # 1x1 pixel valid PNG
+        tiny_png = base64.b64encode(
+            b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde'
+            b'\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82'
+        ).decode('ascii')
+
+        self.client.force_authenticate(user=self.guest)
+        resp = self.client.post(
+            '/api/chatbot/ask/',
+            {
+                'message': 'Điều hòa phòng tôi bị rò nước, gửi kèm ảnh nhờ kỹ thuật kiểm tra',
+                'lang': 'vi',
+                'image_base64': f'data:image/png;base64,{tiny_png}',
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, 200)
+        mt_data = resp.json().get('maintenance_ticket')
+        self.assertIsNotNone(mt_data)
+        self.assertTrue(mt_data['has_photo'])
+        self.assertTrue(bool(mt_data.get('image_url')))
+        ticket = MaintenanceTicket.objects.get(ticket_code=mt_data['ticket_code'])
+        self.assertTrue(bool(ticket.image_before))
+        # Dọn file ảnh test tạm sau khi kiểm chứng
+        ticket.image_before.delete(save=False)
+
+
+
+
 
 
 

@@ -55,7 +55,7 @@ def extract_dates_from_conversation(message, history=None):
 
     def _parse_single_text(text):
         if not text:
-            return None, None, False
+            return None, None, False, None
         t_low = text.lower()
         c_in = None
         c_out = None
@@ -63,10 +63,12 @@ def extract_dates_from_conversation(message, history=None):
 
         # 1. Tìm số đêm lưu trú nếu khách đề cập (VD: "2 đêm", "3 nights", "2박", "2晚")
         nights_count = 1
+        has_explicit_nights = False
         nights_match = re.search(r'(\d{1,2})\s*(?:đêm|ngày\s*đêm|nights?|박|晚)', t_low)
         if nights_match:
             try:
                 nights_count = max(1, min(30, int(nights_match.group(1))))
+                has_explicit_nights = True
             except ValueError:
                 nights_count = 1
 
@@ -161,28 +163,30 @@ def extract_dates_from_conversation(message, history=None):
                 c_out = c_in + timedelta(days=nights_count)
                 found_custom = False  # Hôm nay là mặc định nhưng có thể kèm số đêm
 
-        return c_in, c_out, found_custom
+        return c_in, c_out, found_custom, nights_count if has_explicit_nights else None
 
     # Ưu tiên tìm ngày trong câu hỏi hiện tại
-    c_in, c_out, is_custom = _parse_single_text(message)
+    c_in, c_out, is_custom, explicit_nights = _parse_single_text(message)
 
-    # Nếu câu hiện tại chưa nói rõ ngày, kiểm tra ngược lại 3 tin nhắn gần nhất của khách trong history
+    # Nếu câu hiện tại chưa nói rõ ngày, kiểm tra ngược lại 4 tin nhắn gần nhất của khách trong history
     if not c_in and isinstance(history, list):
         for item in reversed(history[-4:]):
             if isinstance(item, dict) and item.get('role') in ['user', None]:
                 prev_text = item.get('text') or item.get('content') or ''
-                p_in, p_out, p_custom = _parse_single_text(prev_text)
+                p_in, p_out, p_custom, _ = _parse_single_text(prev_text)
                 if p_in:
-                    c_in, c_out, is_custom = p_in, p_out, p_custom
+                    c_in = p_in
+                    c_out = (p_in + timedelta(days=explicit_nights)) if explicit_nights else p_out
+                    is_custom = p_custom
                     break
 
     if not c_in:
         c_in = now_date
-        c_out = now_date + timedelta(days=1)
+        c_out = now_date + timedelta(days=explicit_nights or 1)
         is_custom = False
 
     if not c_out or c_out <= c_in:
-        c_out = c_in + timedelta(days=1)
+        c_out = c_in + timedelta(days=explicit_nights or 1)
 
     nights = max(1, (c_out - c_in).days)
     return {

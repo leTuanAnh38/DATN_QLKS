@@ -13,6 +13,9 @@ def generate_system_prompt(
     lost_found_action=None,
     cancel_eligibility=None,
     price_estimate=None,
+    room_matchmaker=None,
+    travel_itinerary=None,
+    vision_result=None,
 ):
     """
     Sinh System Prompt chuẩn mực cho AI Gemini:
@@ -271,6 +274,29 @@ def generate_system_prompt(
             f"- **TỔNG THANH TOÁN DỰ KIẾN**: **{pe['final_total_formatted']}** ({pe['vat_note']}). Hãy trình bày bảng tính rõ ràng cho khách."
         )
 
+    smart_blocks = ""
+    if room_matchmaker:
+        top = room_matchmaker['top_pick']
+        comp = room_matchmaker.get('comparison') or []
+        comp_txt = " vs ".join([f"{c['name']} ({c['match_score']}% khớp, {c['price_formatted']}/đêm)" for c in comp])
+        smart_blocks += (
+            f"\n[AI ROOM MATCHMAKER & SO SÁNH]: Tiêu chí khách: {room_matchmaker.get('criteria_summary')}. "
+            f"Đề xuất #1: **{top['name']}** ({top['match_score']}% phù hợp — {', '.join(top.get('reasons', []))}). "
+            f"Thẻ so sánh bên dưới gồm: {comp_txt}. Hãy tư vấn ngắn gọn, thuyết phục và nhắc khách xem Thẻ so sánh ngay bên dưới."
+        )
+    if travel_itinerary:
+        smart_blocks += (
+            f"\n[LỊCH TRÌNH ĐÀ NẴNG CÁ NHÂN HÓA]: Đã tạo sẵn thẻ lịch trình **{travel_itinerary['title']}** "
+            f"({travel_itinerary['num_days']} ngày, có sự kiện Cầu Rồng cuối tuần: {'Có' if travel_itinerary.get('has_weekend_dragon_bridge') else 'Không'}, "
+            f"đồng bộ theo đơn phòng: {'Có' if travel_itinerary.get('is_from_booking') else 'Không'}). "
+            "Hãy giới thiệu ngắn gọn điểm nhấn và mời khách bấm chọn từng Ngày ở Thẻ lịch trình bên dưới để đặt nhanh xe Limousine/Spa/Ẩm thực."
+        )
+    if vision_result:
+        smart_blocks += (
+            f"\n[PHÂN TÍCH ẢNH HIỆN TRƯỜNG (AI VISION)]: Nhóm `{vision_result.get('category')}`, "
+            f"Thiết bị/Vật phẩm: `{vision_result.get('equipment_name')}`, Mô tả: {vision_result.get('summary')}."
+        )
+
     shuttle_note = (
         "\n* Lưu ý: Khi tư vấn lịch trình tham quan hoặc sân bay, hãy giới thiệu dịch vụ xe đưa đón VIP của khách sạn ở thẻ dịch vụ bên dưới."
         if hotel_context.get('has_shuttle_service')
@@ -314,6 +340,6 @@ MÃ KHUYẾN MÃI & ĐẶC QUYỀN HỘI VIÊN:
 CẨM NANG DU LỊCH ĐÀ NẴNG:
 {guide_text}{shuttle_note}{posts_text}
 
-{user_str}{hk_str}{maint_str}{pending_str}{lost_found_str}{cancel_elig_str}{price_est_str}{promo_check_str}{lookup_hint_str}
+{user_str}{hk_str}{maint_str}{pending_str}{lost_found_str}{cancel_elig_str}{price_est_str}{promo_check_str}{lookup_hint_str}{smart_blocks}
 """
     return system_prompt
