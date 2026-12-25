@@ -6,6 +6,7 @@ export interface MaintenanceAiAnalysis {
   equipment_name: string;
   priority: 'urgent' | 'high' | 'normal';
   description: string;
+  parts_replaced?: string;
 }
 
 export interface LostFoundAiAnalysis {
@@ -18,6 +19,7 @@ export interface GuestTranslationResult {
   translated_text: string;
   pronunciation_hint: string;
   back_translation_vi: string;
+  spoken_text?: string;
 }
 
 export async function analyzeStaffPhoto<T = MaintenanceAiAnalysis | LostFoundAiAnalysis>(
@@ -82,6 +84,53 @@ export async function translateForGuest(
     const msg =
       err?.response?.data?.message ||
       (!err?.response ? 'Mất kết nối mạng — hãy dùng các mẫu câu offline có sẵn bên dưới.' : 'Lỗi dịch AI.');
+    return { success: false, message: msg };
+  }
+}
+
+export async function translateVoiceForGuest(
+  audioUri: string,
+  targetLang: 'en' | 'ko' | 'zh' | 'ja' | 'vi',
+  context: 'housekeeping' | 'transport' | 'maintenance' | 'service' | 'general' = 'general'
+): Promise<{ success: boolean; data?: GuestTranslationResult; message?: string }> {
+  try {
+    const formData = new FormData();
+    const filename = audioUri.split('/').pop() || 'voice_note.m4a';
+    const extMatch = /\.(\w+)$/.exec(filename);
+    const ext = extMatch ? extMatch[1].toLowerCase() : 'm4a';
+    const mimeMap: Record<string, string> = {
+      m4a: 'audio/mp4',
+      mp4: 'audio/mp4',
+      aac: 'audio/aac',
+      wav: 'audio/wav',
+      mp3: 'audio/mpeg',
+      webm: 'audio/webm',
+      ogg: 'audio/ogg',
+      '3gp': 'audio/3gpp',
+    };
+    // @ts-ignore React Native FormData file object
+    formData.append('audio', {
+      uri: audioUri,
+      name: filename,
+      type: mimeMap[ext] || 'audio/mp4',
+    });
+    formData.append('target_lang', targetLang);
+    formData.append('context', context);
+
+    const res = await apiClient.post('/services/ai-voice-translate/', formData, {
+      timeout: 26000,
+    });
+    if (res.data?.success && res.data?.data) {
+      return { success: true, data: res.data.data };
+    }
+    return {
+      success: false,
+      message: res.data?.message || 'AI chưa nghe rõ giọng nói. Vui lòng thử nói lại.',
+    };
+  } catch (err: any) {
+    const msg =
+      err?.response?.data?.message ||
+      (!err?.response ? 'Mất kết nối mạng để dịch giọng nói — hãy dùng mẫu câu offline bên dưới.' : 'Lỗi dịch giọng nói AI.');
     return { success: false, message: msg };
   }
 }

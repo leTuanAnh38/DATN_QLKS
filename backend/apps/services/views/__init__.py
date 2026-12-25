@@ -7,7 +7,7 @@ from .catalog_views import (
     ActiveGuestBookingsView,
 )
 from .service_request_viewset import ServiceRequestViewSet
-from .staff_ai_views import StaffAiPhotoAnalyzeView, StaffAiTranslateView
+from .staff_ai_views import StaffAiPhotoAnalyzeView, StaffAiTranslateView, StaffAiVoiceTranslateView
 
 __all__ = [
     "IsManagerOrAdminOnly",
@@ -18,4 +18,5 @@ __all__ = [
     "ServiceRequestViewSet",
     "StaffAiPhotoAnalyzeView",
     "StaffAiTranslateView",
+    "StaffAiVoiceTranslateView",
 ]

@@ -922,6 +922,7 @@ class StaffAiEndpointsTests(APITestCase):
                      'equipment_name': 'Điều hòa Daikin',
                      'priority': 'urgent',
                      'description': 'Dàn lạnh rò nước nhỏ giọt xuống tường.',
+                     'parts_replaced': 'Thông ống thoát nước ngưng, khăn lau, đồng hồ đo gas',
                  },
                  'gemini-2.5-flash',
              )):
@@ -934,6 +935,7 @@ class StaffAiEndpointsTests(APITestCase):
             self.assertTrue(res_m.data['success'])
             self.assertEqual(res_m.data['data']['issue_type'], 'ac')
             self.assertEqual(res_m.data['data']['priority'], 'urgent')
+            self.assertIn('ống thoát nước', res_m.data['data']['parts_replaced'])
 
         with patch('apps.services.views.staff_ai_views._get_gemini_api_key', return_value='test-key'), \
              patch('apps.services.views.staff_ai_views._call_gemini_json', return_value=(
@@ -984,5 +986,46 @@ class StaffAiEndpointsTests(APITestCase):
             self.assertTrue(res_ko.data['success'])
             self.assertIn('객실 청소', res_ko.data['data']['translated_text'])
             self.assertTrue(bool(res_ko.data['data']['pronunciation_hint']))
+
+    def test_voice_translate_permissions_validation_and_mocked_gemini(self):
+        from unittest.mock import patch
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Khách không được gọi
+        self.client.force_authenticate(user=self.guest)
+        fake_audio = SimpleUploadedFile('voice.m4a', b'0' * 2048, content_type='audio/mp4')
+        res_forb = self.client.post(
+            '/api/services/ai-voice-translate/',
+            {'audio': fake_audio, 'target_lang': 'en'},
+            format='multipart',
+        )
+        self.assertEqual(res_forb.status_code, 403)
+
+        # Thiếu file ghi âm -> 400
+        self.client.force_authenticate(user=self.staff)
+        res_empty = self.client.post('/api/services/ai-voice-translate/', {'target_lang': 'en'}, format='multipart')
+        self.assertEqual(res_empty.status_code, 400)
+
+        # Hợp lệ với mocked Gemini Audio -> 200
+        fake_audio2 = SimpleUploadedFile('voice.m4a', b'1' * 4096, content_type='audio/m4a')
+        with patch('apps.services.views.staff_ai_views._get_gemini_api_key', return_value='test-key'), \
+             patch('apps.services.views.staff_ai_views._call_gemini_json', return_value=(
+                 {
+                     'spoken_text': 'Anh đợi em 5 phút nữa xe tới cổng đón nhé',
+                     'translated_text': 'Please wait about 5 minutes — our car is arriving at the pickup gate shortly.',
+                     'pronunciation_hint': '',
+                     'back_translation_vi': 'Quý khách vui lòng đợi khoảng 5 phút, xe đang tới cổng đón ngay ạ.',
+                 },
+                 'gemini-2.5-flash',
+             )):
+            res_ok = self.client.post(
+                '/api/services/ai-voice-translate/',
+                {'audio': fake_audio2, 'target_lang': 'en', 'context': 'transport'},
+                format='multipart',
+            )
+            self.assertEqual(res_ok.status_code, 200)
+            self.assertTrue(res_ok.data['success'])
+            self.assertIn('5 phút', res_ok.data['data']['spoken_text'])
+            self.assertIn('5 minutes', res_ok.data['data']['translated_text'])
 
 

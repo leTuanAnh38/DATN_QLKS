@@ -8,6 +8,7 @@ from .views import (
     ServiceRequestViewSet,
     StaffAiPhotoAnalyzeView,
     StaffAiTranslateView,
+    StaffAiVoiceTranslateView,
 )
 
 router = DefaultRouter()
@@ -21,5 +22,6 @@ urlpatterns = [
     path('my-active-bookings/', ActiveGuestBookingsView.as_view(), name='service-active-bookings'),
     path('ai-analyze-photo/', StaffAiPhotoAnalyzeView.as_view(), name='staff-ai-analyze-photo'),
     path('ai-translate/', StaffAiTranslateView.as_view(), name='staff-ai-translate'),
+    path('ai-voice-translate/', StaffAiVoiceTranslateView.as_view(), name='staff-ai-voice-translate'),
     path('', include(router.urls)),
 ]

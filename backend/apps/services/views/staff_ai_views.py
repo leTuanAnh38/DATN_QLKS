@@ -22,6 +22,12 @@ ALLOWED_STAFF_ROLES = {
 }
 ALLOWED_IMAGE_MIMES = {'image/jpeg', 'image/jpg', 'image/png', 'image/webp'}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5MB
+ALLOWED_AUDIO_MIMES = {
+    'audio/m4a', 'audio/x-m4a', 'audio/mp4', 'audio/aac',
+    'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav',
+    'audio/webm', 'audio/ogg', 'audio/3gpp',
+}
+MAX_AUDIO_BYTES = 8 * 1024 * 1024  # 8MB
 
 VALID_ISSUE_TYPES = {'ac', 'plumbing', 'electric', 'electronics', 'furniture', 'other'}
 VALID_PRIORITIES = {'urgent', 'high', 'normal'}
@@ -191,7 +197,8 @@ class StaffAiPhotoAnalyzeView(APIView):
                 '"issue_type":"ac|plumbing|electric|electronics|furniture|other",'
                 '"equipment_name":"Tên thiết bị ngắn gọn bằng tiếng Việt (vd: Điều hòa treo tường, Vòi sen tắm đứng, Khóa thẻ từ)",'
                 '"priority":"urgent|high|normal",'
-                '"description":"Mô tả hiện tượng hư hỏng cụ thể, rõ ràng bằng tiếng Việt trong 1-2 câu để kỹ thuật viên mang đúng dụng cụ lên sửa"'
+                '"description":"Mô tả hiện tượng hư hỏng cụ thể, rõ ràng bằng tiếng Việt trong 1-2 câu để kỹ thuật viên mang đúng dụng cụ lên sửa",'
+                '"parts_replaced":"Gợi ý ngắn gọn các phụ tùng, vật tư hoặc dụng cụ kỹ thuật viên cần mang theo lên phòng (vd: Gioăng cao su, keo non, mỏ lết; hoặc 4 pin AA, tua vít)"'
                 '}\n'
                 'Quy tắc: rò rỉ nước/chập điện/khóa cửa không mở được/máy lạnh chảy nước nặng => priority="urgent"; '
                 'hỏng TV/đèn/vòi nhỏ => priority="high"; trầy xước/bong sơn/lỗi nhẹ => priority="normal".'
@@ -234,6 +241,7 @@ class StaffAiPhotoAnalyzeView(APIView):
                 'equipment_name': str(parsed.get('equipment_name') or 'Thiết bị buồng phòng').strip()[:120],
                 'priority': raw_prio if raw_prio in VALID_PRIORITIES else 'normal',
                 'description': str(parsed.get('description') or '').strip()[:500],
+                'parts_replaced': str(parsed.get('parts_replaced') or '').strip()[:250],
             }
         else:
             raw_cat = str(parsed.get('category') or 'other').strip().lower()
@@ -326,6 +334,137 @@ class StaffAiTranslateView(APIView):
                     'translated_text': str(parsed.get('translated_text') or '').strip(),
                     'pronunciation_hint': str(parsed.get('pronunciation_hint') or '').strip(),
                     'back_translation_vi': str(parsed.get('back_translation_vi') or text).strip(),
+                },
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+def _normalize_audio_mime(raw_mime, filename=''):
+    mime = (raw_mime or '').split(';')[0].strip().lower()
+    if mime in ('audio/x-m4a', 'audio/m4a'):
+        return 'audio/mp4'
+    if mime == 'audio/x-wav':
+        return 'audio/wav'
+    if mime in ALLOWED_AUDIO_MIMES:
+        return mime
+    ext = (filename.rsplit('.', 1)[-1] if '.' in filename else '').lower()
+    ext_map = {
+        'm4a': 'audio/mp4',
+        'mp4': 'audio/mp4',
+        'aac': 'audio/aac',
+        'mp3': 'audio/mpeg',
+        'wav': 'audio/wav',
+        'webm': 'audio/webm',
+        'ogg': 'audio/ogg',
+        '3gp': 'audio/3gpp',
+    }
+    return ext_map.get(ext, 'audio/mp4')
+
+
+class StaffAiVoiceTranslateView(APIView):
+    """Nhận file ghi âm giọng nói nhân viên -> Gemini nghe, chép lời & dịch lịch sự sang ngôn ngữ khách."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not _is_hotel_staff(request.user):
+            return Response(
+                {'success': False, 'message': 'Chỉ nhân viên khách sạn mới có quyền sử dụng công cụ này.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        uploaded = request.FILES.get('audio')
+        if not uploaded:
+            return Response(
+                {'success': False, 'message': 'Không tìm thấy tệp ghi âm. Vui lòng thử ghi âm lại.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_bytes = uploaded.read()
+        if not raw_bytes or len(raw_bytes) < 512:
+            return Response(
+                {'success': False, 'message': 'Đoạn ghi âm quá ngắn hoặc không có tiếng. Vui lòng nói rõ hơn.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(raw_bytes) > MAX_AUDIO_BYTES:
+            return Response(
+                {'success': False, 'message': 'Đoạn ghi âm quá dài (tối đa 8MB). Vui lòng nói ngắn gọn hơn.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        target_lang = str(request.data.get('target_lang') or 'en').strip().lower()
+        if target_lang not in SUPPORTED_LANGS:
+            return Response(
+                {'success': False, 'message': 'Ngôn ngữ đích phải thuộc: en, ko, zh, ja, vi.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        context = str(request.data.get('context') or 'general').strip().lower()
+        context_map = {
+            'housekeeping': 'nhân viên Buồng phòng giao tiếp tại cửa phòng khách',
+            'transport': 'tài xế Đội xe đón/tiễn khách tại sân bay hoặc sảnh khách sạn',
+            'maintenance': 'kỹ thuật viên sửa chữa thiết bị trong phòng khách',
+            'service': 'nhân viên Phục vụ phòng / Nhà hàng / Spa',
+            'general': 'nhân viên khách sạn giao tiếp lịch sự với khách lưu trú',
+        }
+        ctx_desc = context_map.get(context, context_map['general'])
+        lang_name, lang_style = SUPPORTED_LANGS[target_lang]
+
+        api_key = _get_gemini_api_key()
+        if not api_key:
+            return Response(
+                {'success': False, 'message': 'Hệ thống chưa cấu hình GEMINI_API_KEY để dịch giọng nói.'},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        audio_mime = _normalize_audio_mime(getattr(uploaded, 'content_type', ''), getattr(uploaded, 'name', ''))
+        audio_b64 = base64.b64encode(raw_bytes).decode('utf-8')
+
+        prompt = (
+            f'Bạn là phiên dịch viên trực tiếp cho nhân viên Khách sạn TA Đà Nẵng. '
+            f'Bối cảnh: {ctx_desc}. '
+            f'Hãy NGHE kỹ đoạn ghi âm giọng nói của nhân viên (thường nói tiếng Việt) và:\n'
+            f'1. Chép lại chính xác lời nhân viên đã nói (spoken_text).\n'
+            f'2. Dịch câu đó sang {lang_name} theo phong cách {lang_style}, tự nhiên, ngắn gọn, dễ nghe khi phát loa cho khách.\n'
+            'Nếu đoạn ghi âm hoàn toàn im lặng hoặc không nghe rõ lời nói nào, hãy trả về spoken_text="" và translated_text="".\n'
+            'CHỈ trả về JSON thuần theo đúng cấu trúc:\n'
+            '{'
+            '"spoken_text":"Lời nhân viên vừa nói",'
+            '"translated_text":"Bản dịch hoàn chỉnh sang ngôn ngữ đích",'
+            '"pronunciation_hint":"Phiên âm dễ đọc bằng chữ Latin (romanization/pinyin) nếu là tiếng Hàn/Trung/Nhật; để rỗng nếu là tiếng Anh hoặc Việt",'
+            '"back_translation_vi":"Nghĩa tiếng Việt lịch sự của bản dịch"'
+            '}'
+        )
+
+        parts = [
+            {'text': prompt},
+            {'inline_data': {'mime_type': audio_mime, 'data': audio_b64}},
+        ]
+        parsed, model_or_err = _call_gemini_json(parts, api_key, max_tokens=420, timeout=20)
+        if not parsed:
+            return Response(
+                {'success': False, 'message': 'AI tạm thời chưa xử lý được đoạn ghi âm. Vui lòng thử nói lại.'},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        spoken_text = str(parsed.get('spoken_text') or '').strip()
+        translated_text = str(parsed.get('translated_text') or '').strip()
+        if not spoken_text or not translated_text:
+            return Response(
+                {'success': False, 'message': 'Chưa nghe rõ giọng nói trong đoạn ghi âm. Bạn vui lòng nói gần micro hơn nhé!'},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        return Response(
+            {
+                'success': True,
+                'model': model_or_err,
+                'target_lang': target_lang,
+                'data': {
+                    'spoken_text': spoken_text,
+                    'translated_text': translated_text,
+                    'pronunciation_hint': str(parsed.get('pronunciation_hint') or '').strip(),
+                    'back_translation_vi': str(parsed.get('back_translation_vi') or spoken_text).strip(),
                 },
             },
             status=status.HTTP_200_OK,

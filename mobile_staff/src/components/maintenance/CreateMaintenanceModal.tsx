@@ -158,9 +158,12 @@ export const CreateMaintenanceModal: React.FC<CreateMaintenanceModalProps> = ({
       if (res.data.equipment_name) setEquipmentName(res.data.equipment_name);
       if (res.data.priority) setCreatePriority(res.data.priority);
       if (res.data.description) setBreakdownDesc(res.data.description);
+      if (res.data.parts_replaced) setCreatePartsReplaced(res.data.parts_replaced);
       Alert.alert(
         'AI đã tự điền phiếu sự cố',
-        `Thiết bị: ${res.data.equipment_name}\nMức độ: ${res.data.priority === 'urgent' ? 'Khẩn cấp' : res.data.priority === 'high' ? 'Ưu tiên cao' : 'Bình thường'}\n\nBạn kiểm tra lại thông tin phía trên rồi bấm tạo phiếu nhé!`
+        `Thiết bị: ${res.data.equipment_name}\nMức độ: ${res.data.priority === 'urgent' ? 'Khẩn cấp' : res.data.priority === 'high' ? 'Ưu tiên cao' : 'Bình thường'}${
+          res.data.parts_replaced ? `\nVật tư gợi ý: ${res.data.parts_replaced}` : ''
+        }\n\nBạn kiểm tra lại thông tin phía trên rồi bấm tạo phiếu nhé!`
       );
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
@@ -662,7 +665,7 @@ export const CreateMaintenanceModal: React.FC<CreateMaintenanceModalProps> = ({
                     isDark={isDark}
                     loading={analyzingPhoto}
                     label="AI phân tích ảnh & tự điền phiếu lỗi"
-                    subtitle="Tự điền thiết bị, loại sự cố, mức độ ưu tiên & mô tả"
+                    subtitle="Tự điền thiết bị, loại lỗi, ưu tiên, mô tả & vật tư mang theo"
                     onPress={handleAiAnalyzePhoto}
                   />
                 </>

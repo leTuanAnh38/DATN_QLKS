@@ -12,7 +12,8 @@
       "bundleIdentifier": "com.tadanang.staff",
       "infoPlist": {
         "NSCameraUsageDescription": "Ứng dụng TA Đà Nẵng Staff sử dụng máy ảnh để chụp ảnh hiện trường buồng phòng, sự cố kỹ thuật và tài sản thất lạc.",
-        "NSPhotoLibraryUsageDescription": "Ứng dụng TA Đà Nẵng Staff cần truy cập ảnh để nhân viên đính kèm biên bản và minh chứng xử lý."
+        "NSPhotoLibraryUsageDescription": "Ứng dụng TA Đà Nẵng Staff cần truy cập ảnh để nhân viên đính kèm biên bản và minh chứng xử lý.",
+        "NSMicrophoneUsageDescription": "Ứng dụng TA Đà Nẵng Staff sử dụng micro để ghi âm lời nói nhân viên và dịch trực tiếp cho khách quốc tế."
       }
     },
     "android": {
@@ -58,7 +59,8 @@
           "photosPermission": "Ứng dụng cần quyền truy cập thư viện ảnh để đính kèm minh chứng.",
           "cameraPermission": "Ứng dụng cần quyền truy cập máy ảnh để chụp ảnh hiện trường."
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,

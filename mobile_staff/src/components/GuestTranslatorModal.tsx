@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   Modal,
   View,
@@ -15,8 +15,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
+import * as Speech from 'expo-speech';
+import {
+  useAudioRecorder,
+  RecordingPresets,
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+} from 'expo-audio';
 import { useAppTheme } from '../contexts/ThemeContext';
-import { translateForGuest } from '../services/staffAiService';
+import { translateForGuest, translateVoiceForGuest } from '../services/staffAiService';
 import { safeOpenUrl } from '../utils/linking';
 
 export type TranslatorContext = 'housekeeping' | 'transport' | 'maintenance' | 'service' | 'general';
@@ -37,12 +44,16 @@ interface PhraseItem {
   translations: Record<TargetLang, { text: string; pronunciation?: string }>;
 }
 
-const LANGUAGES: { key: TargetLang; code: string; label: string }[] = [
-  { key: 'en', code: 'EN', label: 'English' },
-  { key: 'ko', code: 'KR', label: '한국어' },
-  { key: 'zh', code: 'CN', label: '中文' },
-  { key: 'ja', code: 'JP', label: '日本語' },
+const LANGUAGES: { key: TargetLang; code: string; label: string; bcp47: string }[] = [
+  { key: 'en', code: 'EN', label: 'English', bcp47: 'en-US' },
+  { key: 'ko', code: 'KR', label: '한국어', bcp47: 'ko-KR' },
+  { key: 'zh', code: 'CN', label: '中文', bcp47: 'zh-CN' },
+  { key: 'ja', code: 'JP', label: '日本語', bcp47: 'ja-JP' },
 ];
+
+// Tốc độ đọc tự nhiên, rõ chữ, không quá chậm và không quá nhanh
+const SPEECH_RATE = 0.92;
+const MAX_RECORD_SECONDS = 25;
 
 const CONTEXT_TABS: { key: Exclude<TranslatorContext, 'general'>; label: string; icon: string }[] = [
   { key: 'housekeeping', label: 'Buồng phòng', icon: 'bed-outline' },
@@ -222,13 +233,13 @@ const OFFLINE_PHRASES: PhraseItem[] = [
     category: 'service',
     vi: 'Dạ em mang món ăn / dịch vụ Quý khách đã đặt lên phòng ạ. Chúc Quý khách ngon miệng!',
     translations: {
-      en: { text: 'Here is your in-room dining order / requested service. Enjoy your meal!' },
+      en: { text: 'Here is your in-room dining order and requested service. Enjoy your meal!' },
       ko: {
         text: '주문하신 음식 및 객실 서비스를 가져왔습니다. 맛있게 드세요!',
         pronunciation: 'Jumunhasin eumsik mit gaeksil seobiseureul gajyeowatseumnida. Masitge deuseyo!',
       },
       zh: {
-        text: '您好，您点的客房餐饮/服务已送达，祝您用餐愉快！',
+        text: '您好，您点的客房餐饮与服务已送达，祝您用餐愉快！',
         pronunciation: 'Nín hǎo, nín diǎn de kèfáng cānyǐn yǐ sòngdá, zhù nín yòngcān yúkuài!',
       },
       ja: {
@@ -330,6 +341,7 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { isDark } = useAppTheme();
+  const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
 
   const resolvedInitCat: Exclude<TranslatorContext, 'general'> =
     initialContext === 'general' ? 'housekeeping' : initialContext;
@@ -338,25 +350,74 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<Exclude<TranslatorContext, 'general'>>(resolvedInitCat);
   const [inputText, setInputText] = useState('');
   const [translating, setTranslating] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<{
     translated: string;
     pronunciation?: string;
     vi: string;
   } | null>(null);
   const [showCard, setShowCard] = useState<{
+    id: string;
     translated: string;
     pronunciation?: string;
     vi: string;
     langLabel: string;
+    langKey: TargetLang;
   } | null>(null);
+
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isRecordingRef = useRef(false);
+
+  const stopSpeechSafe = useCallback(async () => {
+    try {
+      await Speech.stop();
+    } catch {
+      // ignore if speech module unavailable
+    }
+    setSpeakingId(null);
+  }, []);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const stopRecordingRaw = useCallback(async (): Promise<string | null> => {
+    clearTimer();
+    isRecordingRef.current = false;
+    setIsRecording(false);
+    setRecordSeconds(0);
+    try {
+      await audioRecorder.stop();
+      // Khôi phục loa ngoài (iOS thoát chế độ thu âm để TTS phát to rõ qua loa đáy)
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      return audioRecorder.uri || null;
+    } catch {
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+      return null;
+    }
+  }, [audioRecorder, clearTimer]);
 
   useEffect(() => {
     if (visible) {
       setActiveCategory(initialContext === 'general' ? 'housekeeping' : initialContext);
       setAiResult(null);
       setShowCard(null);
+      setSpeakingId(null);
+    } else {
+      stopSpeechSafe();
+      if (isRecordingRef.current) {
+        stopRecordingRaw();
+      }
     }
-  }, [visible, initialContext]);
+    return () => {
+      clearTimer();
+    };
+  }, [visible, initialContext, stopSpeechSafe, stopRecordingRaw, clearTimer]);
 
   const phrases = useMemo(
     () => OFFLINE_PHRASES.filter((p) => p.category === activeCategory),
@@ -365,23 +426,150 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
 
   const currentLangMeta = LANGUAGES.find((l) => l.key === targetLang) || LANGUAGES[0];
 
+  // Đọc câu bằng giọng bản xứ tốc độ vừa phải (rate = 0.92)
+  const handleSpeak = useCallback(
+    async (id: string, text: string, langKey: TargetLang) => {
+      if (!text.trim()) return;
+      if (speakingId === id) {
+        await stopSpeechSafe();
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        return;
+      }
+      await stopSpeechSafe();
+      if (isRecordingRef.current) {
+        await stopRecordingRaw();
+      }
+      const langMeta = LANGUAGES.find((l) => l.key === langKey) || LANGUAGES[0];
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      try {
+        await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => {});
+        setSpeakingId(id);
+        Speech.speak(text, {
+          language: langMeta.bcp47,
+          rate: SPEECH_RATE,
+          pitch: 1.0,
+          volume: 1.0,
+          useApplicationAudioSession: false,
+          onDone: () => setSpeakingId((cur) => (cur === id ? null : cur)),
+          onStopped: () => setSpeakingId((cur) => (cur === id ? null : cur)),
+          onError: () => setSpeakingId((cur) => (cur === id ? null : cur)),
+        });
+      } catch {
+        setSpeakingId(null);
+        Alert.alert('Không hỗ trợ loa đọc', 'Thiết bị chưa bật tính năng đọc giọng nói (TTS).');
+      }
+    },
+    [speakingId, stopSpeechSafe, stopRecordingRaw]
+  );
+
+  // Ghi âm giọng nói nhân viên -> gửi Gemini AI nghe, chép lời, dịch & tự động phát loa đọc
+  const handleStopAndTranslateVoice = useCallback(async () => {
+    const uri = await stopRecordingRaw();
+    if (!uri) {
+      Alert.alert('Lỗi ghi âm', 'Không lấy được đoạn ghi âm. Bạn vui lòng thử lại.');
+      return;
+    }
+
+    setTranslating(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await translateVoiceForGuest(uri, targetLang, activeCategory);
+    setTranslating(false);
+
+    if (res.success && res.data) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res.data.spoken_text) {
+        setInputText(res.data.spoken_text);
+      }
+      const nextResult = {
+        translated: res.data.translated_text,
+        pronunciation: res.data.pronunciation_hint,
+        vi: res.data.back_translation_vi || res.data.spoken_text || '',
+      };
+      setAiResult(nextResult);
+      // Tự động phát loa đọc bản dịch cho khách nghe ngay sau khi AI dịch xong
+      setTimeout(() => {
+        handleSpeak('ai_result', nextResult.translated, targetLang);
+      }, 220);
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert('Chưa dịch được giọng nói', res.message || 'Vui lòng nói rõ hơn và thử lại.');
+    }
+  }, [stopRecordingRaw, targetLang, activeCategory, handleSpeak]);
+
+  const handleToggleRecord = async () => {
+    if (translating) return;
+
+    if (isRecordingRef.current) {
+      await handleStopAndTranslateVoice();
+      return;
+    }
+
+    await stopSpeechSafe();
+
+    try {
+      const perm = await requestRecordingPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Cần quyền Micro', 'Vui lòng cấp quyền truy cập Micro trong Cài đặt để ghi âm và dịch bằng AI.');
+        return;
+      }
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+      });
+
+      await audioRecorder.prepareToRecordAsync();
+      audioRecorder.record();
+
+      isRecordingRef.current = true;
+      setIsRecording(true);
+      setRecordSeconds(0);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
+      clearTimer();
+      timerRef.current = setInterval(() => {
+        setRecordSeconds((prev) => {
+          const next = prev + 1;
+          if (next >= MAX_RECORD_SECONDS) {
+            handleStopAndTranslateVoice();
+          }
+          return next;
+        });
+      }, 1000);
+    } catch (err) {
+      console.warn('Lỗi bắt đầu ghi âm:', err);
+      isRecordingRef.current = false;
+      setIsRecording(false);
+      Alert.alert('Không thể mở Micro', 'Vui lòng kiểm tra quyền Micro hoặc nhập văn bản để dịch.');
+    }
+  };
+
   const handleTranslateAi = async () => {
     const clean = inputText.trim();
     if (!clean) {
-      Alert.alert('Chưa nhập nội dung', 'Vui lòng nhập câu tiếng Việt bạn muốn nói với khách.');
+      Alert.alert('Chưa nhập nội dung', 'Vui lòng nhập câu tiếng Việt hoặc bấm nút Micro để nói.');
       return;
     }
+    if (isRecordingRef.current) {
+      await stopRecordingRaw();
+    }
+    await stopSpeechSafe();
+
     setTranslating(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const res = await translateForGuest(clean, targetLang, activeCategory);
     setTranslating(false);
     if (res.success && res.data) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setAiResult({
+      const nextResult = {
         translated: res.data.translated_text,
         pronunciation: res.data.pronunciation_hint,
         vi: res.data.back_translation_vi || clean,
-      });
+      };
+      setAiResult(nextResult);
+      setTimeout(() => {
+        handleSpeak('ai_result', nextResult.translated, targetLang);
+      }, 180);
     } else {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       Alert.alert('Thông báo', res.message || 'Không thể dịch lúc này.');
@@ -398,11 +586,21 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
   };
 
   const handleClose = () => {
+    stopSpeechSafe();
+    if (isRecordingRef.current) {
+      stopRecordingRaw();
+    }
     if (showCard) {
       setShowCard(null);
       return;
     }
     onClose();
+  };
+
+  const formatRecordTimer = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s < 10 ? '0' : ''}${s}`;
   };
 
   return (
@@ -428,7 +626,7 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
             {/* Header */}
             <View style={[styles.header, !isDark && { borderBottomColor: '#F1F5F9' }]}>
               <View style={{ flex: 1, marginRight: 10 }}>
-                <Text style={styles.brandSub}>CONCIERGE TRANSLATOR • OFFLINE + AI</Text>
+                <Text style={styles.brandSub}>CONCIERGE TRANSLATOR • LOA ĐỌC &amp; GHI ÂM AI</Text>
                 <Text style={[styles.title, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
                   Giao Tiếp Khách Quốc Tế
                 </Text>
@@ -460,6 +658,7 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                       active && styles.langPillActive,
                     ]}
                     onPress={() => {
+                      stopSpeechSafe();
                       setTargetLang(lang.key);
                       setAiResult(null);
                       Haptics.selectionAsync();
@@ -495,7 +694,7 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingBottom: 18 }}
             >
-              {/* 1. Dịch tự do bằng AI */}
+              {/* 1. Dịch nhanh bằng AI (Hỗ trợ Ghi âm nói & Gõ chữ) */}
               <View
                 style={[
                   styles.sectionBox,
@@ -504,8 +703,14 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
               >
                 <View style={styles.sectionHeaderRow}>
                   <Text style={[styles.sectionHeading, !isDark && { color: '#475569' }]}>
-                    DỊCH NHANH BẰNG AI (CHUẨN LỄ TÂN 5★)
+                    DỊCH NHANH BẰNG AI
                   </Text>
+                  {isRecording ? (
+                    <View style={styles.recLiveBadge}>
+                      <View style={styles.recDot} />
+                      <Text style={styles.recLiveText}>Đang thu {formatRecordTimer(recordSeconds)}</Text>
+                    </View>
+                  ) : null}
                 </View>
 
                 <TextInput
@@ -513,30 +718,74 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                     styles.input,
                     !isDark && { backgroundColor: '#FFFFFF', borderColor: '#CBD5E1', color: '#0F172A' },
                   ]}
-                  placeholder="Nhập câu tiếng Việt cần nói với khách (VD: Anh đợi em 5 phút xe tới cổng A2)..."
+                  placeholder="Gõ tiếng Việt hoặc bấm nút Micro để nói, AI sẽ tự dịch & đọc..."
                   placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                   value={inputText}
                   onChangeText={setInputText}
+                  editable={!isRecording && !translating}
                   multiline
                 />
 
-                <TouchableOpacity
-                  style={[styles.translateBtn, translating && { opacity: 0.7 }]}
-                  onPress={handleTranslateAi}
-                  disabled={translating}
-                  activeOpacity={0.8}
-                >
-                  {translating ? (
-                    <ActivityIndicator size="small" color="#0A0F1D" />
-                  ) : (
-                    <>
-                      <Ionicons name="language" size={16} color="#0A0F1D" style={{ marginRight: 6 }} />
-                      <Text style={styles.translateBtnText}>
-                        DỊCH SANG {currentLangMeta.label.toUpperCase()}
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
+                {/* Hàng nút: Ghi âm giọng nói AI + Dịch chữ */}
+                <View style={styles.translateActionRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.micBtn,
+                      isRecording && styles.micBtnRecording,
+                      !isDark && !isRecording && { backgroundColor: '#EFF6FF', borderColor: '#93C5FD' },
+                      translating && { opacity: 0.6 },
+                    ]}
+                    onPress={handleToggleRecord}
+                    disabled={translating}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons
+                      name={isRecording ? 'stop-circle' : 'mic'}
+                      size={17}
+                      color={isRecording ? '#FFFFFF' : (isDark ? '#38BDF8' : '#0284C7')}
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text
+                      style={[
+                        styles.micBtnText,
+                        isRecording && { color: '#FFFFFF' },
+                        !isDark && !isRecording && { color: '#0284C7' },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {isRecording ? `Dừng & Dịch (${formatRecordTimer(recordSeconds)})` : 'Nói để AI dịch'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {!isRecording ? (
+                    <TouchableOpacity
+                      style={[styles.translateBtn, translating && { opacity: 0.7 }]}
+                      onPress={handleTranslateAi}
+                      disabled={translating}
+                      activeOpacity={0.8}
+                    >
+                      {translating ? (
+                        <ActivityIndicator size="small" color="#0A0F1D" />
+                      ) : (
+                        <>
+                          <Ionicons name="language" size={16} color="#0A0F1D" style={{ marginRight: 5 }} />
+                          <Text style={styles.translateBtnText} numberOfLines={1}>
+                            DỊCH ({currentLangMeta.code})
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+
+                {translating ? (
+                  <View style={styles.translatingHintRow}>
+                    <ActivityIndicator size="small" color="#F59E0B" style={{ marginRight: 8 }} />
+                    <Text style={[styles.translatingHintText, !isDark && { color: '#B45309' }]}>
+                      AI đang nghe, dịch sang {currentLangMeta.label} và chuẩn bị phát loa...
+                    </Text>
+                  </View>
+                ) : null}
 
                 {aiResult ? (
                   <View
@@ -558,19 +807,46 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                     </Text>
                     <View style={styles.resultActions}>
                       <TouchableOpacity
+                        style={[
+                          styles.speakBtn,
+                          speakingId === 'ai_result' && styles.speakBtnActive,
+                        ]}
+                        onPress={() => handleSpeak('ai_result', aiResult.translated, targetLang)}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons
+                          name={speakingId === 'ai_result' ? 'stop-circle' : 'volume-high'}
+                          size={15}
+                          color={speakingId === 'ai_result' ? '#FFFFFF' : '#0A0F1D'}
+                          style={{ marginRight: 5 }}
+                        />
+                        <Text
+                          style={[
+                            styles.speakBtnText,
+                            speakingId === 'ai_result' && { color: '#FFFFFF' },
+                          ]}
+                        >
+                          {speakingId === 'ai_result' ? 'Dừng đọc' : 'Đọc loa'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
                         style={styles.showGuestBtn}
                         onPress={() => {
                           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                           setShowCard({
+                            id: 'ai_result',
                             ...aiResult,
                             langLabel: currentLangMeta.label,
+                            langKey: targetLang,
                           });
                         }}
                         activeOpacity={0.8}
                       >
-                        <Ionicons name="expand-outline" size={14} color="#0A0F1D" style={{ marginRight: 5 }} />
-                        <Text style={styles.showGuestBtnText}>Phóng to cho khách đọc</Text>
+                        <Ionicons name="expand-outline" size={14} color="#0A0F1D" style={{ marginRight: 4 }} />
+                        <Text style={styles.showGuestBtnText}>Phóng to</Text>
                       </TouchableOpacity>
+
                       {guestPhone ? (
                         <TouchableOpacity
                           style={[
@@ -580,8 +856,7 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                           onPress={() => handleSendSms(aiResult.translated)}
                           activeOpacity={0.75}
                         >
-                          <Ionicons name="chatbubble-ellipses-outline" size={14} color="#059669" style={{ marginRight: 4 }} />
-                          <Text style={[styles.smsBtnText, !isDark && { color: '#059669' }]}>Gửi SMS</Text>
+                          <Ionicons name="chatbubble-ellipses-outline" size={14} color="#059669" />
                         </TouchableOpacity>
                       ) : null}
                     </View>
@@ -589,10 +864,10 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                 ) : null}
               </View>
 
-              {/* 2. Mẫu câu nghiệp vụ 1 chạm (dùng cả khi Offline) */}
+              {/* 2. Mẫu câu nghiệp vụ 1 chạm (Chạm câu để phát loa đọc ngay!) */}
               <View style={styles.phraseHeader}>
                 <Text style={[styles.sectionHeading, !isDark && { color: '#475569' }]}>
-                  MẪU CÂU NGHIỆP VỤ 1 CHẠM (DÙNG CẢ OFFLINE)
+                  MẪU CÂU NGHIỆP VỤ — CHẠM ĐỂ ĐỌC LOA
                 </Text>
               </View>
 
@@ -639,25 +914,36 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
 
               {phrases.map((item) => {
                 const tr = item.translations[targetLang];
+                const isSpeakingThis = speakingId === item.id;
                 return (
                   <TouchableOpacity
                     key={item.id}
                     style={[
                       styles.phraseCard,
                       !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
+                      isSpeakingThis && {
+                        borderColor: '#10B981',
+                        backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                      },
                     ]}
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setShowCard({
-                        translated: tr.text,
-                        pronunciation: tr.pronunciation,
-                        vi: item.vi,
-                        langLabel: currentLangMeta.label,
-                      });
-                    }}
+                    onPress={() => handleSpeak(item.id, tr.text, targetLang)}
                     activeOpacity={0.8}
                   >
-                    <View style={{ flex: 1, marginRight: 8 }}>
+                    <View
+                      style={[
+                        styles.speakerCircle,
+                        isSpeakingThis && styles.speakerCircleActive,
+                        !isDark && !isSpeakingThis && { backgroundColor: '#FEF3C7' },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isSpeakingThis ? 'stop' : 'volume-high'}
+                        size={16}
+                        color={isSpeakingThis ? '#FFFFFF' : '#D97706'}
+                      />
+                    </View>
+
+                    <View style={{ flex: 1, marginHorizontal: 10 }}>
                       <Text style={[styles.phraseTranslated, !isDark && { color: '#0F172A' }]}>
                         {tr.text}
                       </Text>
@@ -670,16 +956,32 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                         {item.vi}
                       </Text>
                     </View>
-                    <View style={[styles.expandIconBox, !isDark && { backgroundColor: '#FEF3C7' }]}>
-                      <Ionicons name="expand-outline" size={16} color="#D97706" />
-                    </View>
+
+                    <TouchableOpacity
+                      style={[styles.expandIconBox, !isDark && { backgroundColor: '#F1F5F9' }]}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        setShowCard({
+                          id: item.id,
+                          translated: tr.text,
+                          pronunciation: tr.pronunciation,
+                          vi: item.vi,
+                          langLabel: currentLangMeta.label,
+                          langKey: targetLang,
+                        });
+                      }}
+                      activeOpacity={0.75}
+                      accessibilityLabel="Phóng to cho khách đọc"
+                    >
+                      <Ionicons name="expand-outline" size={16} color={isDark ? '#94A3B8' : '#475569'} />
+                    </TouchableOpacity>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
           </View>
 
-          {/* Chế độ Phóng To Toàn Màn Hình để đưa thẳng cho khách đọc (cùng Modal, an toàn iOS) */}
+          {/* Chế độ Phóng To Toàn Màn Hình để đưa thẳng cho khách đọc + phát loa (cùng Modal, an toàn iOS) */}
           {showCard ? (
             <View
               style={[
@@ -697,7 +999,10 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
                 </View>
                 <TouchableOpacity
                   style={styles.fullscreenCloseBtn}
-                  onPress={() => setShowCard(null)}
+                  onPress={() => {
+                    stopSpeechSafe();
+                    setShowCard(null);
+                  }}
                   activeOpacity={0.75}
                 >
                   <Ionicons name="close" size={24} color="#FFFFFF" />
@@ -714,16 +1019,43 @@ export const GuestTranslatorModal: React.FC<GuestTranslatorModalProps> = ({
               <View style={styles.fullscreenFooter}>
                 <Text style={styles.fullscreenViLabel}>Nghĩa tiếng Việt (cho nhân viên đối chiếu):</Text>
                 <Text style={styles.fullscreenViText}>{showCard.vi}</Text>
-                {guestPhone ? (
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
                   <TouchableOpacity
-                    style={styles.fullscreenSmsBtn}
-                    onPress={() => handleSendSms(showCard.translated)}
+                    style={[
+                      styles.fullscreenSpeakBtn,
+                      speakingId === showCard.id && { backgroundColor: '#EF4444' },
+                    ]}
+                    onPress={() => handleSpeak(showCard.id, showCard.translated, showCard.langKey)}
                     activeOpacity={0.8}
                   >
-                    <Ionicons name="chatbubble-ellipses" size={16} color="#0A0F1D" style={{ marginRight: 6 }} />
-                    <Text style={styles.fullscreenSmsText}>Gửi câu này qua SMS cho khách</Text>
+                    <Ionicons
+                      name={speakingId === showCard.id ? 'stop-circle' : 'volume-high'}
+                      size={18}
+                      color={speakingId === showCard.id ? '#FFFFFF' : '#0A0F1D'}
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text
+                      style={[
+                        styles.fullscreenSmsText,
+                        speakingId === showCard.id && { color: '#FFFFFF' },
+                      ]}
+                    >
+                      {speakingId === showCard.id ? 'Dừng đọc' : 'Đọc cho khách nghe'}
+                    </Text>
                   </TouchableOpacity>
-                ) : null}
+
+                  {guestPhone ? (
+                    <TouchableOpacity
+                      style={styles.fullscreenSmsBtn}
+                      onPress={() => handleSendSms(showCard.translated)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="chatbubble-ellipses" size={16} color="#0A0F1D" style={{ marginRight: 5 }} />
+                      <Text style={styles.fullscreenSmsText}>SMS</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
             </View>
           ) : null}
@@ -838,6 +1170,9 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     marginBottom: 7,
   },
   sectionHeading: {
@@ -846,6 +1181,28 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     color: '#94A3B8',
   },
+  recLiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.45)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    gap: 5,
+  },
+  recDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+  },
+  recLiveText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#EF4444',
+  },
   input: {
     backgroundColor: '#111827',
     borderWidth: 1,
@@ -853,25 +1210,64 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     paddingHorizontal: 11,
     paddingVertical: 9,
-    minHeight: 56,
+    minHeight: 54,
     color: '#F8FAFC',
     fontSize: 13,
     textAlignVertical: 'top',
   },
+  translateActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  micBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 40,
+    borderRadius: 11,
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.4)',
+    paddingHorizontal: 10,
+  },
+  micBtnRecording: {
+    backgroundColor: '#EF4444',
+    borderColor: '#EF4444',
+  },
+  micBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#38BDF8',
+  },
   translateBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F59E0B',
     height: 40,
     borderRadius: 11,
-    marginTop: 8,
+    paddingHorizontal: 10,
   },
   translateBtnText: {
     fontSize: 12,
     fontWeight: '900',
     color: '#0A0F1D',
     letterSpacing: 0.3,
+  },
+  translatingHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    paddingHorizontal: 4,
+  },
+  translatingHintText: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FBBF24',
   },
   aiResultCard: {
     marginTop: 10,
@@ -900,8 +1296,26 @@ const styles = StyleSheet.create({
   },
   resultActions: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 7,
     marginTop: 10,
+  },
+  speakBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#10B981',
+    height: 36,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+  },
+  speakBtnActive: {
+    backgroundColor: '#EF4444',
+  },
+  speakBtnText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#0A0F1D',
   },
   showGuestBtn: {
     flex: 1,
@@ -919,7 +1333,7 @@ const styles = StyleSheet.create({
     color: '#0A0F1D',
   },
   smsBtn: {
-    flexDirection: 'row',
+    width: 38,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(16, 185, 129, 0.14)',
@@ -927,12 +1341,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(16, 185, 129, 0.4)',
     height: 36,
     borderRadius: 9,
-    paddingHorizontal: 11,
-  },
-  smsBtnText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#34D399',
   },
   phraseHeader: {
     marginBottom: 8,
@@ -967,8 +1375,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1F2937',
     borderRadius: 13,
-    padding: 11,
+    padding: 10,
     marginBottom: 8,
+  },
+  speakerCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  speakerCircleActive: {
+    backgroundColor: '#10B981',
   },
   phraseTranslated: {
     fontSize: 13.5,
@@ -989,10 +1408,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   expandIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    backgroundColor: '#1E293B',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1070,6 +1489,16 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     lineHeight: 19,
   },
+  fullscreenSpeakBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F59E0B',
+    height: 44,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+  },
   fullscreenSmsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1077,7 +1506,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#10B981',
     height: 44,
     borderRadius: 12,
-    marginTop: 14,
+    paddingHorizontal: 16,
   },
   fullscreenSmsText: {
     color: '#0A0F1D',
@@ -1085,4 +1514,3 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
 });
-
