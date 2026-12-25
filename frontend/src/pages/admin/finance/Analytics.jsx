@@ -136,6 +136,44 @@ const CustomPieTooltip = ({ active, payload }) => {
     return null;
 };
 
+// Custom Tooltip cho Biểu đồ Hiệu quả Khuyến mãi
+const CustomPromoBarTooltip = ({ active, payload }) => {
+    if (active && payload && payload.length) {
+        const item = payload[0].payload;
+        return (
+            <div className="bg-slate-900/95 text-white p-3.5 rounded-xl shadow-2xl border border-slate-700/80 backdrop-blur-md text-xs min-w-[220px]">
+                <div className="font-bold text-white pb-2 mb-2 border-b border-slate-800">
+                    <span className="font-mono text-blue-300">{item.code}</span>
+                    {item.name && item.name !== item.code && (
+                        <div className="text-[11px] font-normal text-slate-400 truncate mt-0.5">{item.name}</div>
+                    )}
+                </div>
+                <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-400">Doanh thu mang lại:</span>
+                        <span className="font-bold text-emerald-400 tabular-nums">{formatVND(item.revenue)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-400">Tổng tiền đã giảm:</span>
+                        <span className="font-bold text-amber-300 tabular-nums">{formatVND(item.discount)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-400">Số đơn áp dụng:</span>
+                        <span className="font-bold text-white">{item.bookings} đơn</span>
+                    </div>
+                    {item.roi_ratio > 0 && (
+                        <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-800">
+                            <span className="text-slate-400">Hiệu suất (ROI):</span>
+                            <span className="font-bold text-sky-300">{item.roi_ratio}x doanh thu / 1đ giảm</span>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    }
+    return null;
+};
+
 export default function Analytics({ onNavigateToCustomer }) {
     const navigate = useNavigate();
     const location = useLocation();
@@ -156,18 +194,19 @@ export default function Analytics({ onNavigateToCustomer }) {
     const [activeSection, setActiveSection] = useState(() => {
         const params = new URLSearchParams(location.search || '');
         const sectionParam = params.get('section');
-        if (['business', 'customers', 'chatbot'].includes(sectionParam)) {
+        if (['business', 'customers', 'promotions', 'chatbot'].includes(sectionParam)) {
             return sectionParam;
         }
         return 'business';
-    }); // 'business' | 'customers' | 'chatbot'
+    }); // 'business' | 'customers' | 'promotions' | 'chatbot'
     const [chatbotLogFilter, setChatbotLogFilter] = useState('all'); // 'all' | 'handoff' | 'fallback'
+    const [promoTableFilter, setPromoTableFilter] = useState('all'); // 'all' | 'active' | 'used_in_period' | 'expired'
     const [selectedPartnerForHistory, setSelectedPartnerForHistory] = useState(null);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search || '');
         const sectionParam = params.get('section');
-        if (['business', 'customers', 'chatbot'].includes(sectionParam)) {
+        if (['business', 'customers', 'promotions', 'chatbot'].includes(sectionParam)) {
             setActiveSection(sectionParam);
         }
     }, [location.search]);
@@ -284,6 +323,24 @@ export default function Analytics({ onNavigateToCustomer }) {
             csv += `Độ trễ trung bình:,${cbSum.avg_latency_ms || 0} ms\n`;
         }
 
+        const promoAn = reportData?.promotion_analytics;
+        if (promoAn?.summary) {
+            const ps = promoAn.summary;
+            csv += '\n8. HIỆU QUẢ CHƯƠNG TRÌNH KHUYẾN MÃI\n';
+            csv += `Số đơn áp dụng mã trong kỳ:,${ps.promo_bookings_count || 0} đơn (${ps.promo_booking_share || 0}% tổng booking)\n`;
+            csv += `Doanh thu từ đơn có khuyến mãi:,${ps.promo_revenue || 0} VND\n`;
+            csv += `Tổng chi phí giảm giá trong kỳ:,${ps.total_discount_given || 0} VND\n`;
+            csv += `Hệ số hiệu quả (ROI):,${ps.roi_ratio || 0}x\n`;
+            csv += `Tỷ lệ sử dụng hạn mức toàn hệ thống:,${ps.overall_redemption_rate || 0}% (${ps.total_used_count || 0}/${ps.total_usage_limit || 0})\n`;
+            const topP = promoAn.top_promotions || [];
+            if (topP.length > 0) {
+                csv += 'Hạng,Mã KM,Tên chương trình,Trạng thái,Đã dùng/Hạn mức,Đơn trong kỳ,Tiền giảm trong kỳ (VND),Doanh thu trong kỳ (VND),ROI\n';
+                topP.forEach((p) => {
+                    csv += `${p.rank},"${p.code}","${(p.name || '').replace(/"/g, '""')}","${p.status_label}","${p.used_count}/${p.usage_limit}",${p.period_bookings || 0},${p.period_discount || 0},${p.period_revenue || 0},${p.roi_ratio || 0}x\n`;
+                });
+            }
+        }
+
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -316,6 +373,30 @@ export default function Analytics({ onNavigateToCustomer }) {
     const chatbotIntents = chatbotAnalytics.intent_breakdown || [];
     const chatbotLangs = chatbotAnalytics.language_breakdown || [];
     const chatbotLogs = useMemo(() => chatbotAnalytics.recent_logs || [], [chatbotAnalytics.recent_logs]);
+
+    const promotionAnalytics = reportData?.promotion_analytics || {};
+    const promoSummary = promotionAnalytics.summary || {};
+    const promoByType = useMemo(() => promotionAnalytics.by_discount_type || [], [promotionAnalytics.by_discount_type]);
+    const promoChartData = useMemo(() => promotionAnalytics.chart_promotions || [], [promotionAnalytics.chart_promotions]);
+    const topPromotions = useMemo(() => promotionAnalytics.top_promotions || [], [promotionAnalytics.top_promotions]);
+
+    const filteredTopPromotions = useMemo(() => {
+        if (promoTableFilter === 'active') {
+            return topPromotions.filter((p) => p.status === 'active');
+        }
+        if (promoTableFilter === 'used_in_period') {
+            return topPromotions.filter((p) => (p.period_bookings || 0) > 0);
+        }
+        if (promoTableFilter === 'expired') {
+            return topPromotions.filter((p) => ['expired', 'depleted', 'inactive'].includes(p.status));
+        }
+        return topPromotions;
+    }, [topPromotions, promoTableFilter]);
+
+    const activePromoTypePieData = useMemo(
+        () => promoByType.filter((item) => (item.revenue || 0) > 0 || (item.bookings_count || 0) > 0),
+        [promoByType]
+    );
 
     const filteredChatbotLogs = useMemo(() => {
         if (chatbotLogFilter === 'handoff') {
@@ -468,11 +549,12 @@ export default function Analytics({ onNavigateToCustomer }) {
                 </div>
             )}
 
-            {/* THANH CHUYỂN 3 PHÂN KHU BÁO CÁO (CẮT GIẢM CUỘN DỌC) */}
+            {/* THANH CHUYỂN 4 PHÂN KHU BÁO CÁO (CẮT GIẢM CUỘN DỌC) */}
             <div className="bg-white p-1 rounded-xl border border-slate-200 shadow-xs inline-flex flex-wrap items-center gap-1 print:hidden">
                 {[
                     { id: 'business', label: 'Kinh doanh & Công suất', icon: BarChart3 },
                     { id: 'customers', label: 'Top VIP & Doanh nghiệp B2B', icon: Crown },
+                    { id: 'promotions', label: 'Hiệu quả Khuyến mãi', icon: Tag },
                     { id: 'chatbot', label: 'Trợ lý AI Concierge', icon: Bot }
                 ].map((tab) => {
                     const Icon = tab.icon;
@@ -1610,6 +1692,483 @@ export default function Analytics({ onNavigateToCustomer }) {
                     </table>
                 </div>
             </div>
+            </div>
+
+            {/* ========================================================================= */}
+            {/* PHẦN 6.5: THỐNG KÊ HIỆU QUẢ CHƯƠNG TRÌNH KHUYẾN MÃI                       */}
+            {/* ========================================================================= */}
+            <div className={`${activeSection === 'promotions' ? 'space-y-4' : 'hidden print:block print:space-y-4'}`}>
+                {/* 4 THẺ KPI HIỆU QUẢ KHUYẾN MÃI */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    {/* KPI 1: SỐ ĐƠN ÁP DỤNG MÃ */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs relative overflow-hidden">
+                        <div className="flex items-center justify-between mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Đơn Áp Dụng Mã KM
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600 shrink-0">
+                                <Tag className="w-4 h-4" />
+                            </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-sans tabular-nums">
+                            {isLoading ? (
+                                <div className="h-7 w-20 bg-slate-200 animate-pulse rounded"></div>
+                            ) : (
+                                `${promoSummary.promo_bookings_count ?? 0} đơn`
+                            )}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1.5 text-[11px] flex-wrap">
+                            {(promoSummary.bookings_growth_rate ?? 0) >= 0 ? (
+                                <span className="inline-flex items-center gap-0.5 font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-200">
+                                    <TrendingUp className="w-3 h-3" />
+                                    +{promoSummary.bookings_growth_rate ?? 0}%
+                                </span>
+                            ) : (
+                                <span className="inline-flex items-center gap-0.5 font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full border border-rose-200">
+                                    <TrendingDown className="w-3 h-3" />
+                                    {promoSummary.bookings_growth_rate ?? 0}%
+                                </span>
+                            )}
+                            <span className="text-slate-400">
+                                Chiếm <strong className="text-slate-700">{promoSummary.promo_booking_share ?? 0}%</strong> tổng booking
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* KPI 2: DOANH THU TỪ ĐƠN CÓ KHUYẾN MÃI */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs relative overflow-hidden">
+                        <div className="flex items-center justify-between mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Doanh Thu Khuyến Mãi
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600 shrink-0">
+                                <DollarSign className="w-4 h-4" />
+                            </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-sans tabular-nums">
+                            {isLoading ? (
+                                <div className="h-7 w-28 bg-slate-200 animate-pulse rounded"></div>
+                            ) : (
+                                formatVND(promoSummary.promo_revenue)
+                            )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between gap-1">
+                            <span>TB / đơn dùng mã:</span>
+                            <strong className="text-emerald-700 font-bold tabular-nums">
+                                {formatVND(promoSummary.avg_revenue_per_booking)}
+                            </strong>
+                        </div>
+                    </div>
+
+                    {/* KPI 3: TỔNG CHI PHÍ GIẢM GIÁ & ROI */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs relative overflow-hidden">
+                        <div className="flex items-center justify-between mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Chi Phí Giảm Giá
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/60 flex items-center justify-center text-amber-600 shrink-0">
+                                <Percent className="w-4 h-4" />
+                            </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-sans tabular-nums">
+                            {isLoading ? (
+                                <div className="h-7 w-28 bg-slate-200 animate-pulse rounded"></div>
+                            ) : (
+                                formatVND(promoSummary.total_discount_given)
+                            )}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between gap-1">
+                            <span>Hiệu suất ROI:</span>
+                            <strong className="text-indigo-700 font-bold tabular-nums">
+                                {promoSummary.roi_ratio > 0 ? `${promoSummary.roi_ratio}x doanh thu` : '—'}
+                            </strong>
+                        </div>
+                    </div>
+
+                    {/* KPI 4: TỶ LỆ SỬ DỤNG HẠN MỨC */}
+                    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs relative overflow-hidden">
+                        <div className="flex items-center justify-between mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Tỷ Lệ Dùng Hạn Mức
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600 shrink-0">
+                                <Award className="w-4 h-4" />
+                            </div>
+                        </div>
+                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-sans tabular-nums flex items-baseline gap-2">
+                            {isLoading ? (
+                                <div className="h-7 w-20 bg-slate-200 animate-pulse rounded"></div>
+                            ) : (
+                                <>
+                                    <span>{promoSummary.overall_redemption_rate ?? 0}%</span>
+                                    <span className="text-xs font-normal text-slate-400">
+                                        ({promoSummary.total_used_count ?? 0}/{promoSummary.total_usage_limit ?? 0})
+                                    </span>
+                                </>
+                            )}
+                        </div>
+                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2">
+                            <div
+                                className="bg-gradient-to-r from-indigo-500 to-blue-500 h-full rounded-full transition-all duration-700"
+                                style={{ width: `${Math.min(promoSummary.overall_redemption_rate || 0, 100)}%` }}
+                            ></div>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
+                            <span>Mã đang chạy:</span>
+                            <strong className="text-emerald-600 font-bold">
+                                {promoSummary.active_promotions ?? 0}/{promoSummary.total_promotions ?? 0} mã
+                            </strong>
+                        </div>
+                    </div>
+                </div>
+
+                {/* BIỂU ĐỒ SO SÁNH DOANH THU VS CHI PHÍ GIẢM GIÁ & CƠ CẤU LOẠI ƯU ĐÃI */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    {/* Biểu đồ cột: Doanh thu vs Chi phí giảm giá theo Mã KM */}
+                    <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                                    So Sánh Doanh Thu &amp; Chi Phí Giảm Giá Theo Mã
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Đối chiếu doanh thu tạo ra và chi phí khuyến mãi của các mã phát sinh trong kỳ ({reportData?.filter_label || timeFilter})
+                                </p>
+                            </div>
+                            <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 self-start sm:self-auto">
+                                Top {promoChartData.length} mã trong kỳ
+                            </span>
+                        </div>
+
+                        <div className="h-64 sm:h-72 w-full">
+                            {isLoading ? (
+                                <div className="w-full h-full flex items-center justify-center text-slate-400 text-xs font-semibold gap-2">
+                                    <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
+                                    <span>Đang tổng hợp dữ liệu khuyến mãi...</span>
+                                </div>
+                            ) : promoChartData.length === 0 ? (
+                                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-1.5 text-center px-4">
+                                    <Tag className="w-8 h-8 text-slate-300" />
+                                    <span className="text-xs font-semibold text-slate-600">
+                                        Chưa có đơn đặt phòng nào áp dụng mã khuyến mãi trong kỳ này
+                                    </span>
+                                    <span className="text-[11px] text-slate-400">
+                                        Hãy thử mở rộng mốc thời gian (Tháng này / Năm nay) hoặc xem bảng lũy kế bên dưới
+                                    </span>
+                                </div>
+                            ) : (
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={promoChartData} margin={{ top: 10, right: 12, left: 0, bottom: 5 }}>
+                                        <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                                        <XAxis
+                                            dataKey="code"
+                                            stroke="#64748b"
+                                            fontSize={11}
+                                            fontWeight={600}
+                                            tickLine={false}
+                                            axisLine={{ stroke: '#e2e8f0' }}
+                                        />
+                                        <YAxis
+                                            stroke="#94a3b8"
+                                            fontSize={11}
+                                            tickLine={false}
+                                            axisLine={false}
+                                            tickFormatter={formatShortVND}
+                                            width={50}
+                                        />
+                                        <Tooltip content={<CustomPromoBarTooltip />} />
+                                        <Legend
+                                            wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                                        />
+                                        <Bar
+                                            dataKey="revenue"
+                                            name="Doanh thu mang lại"
+                                            fill="#2563eb"
+                                            radius={[6, 6, 0, 0]}
+                                            maxBarSize={36}
+                                        />
+                                        <Bar
+                                            dataKey="discount"
+                                            name="Tổng tiền đã giảm"
+                                            fill="#f59e0b"
+                                            radius={[6, 6, 0, 0]}
+                                            maxBarSize={36}
+                                        />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Biểu đồ tròn: Cơ cấu theo Loại ưu đãi (% vs Cố định) */}
+                    <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+                        <div>
+                            <div className="mb-4 pb-3 border-b border-slate-100">
+                                <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                                    Cơ Cấu Loại Khuyến Mãi
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    So sánh hiệu quả mã Giảm % và Giảm tiền cố định
+                                </p>
+                            </div>
+
+                            <div className="h-52 relative flex items-center justify-center">
+                                {isLoading ? (
+                                    <div className="text-slate-400 text-xs font-semibold flex items-center gap-2">
+                                        <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
+                                        <span>Đang vẽ biểu đồ...</span>
+                                    </div>
+                                ) : activePromoTypePieData.length === 0 ? (
+                                    <div className="text-slate-400 text-xs text-center">
+                                        Chưa có dữ liệu phát sinh trong kỳ
+                                    </div>
+                                ) : (
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart>
+                                            <Pie
+                                                data={activePromoTypePieData.map((d) => ({
+                                                    ...d,
+                                                    value: d.revenue > 0 ? d.revenue : d.bookings_count,
+                                                    booking_count: d.bookings_count,
+                                                }))}
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={48}
+                                                outerRadius={76}
+                                                paddingAngle={3}
+                                                dataKey="value"
+                                            >
+                                                {activePromoTypePieData.map((entry) => (
+                                                    <Cell key={entry.code} fill={entry.color} stroke="#ffffff" strokeWidth={2} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip content={<CustomPieTooltip />} />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="space-y-2.5 pt-3 border-t border-slate-100 text-xs">
+                            {promoByType.map((item) => (
+                                <div key={item.code} className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <span
+                                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                                style={{ backgroundColor: item.color }}
+                                            ></span>
+                                            <span className="font-semibold text-slate-700 truncate">{item.name}</span>
+                                        </div>
+                                        <span className="text-[11px] font-bold text-slate-500 bg-white px-2 py-0.5 rounded-full border border-slate-200 shrink-0">
+                                            {item.percentage}%
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1.5">
+                                        <span>{item.bookings_count} đơn • Giảm {formatVND(item.discount)}</span>
+                                        <strong className="text-slate-900 tabular-nums">{formatVND(item.revenue)}</strong>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* BẢNG XẾP HẠNG HIỆU QUẢ TỪNG CHƯƠNG TRÌNH KHUYẾN MÃI */}
+                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <Tag className="w-5 h-5 text-blue-600" />
+                                <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                                    Bảng Hiệu Quả Chi Tiết Từng Mã Khuyến Mãi
+                                </h2>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                Theo dõi tỷ lệ sử dụng hạn mức, số đơn áp dụng, chi phí giảm giá và doanh thu mang lại của từng chương trình
+                            </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 print:hidden">
+                            {[
+                                { id: 'all', label: `Tất cả (${topPromotions.length})` },
+                                { id: 'active', label: 'Đang diễn ra' },
+                                { id: 'used_in_period', label: 'Có đơn trong kỳ' },
+                                { id: 'expired', label: 'Hết hạn / Dừng' },
+                            ].map((f) => (
+                                <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={() => setPromoTableFilter(f.id)}
+                                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                                        promoTableFilter === f.id
+                                            ? 'bg-blue-600 text-white shadow-2xs'
+                                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                >
+                                    {f.label}
+                                </button>
+                            ))}
+
+                            <button
+                                type="button"
+                                onClick={() => navigate('/admin/promotions')}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer"
+                            >
+                                <span>Quản lý mã</span>
+                                <ExternalLink className="w-3 h-3" />
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                                <tr className="bg-slate-50/70 border-b border-slate-200/70 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    <th className="py-3 px-4 text-center w-14">HẠNG</th>
+                                    <th className="py-3 px-4">MÃ &amp; CHƯƠNG TRÌNH</th>
+                                    <th className="py-3 px-4">ƯU ĐÃI &amp; ĐIỀU KIỆN</th>
+                                    <th className="py-3 px-4">TRẠNG THÁI</th>
+                                    <th className="py-3 px-4">LƯỢT DÙNG / HẠN MỨC</th>
+                                    <th className="py-3 px-4 text-center">ĐƠN TRONG KỲ</th>
+                                    <th className="py-3 px-4 text-right">TIỀN ĐÃ GIẢM</th>
+                                    <th className="py-3 px-4 text-right">DOANH THU &amp; ROI</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {isLoading ? (
+                                    <tr>
+                                        <td colSpan="8" className="py-12 text-center text-slate-400">
+                                            <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                                            <span>Đang tải bảng hiệu quả khuyến mãi...</span>
+                                        </td>
+                                    </tr>
+                                ) : filteredTopPromotions.length === 0 ? (
+                                    <tr>
+                                        <td colSpan="8" className="py-10 text-center text-slate-400">
+                                            Không có chương trình khuyến mãi nào phù hợp bộ lọc
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    filteredTopPromotions.map((promo) => {
+                                        const statusStyle =
+                                            promo.status === 'active'
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : promo.status === 'upcoming'
+                                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                : promo.status === 'inactive'
+                                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200';
+
+                                        const rankBadge =
+                                            promo.rank === 1
+                                                ? 'bg-amber-400 text-slate-950 font-black'
+                                                : promo.rank === 2
+                                                ? 'bg-slate-300 text-slate-900 font-black'
+                                                : promo.rank === 3
+                                                ? 'bg-amber-700/80 text-white font-black'
+                                                : 'bg-slate-100 text-slate-600 font-bold';
+
+                                        return (
+                                            <tr key={promo.id} className="hover:bg-slate-50/80 transition">
+                                                <td className="py-3.5 px-4 text-center">
+                                                    <span className={`inline-flex items-center justify-center w-6 h-6 rounded-lg text-[11px] ${rankBadge}`}>
+                                                        {promo.rank}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3.5 px-4">
+                                                    <div className="min-w-[160px]">
+                                                        <span className="inline-flex items-center gap-1 font-mono font-bold text-xs text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/80">
+                                                            {promo.code}
+                                                        </span>
+                                                        <div className="font-semibold text-slate-800 mt-1 truncate max-w-[220px]" title={promo.name}>
+                                                            {promo.name}
+                                                        </div>
+                                                        <div className="text-[10px] text-slate-400 mt-0.5">
+                                                            {promo.valid_from} → {promo.valid_to}
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="py-3.5 px-4">
+                                                    <div className="font-bold text-slate-900">
+                                                        {promo.discount_type === 'percentage'
+                                                            ? `Giảm ${promo.discount_value}%`
+                                                            : `Giảm ${formatVND(promo.discount_value)}`}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500 mt-0.5 space-y-0.5">
+                                                        {promo.min_order_value > 0 && (
+                                                            <div>Đơn tối thiểu: {formatVND(promo.min_order_value)}</div>
+                                                        )}
+                                                        {promo.discount_type === 'percentage' && promo.max_discount_amount > 0 && (
+                                                            <div>Tối đa: {formatVND(promo.max_discount_amount)}</div>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                                <td className="py-3.5 px-4 whitespace-nowrap">
+                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${statusStyle}`}>
+                                                        {promo.status_label}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3.5 px-4 min-w-[140px]">
+                                                    <div className="flex items-center justify-between text-[11px] mb-1">
+                                                        <span className="font-bold text-slate-800 tabular-nums">
+                                                            {promo.used_count}/{promo.usage_limit}
+                                                        </span>
+                                                        <span className="text-slate-400 font-semibold tabular-nums">
+                                                            {promo.redemption_rate}%
+                                                        </span>
+                                                    </div>
+                                                    <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                                                        <div
+                                                            className={`h-full rounded-full ${
+                                                                promo.redemption_rate >= 90
+                                                                    ? 'bg-rose-500'
+                                                                    : promo.redemption_rate >= 50
+                                                                    ? 'bg-amber-500'
+                                                                    : 'bg-blue-500'
+                                                            }`}
+                                                            style={{ width: `${Math.min(promo.redemption_rate || 0, 100)}%` }}
+                                                        ></div>
+                                                    </div>
+                                                </td>
+                                                <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                                                    <span className="font-bold text-slate-900 bg-slate-100 px-2 py-0.5 rounded-lg">
+                                                        {promo.period_bookings} đơn
+                                                    </span>
+                                                    <div className="text-[10px] text-slate-400 mt-0.5">
+                                                        Lũy kế: {promo.all_time_bookings} đơn
+                                                    </div>
+                                                </td>
+                                                <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                    <div className="font-bold text-amber-600 tabular-nums">
+                                                        {formatVND(promo.period_discount)}
+                                                    </div>
+                                                    {promo.all_time_discount > 0 && promo.all_time_discount !== promo.period_discount && (
+                                                        <div className="text-[10px] text-slate-400 tabular-nums">
+                                                            Lũy kế: {formatVND(promo.all_time_discount)}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                    <div className="font-bold text-emerald-600 text-sm tabular-nums">
+                                                        {formatVND(promo.period_revenue)}
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500">
+                                                        {promo.roi_ratio > 0 ? (
+                                                            <span className="text-indigo-600 font-semibold">ROI: {promo.roi_ratio}x</span>
+                                                        ) : (
+                                                            <span>Lũy kế: {formatVND(promo.all_time_revenue)}</span>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
 
             {/* ========================================================================= */}

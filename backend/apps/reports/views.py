@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, BasePermission
 
-from ..bookings.models import Booking, GroupBooking, CorporatePartner, ChatbotInteractionLog
+from ..bookings.models import Booking, GroupBooking, CorporatePartner, ChatbotInteractionLog, Promotion
 from ..payments.models import Invoice, Payment, CashOutVoucher
 from ..payments.revenue import get_net_revenue_summary, get_revenue_deductible_refunds_qs
 from ..rooms.models import Room, RoomCategory
@@ -794,6 +794,13 @@ class ReportsAnalyticsView(APIView):
         chatbot_analytics = _build_chatbot_analytics(start_date, end_date, prev_start, prev_end)
 
         # =====================================================================
+        # PHẦN 12: THỐNG KÊ HIỆU QUẢ CHƯƠNG TRÌNH KHUYẾN MÃI
+        # =====================================================================
+        promotion_analytics = _build_promotion_analytics(
+            start_date, end_date, prev_start, prev_end, period_bookings_count
+        )
+
+        # =====================================================================
         # PHẢN HỒI JSON TỔNG HỢP TOÀN BỘ DỮ LIỆU THỐNG KÊ
         # =====================================================================
         return Response({
@@ -831,6 +838,7 @@ class ReportsAnalyticsView(APIView):
             'top_rooms': top_rooms_data,
             'top_vip_customers': top_vip_data,
             'chatbot_analytics': chatbot_analytics,
+            'promotion_analytics': promotion_analytics,
             'server_time': now.isoformat(),
         }, status=status.HTTP_200_OK)
 
@@ -955,4 +963,341 @@ def _build_chatbot_analytics(start_date, end_date, prev_start, prev_end):
         'intent_breakdown': intent_breakdown,
         'language_breakdown': language_breakdown,
         'recent_logs': recent_logs,
+    }
+
+
+def _compute_booking_promo_discount(booking):
+    """
+    Tính số tiền giảm giá thực tế từ mã khuyến mãi của một đơn đặt phòng.
+    Đồng bộ công thức với BookingSerializer.get_promotion_discount.
+    """
+    promo = booking.applied_promotion
+    if not promo:
+        return 0.0
+
+    nights = 1
+    if booking.check_in_date and booking.check_out_date:
+        try:
+            nights = max(1, (booking.check_out_date - booking.check_in_date).days)
+        except Exception:
+            nights = 1
+
+    cat = booking.category or (booking.room.category if booking.room else None)
+    if cat:
+        daily_rate = float(cat.promo_price or cat.base_price or 0)
+    else:
+        daily_rate = float(booking.total_amount or 0) / nights if nights > 0 else 0.0
+
+    subtotal = daily_rate * nights
+    membership_disc = float(booking.membership_discount or 0)
+
+    try:
+        inv = booking.invoice
+    except Exception:
+        inv = None
+
+    if inv and inv.room_charge is not None and float(inv.room_charge) > 0 and subtotal > 0:
+        actual_promo = max(0.0, round(subtotal - float(inv.room_charge) - membership_disc))
+        if actual_promo > 0:
+            return float(actual_promo)
+
+    if subtotal > 0:
+        if promo.discount_type == 'percentage':
+            calc_promo = (subtotal * float(promo.discount_value or 0)) / 100.0
+            if promo.max_discount_amount:
+                calc_promo = min(calc_promo, float(promo.max_discount_amount))
+            return float(round(max(0.0, calc_promo)))
+        return float(round(max(0.0, min(subtotal, float(promo.discount_value or 0)))))
+
+    return 0.0
+
+
+def _compute_booking_promo_revenue(booking):
+    """Doanh thu của một đơn đặt phòng có áp dụng khuyến mãi (ưu tiên hóa đơn đã thanh toán)."""
+    try:
+        inv = booking.invoice
+    except Exception:
+        inv = None
+
+    if inv and inv.status == 'paid' and inv.total_amount is not None:
+        return float(inv.total_amount)
+    return float(booking.total_amount or 0)
+
+
+def _get_promotion_status(promo, now):
+    if not promo.is_active:
+        return 'inactive', 'Đã tạm dừng'
+    if promo.valid_to and promo.valid_to < now:
+        return 'expired', 'Hết hạn'
+    if promo.valid_from and promo.valid_from > now:
+        return 'upcoming', 'Sắp diễn ra'
+    if promo.usage_limit is not None and promo.usage_limit > 0 and (promo.used_count or 0) >= promo.usage_limit:
+        return 'depleted', 'Hết lượt dùng'
+    return 'active', 'Đang diễn ra'
+
+
+def _build_promotion_analytics(start_date, end_date, prev_start, prev_end, period_bookings_count):
+    """
+    Tổng hợp số liệu hiệu quả chương trình khuyến mãi trong kỳ báo cáo và lũy kế:
+    - Số đơn áp dụng mã khuyến mãi, tỷ trọng trên tổng booking, tăng trưởng so kỳ trước
+    - Doanh thu mang lại từ các đơn dùng mã & tổng chi phí giảm giá (VNĐ)
+    - Hệ số ROI (Doanh thu / Tiền giảm) & Tỷ lệ sử dụng hạn mức (used_count / usage_limit)
+    - Cơ cấu theo loại ưu đãi (% vs cố định) & Bảng xếp hạng từng chương trình khuyến mãi
+    """
+    now = timezone.now()
+    period_start_d = start_date.date()
+    period_end_d = end_date.date()
+    prev_start_d = prev_start.date()
+    prev_end_d = prev_end.date()
+
+    all_promotions = list(Promotion.objects.all().order_by('-used_count', '-id'))
+
+    active_promotions = 0
+    upcoming_promotions = 0
+    expired_or_inactive_promotions = 0
+    total_used_count = 0
+    total_usage_limit = 0
+
+    promo_stats = {}
+    for p in all_promotions:
+        st_code, st_label = _get_promotion_status(p, now)
+        if st_code == 'active':
+            active_promotions += 1
+        elif st_code == 'upcoming':
+            upcoming_promotions += 1
+        else:
+            expired_or_inactive_promotions += 1
+
+        used = int(p.used_count or 0)
+        limit = int(p.usage_limit or 0)
+        total_used_count += used
+        total_usage_limit += limit
+        redemption_rate = min(100.0, round((used / limit) * 100, 1)) if limit > 0 else 0.0
+
+        promo_stats[p.id] = {
+            'id': p.id,
+            'code': p.code,
+            'name': p.name or p.code,
+            'discount_type': p.discount_type,
+            'discount_value': int(p.discount_value or 0),
+            'min_order_value': int(p.min_order_value or 0),
+            'max_discount_amount': int(p.max_discount_amount) if p.max_discount_amount is not None else None,
+            'valid_from': timezone.localtime(p.valid_from).strftime('%d/%m/%Y') if p.valid_from else '—',
+            'valid_to': timezone.localtime(p.valid_to).strftime('%d/%m/%Y') if p.valid_to else '—',
+            'status': st_code,
+            'status_label': st_label,
+            'used_count': used,
+            'usage_limit': limit,
+            'redemption_rate': redemption_rate,
+            'period_bookings': 0,
+            'period_revenue': 0.0,
+            'period_discount': 0.0,
+            'all_time_bookings': 0,
+            'all_time_revenue': 0.0,
+            'all_time_discount': 0.0,
+        }
+
+    # Lấy toàn bộ booking hợp lệ có áp dụng khuyến mãi (select_related để tránh N+1)
+    promo_bookings_qs = (
+        Booking.objects.filter(applied_promotion__isnull=False)
+        .exclude(status__in=['cancelled', 'no_show'])
+        .select_related('applied_promotion', 'category', 'room', 'room__category', 'invoice')
+    )
+
+    period_promo_bookings_count = 0
+    prev_promo_bookings_count = 0
+    period_promo_revenue = 0.0
+    period_total_discount = 0.0
+
+    type_buckets = {
+        'percentage': {
+            'code': 'percentage',
+            'name': 'Giảm theo phần trăm (%)',
+            'bookings_count': 0,
+            'revenue': 0.0,
+            'discount': 0.0,
+            'color': '#2563eb',
+        },
+        'fixed': {
+            'code': 'fixed',
+            'name': 'Giảm tiền cố định (VNĐ)',
+            'bookings_count': 0,
+            'revenue': 0.0,
+            'discount': 0.0,
+            'color': '#059669',
+        },
+    }
+
+    for b in promo_bookings_qs:
+        pid = b.applied_promotion_id
+        if pid not in promo_stats:
+            continue
+
+        rev = _compute_booking_promo_revenue(b)
+        disc = _compute_booking_promo_discount(b)
+
+        entry = promo_stats[pid]
+        entry['all_time_bookings'] += 1
+        entry['all_time_revenue'] += rev
+        entry['all_time_discount'] += disc
+
+        in_period = bool(
+            b.check_in_date and b.check_out_date
+            and b.check_in_date <= period_end_d
+            and b.check_out_date >= period_start_d
+        )
+        in_prev_period = bool(
+            b.check_in_date and b.check_out_date
+            and b.check_in_date <= prev_end_d
+            and b.check_out_date >= prev_start_d
+        )
+
+        if in_period:
+            period_promo_bookings_count += 1
+            period_promo_revenue += rev
+            period_total_discount += disc
+
+            entry['period_bookings'] += 1
+            entry['period_revenue'] += rev
+            entry['period_discount'] += disc
+
+            dtype = b.applied_promotion.discount_type or 'percentage'
+            bucket = type_buckets.get(dtype, type_buckets['percentage'])
+            bucket['bookings_count'] += 1
+            bucket['revenue'] += rev
+            bucket['discount'] += disc
+
+        if in_prev_period:
+            prev_promo_bookings_count += 1
+
+    if prev_promo_bookings_count > 0:
+        bookings_growth_rate = round(
+            ((period_promo_bookings_count - prev_promo_bookings_count) / prev_promo_bookings_count) * 100, 1
+        )
+    elif period_promo_bookings_count > 0:
+        bookings_growth_rate = 100.0
+    else:
+        bookings_growth_rate = 0.0
+
+    promo_booking_share = (
+        round((period_promo_bookings_count / period_bookings_count) * 100, 1)
+        if period_bookings_count > 0
+        else 0.0
+    )
+    avg_discount_per_booking = (
+        int(round(period_total_discount / period_promo_bookings_count))
+        if period_promo_bookings_count > 0
+        else 0
+    )
+    avg_revenue_per_booking = (
+        int(round(period_promo_revenue / period_promo_bookings_count))
+        if period_promo_bookings_count > 0
+        else 0
+    )
+    roi_ratio = (
+        round(period_promo_revenue / period_total_discount, 1)
+        if period_total_discount > 0
+        else 0.0
+    )
+    overall_redemption_rate = (
+        min(100.0, round((total_used_count / total_usage_limit) * 100, 1))
+        if total_usage_limit > 0
+        else 0.0
+    )
+
+    by_discount_type = []
+    for bucket in type_buckets.values():
+        pct = (
+            round((bucket['revenue'] / period_promo_revenue) * 100, 1)
+            if period_promo_revenue > 0
+            else (
+                round((bucket['bookings_count'] / period_promo_bookings_count) * 100, 1)
+                if period_promo_bookings_count > 0
+                else 0.0
+            )
+        )
+        by_discount_type.append({
+            'code': bucket['code'],
+            'name': bucket['name'],
+            'bookings_count': bucket['bookings_count'],
+            'revenue': int(round(bucket['revenue'])),
+            'discount': int(round(bucket['discount'])),
+            'percentage': pct,
+            'color': bucket['color'],
+        })
+
+    # Sắp xếp danh sách chương trình theo hiệu quả trong kỳ -> doanh thu -> số lượt đã dùng
+    sorted_promos = sorted(
+        promo_stats.values(),
+        key=lambda x: (x['period_revenue'], x['period_bookings'], x['all_time_revenue'], x['used_count']),
+        reverse=True,
+    )
+
+    top_promotions = []
+    for rank, item in enumerate(sorted_promos, start=1):
+        p_rev = int(round(item['period_revenue']))
+        p_disc = int(round(item['period_discount']))
+        a_rev = int(round(item['all_time_revenue']))
+        a_disc = int(round(item['all_time_discount']))
+        item_roi = round(p_rev / p_disc, 1) if p_disc > 0 else (round(a_rev / a_disc, 1) if a_disc > 0 else 0.0)
+        top_promotions.append({
+            'rank': rank,
+            'id': item['id'],
+            'code': item['code'],
+            'name': item['name'],
+            'discount_type': item['discount_type'],
+            'discount_value': item['discount_value'],
+            'min_order_value': item['min_order_value'],
+            'max_discount_amount': item['max_discount_amount'],
+            'valid_from': item['valid_from'],
+            'valid_to': item['valid_to'],
+            'status': item['status'],
+            'status_label': item['status_label'],
+            'used_count': item['used_count'],
+            'usage_limit': item['usage_limit'],
+            'redemption_rate': item['redemption_rate'],
+            'period_bookings': item['period_bookings'],
+            'period_revenue': p_rev,
+            'period_discount': p_disc,
+            'all_time_bookings': item['all_time_bookings'],
+            'all_time_revenue': a_rev,
+            'all_time_discount': a_disc,
+            'roi_ratio': item_roi,
+        })
+
+    chart_promotions = [
+        {
+            'code': p['code'],
+            'name': p['name'],
+            'revenue': p['period_revenue'],
+            'discount': p['period_discount'],
+            'bookings': p['period_bookings'],
+            'roi_ratio': p['roi_ratio'],
+        }
+        for p in top_promotions
+        if p['period_bookings'] > 0
+    ][:8]
+
+    return {
+        'summary': {
+            'total_promotions': len(all_promotions),
+            'active_promotions': active_promotions,
+            'upcoming_promotions': upcoming_promotions,
+            'expired_or_inactive_promotions': expired_or_inactive_promotions,
+            'promo_bookings_count': period_promo_bookings_count,
+            'prev_promo_bookings_count': prev_promo_bookings_count,
+            'bookings_growth_rate': bookings_growth_rate,
+            'promo_booking_share': promo_booking_share,
+            'promo_revenue': int(round(period_promo_revenue)),
+            'total_discount_given': int(round(period_total_discount)),
+            'avg_discount_per_booking': avg_discount_per_booking,
+            'avg_revenue_per_booking': avg_revenue_per_booking,
+            'roi_ratio': roi_ratio,
+            'total_used_count': total_used_count,
+            'total_usage_limit': total_usage_limit,
+            'overall_redemption_rate': overall_redemption_rate,
+        },
+        'by_discount_type': by_discount_type,
+        'chart_promotions': chart_promotions,
+        'top_promotions': top_promotions,
     }

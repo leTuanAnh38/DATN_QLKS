@@ -183,17 +183,19 @@ export default function EmployeeDetailModal({
                     <div className="flex items-center gap-2">
                         {!isRestrictedRole && (
                             <>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        onClose();
-                                        if (onOpenAssignRole) onOpenAssignRole(employee);
-                                    }}
-                                    className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5"
-                                >
-                                    <ShieldCheck className="w-3.5 h-3.5" />
-                                    <span>Phân quyền vai trò</span>
-                                </button>
+                                {!isSelf && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onClose();
+                                            if (onOpenAssignRole) onOpenAssignRole(employee);
+                                        }}
+                                        className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl text-xs transition cursor-pointer flex items-center gap-1.5"
+                                    >
+                                        <ShieldCheck className="w-3.5 h-3.5" />
+                                        <span>Phân quyền vai trò</span>
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => {

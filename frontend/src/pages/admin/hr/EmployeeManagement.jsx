@@ -493,6 +493,13 @@ export default function EmployeeManagement() {
     // 3. CHỨC NĂNG PHÂN QUYỀN VAI TRÒ (RBAC ROLE ASSIGNMENT)
     // =========================================================================
     const handleOpenAssignRole = (emp) => {
+        if (currentUser && emp.id === currentUser.id) {
+            setAlertMessage({
+                type: 'error',
+                text: 'Không thể tự thay đổi vai trò của tài khoản đang đăng nhập hiện tại.',
+            });
+            return;
+        }
         // Quản lý không được phép phân quyền cho Chủ khách sạn, Admin hoặc Quản lý khác
         if (isManager && ['admin', 'owner', 'manager'].includes(emp.role)) {
             setAlertMessage({
@@ -625,6 +632,13 @@ export default function EmployeeManagement() {
     // 4. CHỨC NĂNG XÓA NHÂN VIÊN VỚI MODAL XÁC NHẬN AN TOÀN
     // =========================================================================
     const handleOpenDelete = (emp) => {
+        if (currentUser && emp.id === currentUser.id) {
+            setAlertMessage({
+                type: 'error',
+                text: 'Không thể tự xóa tài khoản đang đăng nhập hiện tại.',
+            });
+            return;
+        }
         if (isManager && ['admin', 'owner', 'manager'].includes(emp.role)) {
             setAlertMessage({
                 type: 'error',
@@ -1155,11 +1169,23 @@ export default function EmployeeManagement() {
                                         {/* Actions Compact */}
                                         <td className="py-2 px-3 text-right whitespace-nowrap">
                                             <div className="flex items-center justify-end gap-1">
-                                                {isSelfRow(emp) && isRestrictedForManager(emp) ? (
-                                                    <span className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 inline-flex items-center gap-1">
-                                                        <ShieldCheck className="w-3 h-3" />
-                                                        <span>Của bạn</span>
-                                                    </span>
+                                                {isSelfRow(emp) ? (
+                                                    <>
+                                                        <span className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 inline-flex items-center gap-1">
+                                                            <ShieldCheck className="w-3 h-3" />
+                                                            <span>Của bạn</span>
+                                                        </span>
+                                                        {canUpdateEmployee && !isRestrictedForManager(emp) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleOpenEdit(emp)}
+                                                                className="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center transition cursor-pointer"
+                                                                title="Chỉnh sửa hồ sơ cá nhân"
+                                                            >
+                                                                <Pencil className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        )}
+                                                    </>
                                                 ) : isRestrictedForManager(emp) ? (
                                                     emp.role === 'admin' ? (
                                                         <span className="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 text-[10px] font-bold border border-purple-200 inline-flex items-center gap-1">
@@ -1331,11 +1357,23 @@ export default function EmployeeManagement() {
 
                                 {/* Hàng 4: Nút thao tác ngón tay */}
                                 <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5 flex-wrap">
-                                    {isSelfRow(emp) && isRestrictedForManager(emp) ? (
-                                        <span className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 flex items-center gap-1">
-                                            <ShieldCheck className="w-3 h-3" />
-                                            <span>Tài khoản của bạn</span>
-                                        </span>
+                                    {isSelfRow(emp) ? (
+                                        <>
+                                            <span className="px-2 py-1 rounded-lg bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 flex items-center gap-1">
+                                                <ShieldCheck className="w-3 h-3" />
+                                                <span>Tài khoản của bạn</span>
+                                            </span>
+                                            {canUpdateEmployee && !isRestrictedForManager(emp) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenEdit(emp)}
+                                                    className="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-semibold text-xs transition flex items-center gap-1 cursor-pointer"
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" />
+                                                    <span>Sửa</span>
+                                                </button>
+                                            )}
+                                        </>
                                     ) : isRestrictedForManager(emp) ? (
                                         emp.role === 'admin' ? (
                                             <span className="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 text-[10px] font-bold border border-purple-200 flex items-center gap-1">
@@ -1425,6 +1463,7 @@ export default function EmployeeManagement() {
                 isOpen={isEditModalOpen}
                 onClose={() => setIsEditModalOpen(false)}
                 employee={selectedEmployee}
+                isSelf={Boolean(selectedEmployee && isSelfRow(selectedEmployee))}
                 onSubmit={handleSaveEdit}
                 isSubmitting={isSubmitting}
             />

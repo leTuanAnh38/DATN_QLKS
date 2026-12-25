@@ -209,6 +209,25 @@ class AdminEmployeeDetailView(APIView):
         except User.DoesNotExist:
             return Response({'success': False, 'message': 'Không tìm thấy thông tin nhân viên.'}, status=status.HTTP_404_NOT_FOUND)
 
+        # Bảo vệ tài khoản đang đăng nhập: cấm tự khóa (is_active=False) hoặc tự thay đổi vai trò
+        if employee.id == request.user.id:
+            if 'is_active' in request.data:
+                raw_active = request.data.get('is_active')
+                is_deactivating = (
+                    raw_active is False
+                    or str(raw_active).strip().lower() in ('false', '0')
+                )
+                if is_deactivating:
+                    return Response({
+                        'success': False,
+                        'message': 'Không thể tự khóa hoặc tạm ngưng tài khoản đang đăng nhập hiện tại.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+            if request.data.get('role') and request.data.get('role') != employee.role:
+                return Response({
+                    'success': False,
+                    'message': 'Không thể tự thay đổi vai trò phân quyền của tài khoản đang đăng nhập hiện tại.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
         # Thẩm quyền phân cấp:
         # - Manager không được chỉnh sửa / phân quyền Admin, Owner hoặc thăng chức lên Manager/Owner/Admin
         # - Owner không được chỉnh sửa / phân quyền Admin Hệ thống hoặc cấp vai trò Admin

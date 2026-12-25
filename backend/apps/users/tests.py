@@ -283,3 +283,33 @@ class EmployeeDirectoryHierarchyAndMaskingTests(APITestCase):
         res_delete_admin = self.client.delete(f'/api/users/admin/employees/{self.admin_staff.id}/')
         self.assertEqual(res_delete_admin.status_code, 403)
         self.assertTrue(User.objects.filter(pk=self.admin_staff.id).exists())
+
+    # Kiểm tra bảo mật chống tự khóa, tự hạ quyền và tự xóa tài khoản đang đăng nhập
+    def test_cannot_self_lock_self_demote_or_self_delete(self):
+        self.client.force_authenticate(user=self.admin_staff)
+
+        # Không được tự khóa tài khoản của chính mình qua PATCH
+        res_self_lock = self.client.patch(
+            f'/api/users/admin/employees/{self.admin_staff.id}/',
+            {'is_active': False},
+            format='json',
+        )
+        self.assertEqual(res_self_lock.status_code, 400)
+        self.admin_staff.refresh_from_db()
+        self.assertTrue(self.admin_staff.is_active)
+
+        # Không được tự thay đổi vai trò của chính mình qua PATCH
+        res_self_role = self.client.patch(
+            f'/api/users/admin/employees/{self.admin_staff.id}/',
+            {'role': 'receptionist'},
+            format='json',
+        )
+        self.assertEqual(res_self_role.status_code, 400)
+        self.admin_staff.refresh_from_db()
+        self.assertEqual(self.admin_staff.role, 'admin')
+
+        # Không được tự xóa tài khoản của chính mình qua DELETE
+        res_self_delete = self.client.delete(f'/api/users/admin/employees/{self.admin_staff.id}/')
+        self.assertEqual(res_self_delete.status_code, 400)
+        self.assertTrue(User.objects.filter(pk=self.admin_staff.id).exists())
+

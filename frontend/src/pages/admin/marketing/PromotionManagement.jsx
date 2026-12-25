@@ -299,6 +299,11 @@ export default function PromotionManagement() {
             return;
         }
 
+        if (formData.valid_from && formData.valid_to && new Date(formData.valid_to) <= new Date(formData.valid_from)) {
+            showToast('error', 'Ngày hết hạn phải sau ngày bắt đầu áp dụng.');
+            return;
+        }
+
         setIsSubmitting(true);
         try {
             const payload = {
@@ -310,9 +315,12 @@ export default function PromotionManagement() {
                 valid_to: formData.valid_to
                     ? new Date(formData.valid_to).toISOString()
                     : new Date(Date.now() + 30 * 86400000).toISOString(),
-                usage_limit: Number(formData.usage_limit) || 100,
-                min_order_value: Number(formData.min_order_value) || 0,
-                max_discount_amount: formData.max_discount_amount ? Number(formData.max_discount_amount) : null,
+                usage_limit: Math.max(1, Number(formData.usage_limit) || 100),
+                min_order_value: Math.max(0, Number(formData.min_order_value) || 0),
+                max_discount_amount:
+                    formData.discount_type === 'percentage' && formData.max_discount_amount
+                        ? Number(formData.max_discount_amount)
+                        : null,
                 is_active: Boolean(formData.is_active)
             };
 
@@ -955,7 +963,7 @@ export default function PromotionManagement() {
 
                                 <div>
                                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                                        {formData.discount_type === 'percentage' ? 'Mức giảm tối đa (VNĐ)' : 'Số lượt tối đa'}
+                                        {formData.discount_type === 'percentage' ? 'Mức Giảm Tối Đa (VNĐ)' : 'Số Lượt Sử Dụng Tối Đa'}
                                     </label>
                                     {formData.discount_type === 'percentage' ? (
                                         <input
@@ -969,10 +977,11 @@ export default function PromotionManagement() {
                                     ) : (
                                         <input
                                             type="number"
+                                            required
                                             min="1"
                                             value={formData.usage_limit}
                                             onChange={(e) => setFormData({ ...formData, usage_limit: e.target.value })}
-                                            placeholder="100"
+                                            placeholder="Ví dụ: 100"
                                             className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                                         />
                                     )}
@@ -1006,8 +1015,8 @@ export default function PromotionManagement() {
                                 </div>
                             </div>
 
-                            {/* 5. ĐIỀU KIỆN ĐƠN TỐI THIỂU & TRẠNG THÁI KÍCH HOẠT */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center pt-2">
+                            {/* 5. ĐIỀU KIỆN ĐƠN TỐI THIỂU & SỐ LƯỢT SỬ DỤNG (CHO MÃ %) */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
                                 <div>
                                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                                         Đơn Tối Thiểu (VNĐ)
@@ -1022,8 +1031,41 @@ export default function PromotionManagement() {
                                     />
                                 </div>
 
-                                <div className="pt-5">
-                                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                                {formData.discount_type === 'percentage' ? (
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                            Số Lượt Sử Dụng Tối Đa
+                                        </label>
+                                        <input
+                                            type="number"
+                                            required
+                                            min="1"
+                                            value={formData.usage_limit}
+                                            onChange={(e) => setFormData({ ...formData, usage_limit: e.target.value })}
+                                            placeholder="Ví dụ: 100"
+                                            className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div className="pt-5">
+                                        <label className="flex items-center gap-3 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={formData.is_active}
+                                                onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
+                                                className="w-5 h-5 rounded-md text-blue-600 focus:ring-blue-500 border-slate-300"
+                                            />
+                                            <span className="text-xs font-bold text-slate-700">
+                                                Kích hoạt voucher ngay lập tức
+                                            </span>
+                                        </label>
+                                    </div>
+                                )}
+                            </div>
+
+                            {formData.discount_type === 'percentage' && (
+                                <div className="pt-1">
+                                    <label className="flex items-center gap-3 cursor-pointer select-none p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                                         <input
                                             type="checkbox"
                                             checked={formData.is_active}
@@ -1035,7 +1077,7 @@ export default function PromotionManagement() {
                                         </span>
                                     </label>
                                 </div>
-                            </div>
+                            )}
                             </div>
 
                             {/* FOOTER NÚT LƯU */}

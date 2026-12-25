@@ -11,6 +11,7 @@ export default function EmployeeEditModal({
     isOpen,
     onClose,
     employee,
+    isSelf = false,
     onSubmit,
     isSubmitting = false
 }) {
@@ -248,12 +249,23 @@ export default function EmployeeEditModal({
                             <label className="block font-bold text-slate-700 mb-1">Trạng thái tài khoản</label>
                             <select
                                 value={formData.is_active ? 'active' : 'inactive'}
-                                onChange={(e) => setFormData({ ...formData, is_active: e.target.value === 'active' })}
-                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 focus:outline-none transition font-semibold"
+                                disabled={isSelf}
+                                onChange={(e) => {
+                                    if (isSelf) return;
+                                    setFormData({ ...formData, is_active: e.target.value === 'active' });
+                                }}
+                                className={`w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 focus:outline-none transition font-semibold ${
+                                    isSelf ? 'opacity-60 cursor-not-allowed' : ''
+                                }`}
                             >
                                 <option value="active">Đang hoạt động bình thường</option>
                                 <option value="inactive">Đang tạm khóa / Nghỉ việc</option>
                             </select>
+                            {isSelf && (
+                                <p className="text-[11px] text-amber-700 mt-1">
+                                    Không thể tự khóa tài khoản đang đăng nhập.
+                                </p>
+                            )}
                         </div>
 
                         <div className="sm:col-span-2">
