@@ -25,6 +25,7 @@ import NotificationBell from '../../components/NotificationBell';
 import CustomerCrmModal from '../../components/CustomerCrmModal';
 import BookingManagementModal from '../../components/BookingManagementModal';
 import OfflineQueueModal from '../../components/OfflineQueueModal';
+import { GuestTranslatorModal, TranslatorContext } from '../../components/GuestTranslatorModal';
 import {
   EditProfileModal,
   ChangePasswordModal,
@@ -89,6 +90,15 @@ export default function ProfileScreen() {
   // Sổ ghi chú ca trực cá nhân
   const [handoverNote, setHandoverNote] = useState('');
   const [handoverModalVisible, setHandoverModalVisible] = useState(false);
+
+  // Modal Trợ lý phiên dịch khách quốc tế (Anh / Hàn / Trung / Nhật)
+  const [translatorModalVisible, setTranslatorModalVisible] = useState(false);
+  const defaultTranslatorContext: TranslatorContext =
+    userRole === 'technician'
+      ? 'maintenance'
+      : userRole === 'service_staff'
+        ? 'service'
+        : 'housekeeping';
 
   const isSameLocalDay = (dateStr?: string | null) => {
     if (!dateStr) return false;
@@ -691,6 +701,29 @@ export default function ProfileScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
           </TouchableOpacity>
 
+          <View style={styles.detailDivider} />
+
+          {/* Trợ Lý Phiên Dịch Khách Quốc Tế (Offline + AI) */}
+          <TouchableOpacity
+            style={styles.actionRow}
+            onPress={() => {
+              setTranslatorModalVisible(true);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            }}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.actionIconBox, { backgroundColor: 'rgba(14, 165, 233, 0.14)' }]}>
+              <Ionicons name="language-outline" size={17} color="#0EA5E9" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.actionTitle}>Phiên Dịch Khách Quốc Tế (AI)</Text>
+              <Text style={styles.actionDesc} numberOfLines={1}>
+                Mẫu câu offline &amp; dịch nhanh Anh • Hàn • Trung • Nhật
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
+          </TouchableOpacity>
+
           {canAccessCrm && (
             <>
               <View style={styles.detailDivider} />
@@ -945,6 +978,13 @@ export default function ProfileScreen() {
       <StaffDirectoryModal
         visible={staffDirModalVisible}
         onClose={() => setStaffDirModalVisible(false)}
+      />
+
+      {/* Modal Trợ Lý Phiên Dịch Khách Quốc Tế */}
+      <GuestTranslatorModal
+        visible={translatorModalVisible}
+        onClose={() => setTranslatorModalVisible(false)}
+        initialContext={defaultTranslatorContext}
       />
     </SafeAreaView>
   );

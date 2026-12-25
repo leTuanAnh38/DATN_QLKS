@@ -85,6 +85,60 @@ export const getStaffDisplayName = (staff: AssignableStaff): string => {
 // Chỉ cho phép phân công nhóm nhân sự thực thi hiện trường (loại bỏ Chủ KS, Admin, Quản lý, Thu ngân, Lễ tân)
 const ASSIGNABLE_FIELD_ROLES = ['service_staff', 'housekeeper', 'technician'];
 
+// Kiểm tra nhân viên có đang trong khung giờ ca trực thực tế không
+const checkIsShiftActiveNow = (rawShift?: string | null, nowDate: Date = new Date()): boolean => {
+  const clean = (rawShift || '').trim();
+  if (!clean) return false;
+  const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+
+  const rangeRegex = /(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/g;
+  let match: RegExpExecArray | null;
+  let foundRange = false;
+  while ((match = rangeRegex.exec(clean)) !== null) {
+    foundRange = true;
+    const startMin = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+    const endMin = parseInt(match[3], 10) * 60 + parseInt(match[4], 10);
+    if (startMin <= endMin) {
+      if (nowMin >= startMin && nowMin < endMin) return true;
+    } else if (nowMin >= startMin || nowMin < endMin) {
+      return true;
+    }
+  }
+  if (foundRange) return false;
+
+  const low = clean.toLowerCase();
+  if (low.includes('sáng')) return nowMin >= 6 * 60 && nowMin < 14 * 60;
+  if (low.includes('chiều')) return nowMin >= 14 * 60 && nowMin < 22 * 60;
+  if (low.includes('đêm')) return nowMin >= 22 * 60 || nowMin < 6 * 60;
+  if (low.includes('hành chính')) return nowMin >= 8 * 60 && nowMin < 17 * 60;
+  return false;
+};
+
+const getWorkloadMeta = (count: number, isDark: boolean) => {
+  if (count === 0) {
+    return {
+      label: 'Rảnh (0 việc)',
+      bg: isDark ? 'rgba(16, 185, 129, 0.16)' : '#ECFDF5',
+      border: isDark ? 'rgba(16, 185, 129, 0.4)' : '#A7F3D0',
+      text: isDark ? '#34D399' : '#059669',
+    };
+  }
+  if (count <= 2) {
+    return {
+      label: `Đang làm ${count} việc`,
+      bg: isDark ? 'rgba(56, 189, 248, 0.14)' : '#F0F9FF',
+      border: isDark ? 'rgba(56, 189, 248, 0.4)' : '#BAE6FD',
+      text: isDark ? '#38BDF8' : '#0284C7',
+    };
+  }
+  return {
+    label: `Bận (${count} việc)`,
+    bg: isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2',
+    border: isDark ? 'rgba(239, 68, 68, 0.45)' : '#FECACA',
+    text: isDark ? '#FCA5A5' : '#DC2626',
+  };
+};
+
 export default function AssignStaffModal({
   visible,
   title = 'Phân Công Nhân Viên',
@@ -102,6 +156,7 @@ export default function AssignStaffModal({
   const insets = useSafeAreaInsets();
 
   const [employees, setEmployees] = useState<AssignableStaff[]>([]);
+  const [workloadMap, setWorkloadMap] = useState<Record<number, number>>({});
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyRecommended, setOnlyRecommended] = useState(true);
@@ -112,8 +167,12 @@ export default function AssignStaffModal({
   const fetchEmployees = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/auth/admin/employees/?is_active=true&no_page=true');
-      const list = res.data?.employees || res.data?.results || res.data?.data || res.data || [];
+      const [empRes, svcRes, maintRes] = await Promise.all([
+        apiClient.get('/auth/admin/employees/?is_active=true&no_page=true'),
+        apiClient.get('/services/requests/?no_page=true').catch(() => null),
+        apiClient.get('/rooms/maintenance-tickets/').catch(() => null),
+      ]);
+      const list = empRes.data?.employees || empRes.data?.results || empRes.data?.data || empRes.data || [];
       const activeFieldStaff = (Array.isArray(list) ? list : []).filter(
         (emp: any) =>
           emp &&
@@ -123,9 +182,32 @@ export default function AssignStaffModal({
           ASSIGNABLE_FIELD_ROLES.includes(emp.role)
       );
       setEmployees(activeFieldStaff);
+
+      // Tính tải công việc hiện trường đang hoạt động của từng nhân viên
+      const counts: Record<number, number> = {};
+      const svcList = svcRes?.data?.results || svcRes?.data?.requests || svcRes?.data?.data || [];
+      if (Array.isArray(svcList)) {
+        svcList.forEach((o: any) => {
+          if (o?.assigned_staff && ['pending', 'in_progress', 'delivering'].includes(o.status)) {
+            const sid = Number(o.assigned_staff);
+            counts[sid] = (counts[sid] || 0) + 1;
+          }
+        });
+      }
+      const maintList = maintRes?.data?.results || maintRes?.data?.tickets || maintRes?.data?.data || maintRes?.data || [];
+      if (Array.isArray(maintList)) {
+        maintList.forEach((t: any) => {
+          if (t?.technician && t.status === 'fixing') {
+            const tid = Number(t.technician);
+            counts[tid] = (counts[tid] || 0) + 1;
+          }
+        });
+      }
+      setWorkloadMap(counts);
     } catch (err) {
       console.warn('Lỗi tải danh sách nhân viên phân công:', err);
       setEmployees([]);
+      setWorkloadMap({});
     } finally {
       setLoading(false);
     }
@@ -174,11 +256,26 @@ export default function AssignStaffModal({
         const aRec = recommendedRoles.includes(a.role) ? 0 : 1;
         const bRec = recommendedRoles.includes(b.role) ? 0 : 1;
         if (aRec !== bRec) return aRec - bRec;
+
+        const aOnDuty = checkIsShiftActiveNow(a.employee_profile?.shift || a.shift) ? 0 : 1;
+        const bOnDuty = checkIsShiftActiveNow(b.employee_profile?.shift || b.shift) ? 0 : 1;
+        if (aOnDuty !== bOnDuty) return aOnDuty - bOnDuty;
+
+        const aLoad = workloadMap[a.id] || 0;
+        const bLoad = workloadMap[b.id] || 0;
+        if (aLoad !== bLoad) return aLoad - bLoad;
+
         if (a.id === currentAssigneeId) return -1;
         if (b.id === currentAssigneeId) return 1;
         return getStaffDisplayName(a).localeCompare(getStaffDisplayName(b), 'vi');
       });
-  }, [employees, searchQuery, onlyRecommended, recommendedKey, recommendedCount, currentAssigneeId]);
+  }, [employees, workloadMap, searchQuery, onlyRecommended, recommendedKey, recommendedCount, currentAssigneeId]);
+
+  // Ứng viên tối ưu nhất: đúng bộ phận (nếu có), đang trong ca, ít việc nhất, chưa phải người hiện tại
+  const bestCandidate = useMemo(() => {
+    const pool = filteredStaff.filter((emp) => emp.id !== currentAssigneeId);
+    return pool.length > 0 ? pool[0] : null;
+  }, [filteredStaff, currentAssigneeId]);
 
   const handleSelectStaff = async (staff: AssignableStaff) => {
     if (submitting || assigningId !== null) return;
@@ -200,12 +297,19 @@ export default function AssignStaffModal({
     const avatarUri = resolveMobileMediaUrl(item.avatar, apiUrl);
     const isCurrent = Boolean(currentAssigneeId && item.id === currentAssigneeId);
     const isBusy = assigningId === item.id;
+    const isOnDuty = checkIsShiftActiveNow(shift);
+    const activeCount = workloadMap[item.id] || 0;
+    const loadMeta = getWorkloadMeta(activeCount, isDark);
+    const isBest = Boolean(bestCandidate && bestCandidate.id === item.id);
 
     return (
       <TouchableOpacity
         style={[
           styles.staffCard,
           !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
+          isBest && !isCurrent && {
+            borderColor: isDark ? 'rgba(16, 185, 129, 0.5)' : '#6EE7B7',
+          },
           isCurrent && {
             borderColor: '#F59E0B',
             backgroundColor: isDark ? 'rgba(245, 158, 11, 0.1)' : '#FFFBEB',
@@ -215,18 +319,29 @@ export default function AssignStaffModal({
         disabled={submitting || assigningId !== null}
         activeOpacity={0.75}
       >
-        <View style={[styles.avatarBox, { borderColor: `${roleMeta.color}66` }]}>
-          {avatarUri ? (
-            <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
-          ) : (
-            <Text style={[styles.avatarInitial, { color: roleMeta.color }]}>
-              {displayName.charAt(0).toUpperCase()}
-            </Text>
-          )}
+        <View style={{ position: 'relative' }}>
+          <View style={[styles.avatarBox, { borderColor: `${roleMeta.color}66` }]}>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImg} />
+            ) : (
+              <Text style={[styles.avatarInitial, { color: roleMeta.color }]}>
+                {displayName.charAt(0).toUpperCase()}
+              </Text>
+            )}
+          </View>
+          <View
+            style={[
+              styles.dutyDot,
+              {
+                backgroundColor: isOnDuty ? '#10B981' : '#94A3B8',
+                borderColor: isDark ? '#0A0F1D' : '#F8FAFC',
+              },
+            ]}
+          />
         </View>
 
         <View style={{ flex: 1, marginLeft: 11, marginRight: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5 }}>
             <Text
               style={[styles.staffName, !isDark && { color: '#0F172A' }]}
               numberOfLines={1}
@@ -241,6 +356,48 @@ export default function AssignStaffModal({
             >
               <Text style={[styles.roleBadgeText, { color: roleMeta.color }]}>{roleMeta.label}</Text>
             </View>
+          </View>
+
+          <View style={styles.workloadRow}>
+            <View
+              style={[
+                styles.loadPill,
+                {
+                  backgroundColor: isOnDuty
+                    ? (isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5')
+                    : (isDark ? 'rgba(148, 163, 184, 0.14)' : '#F1F5F9'),
+                  borderColor: isOnDuty
+                    ? (isDark ? 'rgba(16, 185, 129, 0.35)' : '#A7F3D0')
+                    : (isDark ? '#334155' : '#CBD5E1'),
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.loadPillText,
+                  { color: isOnDuty ? (isDark ? '#34D399' : '#059669') : (isDark ? '#94A3B8' : '#64748B') },
+                ]}
+              >
+                {isOnDuty ? 'Đang trực' : 'Ngoài ca'}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.loadPill,
+                { backgroundColor: loadMeta.bg, borderColor: loadMeta.border },
+              ]}
+            >
+              <Text style={[styles.loadPillText, { color: loadMeta.text }]}>
+                {loadMeta.label}
+              </Text>
+            </View>
+
+            {isBest && !isCurrent ? (
+              <View style={styles.bestTag}>
+                <Text style={styles.bestTagText}>Gợi ý</Text>
+              </View>
+            ) : null}
           </View>
 
           <Text style={[styles.staffMeta, !isDark && { color: '#64748B' }]} numberOfLines={1}>
@@ -393,6 +550,36 @@ export default function AssignStaffModal({
               </TouchableOpacity>
             ) : null}
           </View>
+
+          {/* Gợi ý phân công tối ưu 1 chạm */}
+          {!loading && bestCandidate && !searchQuery.trim() && (
+            <TouchableOpacity
+              style={[
+                styles.smartBanner,
+                !isDark && { backgroundColor: '#ECFDF5', borderColor: '#6EE7B7' },
+              ]}
+              onPress={() => handleSelectStaff(bestCandidate)}
+              disabled={submitting || assigningId !== null}
+              activeOpacity={0.82}
+            >
+              <View style={styles.smartIconWrap}>
+                <Ionicons name="flash" size={14} color="#0A0F1D" />
+              </View>
+              <View style={{ flex: 1, marginHorizontal: 9 }}>
+                <Text style={[styles.smartTitle, !isDark && { color: '#065F46' }]} numberOfLines={1}>
+                  Gợi ý tối ưu: {getStaffDisplayName(bestCandidate)}
+                </Text>
+                <Text style={[styles.smartSub, !isDark && { color: '#047857' }]} numberOfLines={1}>
+                  {checkIsShiftActiveNow(bestCandidate.employee_profile?.shift || bestCandidate.shift)
+                    ? 'Đang trong ca'
+                    : 'Sẵn sàng hỗ trợ'} • {getWorkloadMeta(workloadMap[bestCandidate.id] || 0, isDark).label}
+                </Text>
+              </View>
+              <View style={styles.smartCta}>
+                <Text style={styles.smartCtaText}>Giao nhanh</Text>
+              </View>
+            </TouchableOpacity>
+          )}
 
           {/* Danh sách nhân viên */}
           {loading ? (
@@ -606,6 +793,86 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: '#FBBF24',
+  },
+  dutyDot: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    borderWidth: 2,
+  },
+  workloadRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 4,
+  },
+  loadPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  loadPillText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  bestTag: {
+    backgroundColor: 'rgba(245, 158, 11, 0.2)',
+    borderColor: '#F59E0B',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 5.5,
+    paddingVertical: 1.5,
+  },
+  bestTagText: {
+    fontSize: 9.5,
+    fontWeight: '900',
+    color: '#F59E0B',
+  },
+  smartBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.45)',
+    borderRadius: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    marginBottom: 10,
+  },
+  smartIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  smartTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#6EE7B7',
+  },
+  smartSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#A7F3D0',
+    marginTop: 1,
+  },
+  smartCta: {
+    backgroundColor: '#10B981',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  smartCtaText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#0A0F1D',
   },
 });
 

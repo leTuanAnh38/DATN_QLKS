@@ -40,6 +40,7 @@ interface RoomDetailModalProps {
   onOpenBreakdown: (room: RoomItem) => void;
   onOpenChangeRoom?: (room: RoomItem, booking: any, initialData?: { reason?: string; issueType?: string; equipment?: string }) => void;
   onOpenCrm: (guestId: number) => void;
+  onOpenTranslator?: (room: RoomItem, booking: any) => void;
   onNavigateServices: (room: RoomItem) => void;
   onNavigateTransport: (room: RoomItem) => void;
   onNavigateMaintenance: (room: RoomItem) => void;
@@ -69,6 +70,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
   onOpenBreakdown,
   onOpenChangeRoom,
   onOpenCrm,
+  onOpenTranslator,
   onNavigateServices,
   onNavigateTransport,
   onNavigateMaintenance,
@@ -218,6 +220,28 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                     >
                       <Ionicons name="person-circle" size={16} color="#0A0F1D" style={{ marginRight: 6 }} />
                       <Text style={styles.detailCrmBtnText}>Xem Hồ Sơ CRM & Lịch Sử Khách</Text>
+                    </TouchableOpacity>
+                  ) : null}
+
+                  {onOpenTranslator ? (
+                    <TouchableOpacity
+                      style={[
+                        styles.detailToolBtn,
+                        {
+                          marginTop: 6,
+                          borderColor: 'rgba(14, 165, 233, 0.4)',
+                          backgroundColor: isDark ? 'rgba(14, 165, 233, 0.12)' : '#F0F9FF',
+                        },
+                      ]}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        runAfterClose(() => onOpenTranslator(room, bk));
+                      }}
+                    >
+                      <Ionicons name="language" size={16} color={isDark ? '#38BDF8' : '#0284C7'} style={{ marginRight: 6 }} />
+                      <Text style={[styles.detailToolBtnText, { color: isDark ? '#38BDF8' : '#0284C7' }]}>
+                        Giao tiếp khách quốc tế (Dịch 1 chạm)
+                      </Text>
                     </TouchableOpacity>
                   ) : null}
                 </View>

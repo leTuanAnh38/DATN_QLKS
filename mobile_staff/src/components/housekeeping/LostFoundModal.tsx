@@ -18,6 +18,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
+import { analyzeStaffPhoto, LostFoundAiAnalysis } from '../../services/staffAiService';
+import { AiPhotoAnalyzeBar } from '../AiPhotoAnalyzeBar';
 import { styles } from './styles';
 import type { RoomItem } from './types';
 import { useAppTheme } from '../../contexts/ThemeContext';
@@ -50,6 +52,7 @@ export const LostFoundModal: React.FC<LostFoundModalProps> = ({
   const [lfLocationDetail, setLfLocationDetail] = useState('');
   const [lfDescription, setLfDescription] = useState('');
   const [lfImage, setLfImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -59,6 +62,7 @@ export const LostFoundModal: React.FC<LostFoundModalProps> = ({
       setLfLocationDetail('');
       setLfDescription('');
       setLfImage(null);
+      setAnalyzingPhoto(false);
     }
   }, [visible, room?.id]);
 
@@ -102,6 +106,27 @@ export const LostFoundModal: React.FC<LostFoundModalProps> = ({
       }
     } catch (e) {
       console.warn('Lỗi mở thư viện ảnh:', e);
+    }
+  };
+
+  const handleAiAnalyzePhoto = async () => {
+    if (!lfImage || analyzingPhoto) return;
+    setAnalyzingPhoto(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await analyzeStaffPhoto<LostFoundAiAnalysis>(lfImage, 'lost_found', lfItemName);
+    setAnalyzingPhoto(false);
+    if (res.success && res.data) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (res.data.item_name) setLfItemName(res.data.item_name);
+      if (res.data.category) setLfCategory(res.data.category);
+      if (res.data.description) setLfDescription(res.data.description);
+      Alert.alert(
+        'AI đã nhận diện vật phẩm',
+        `Tên: ${res.data.item_name}\nMô tả: ${res.data.description}\n\nBạn kiểm tra lại phía trên rồi gửi báo Lễ tân nhé!`
+      );
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert('Không thể nhận diện ảnh', res.message || 'Vui lòng nhập thủ công.');
     }
   };
 
@@ -307,27 +332,36 @@ export const LostFoundModal: React.FC<LostFoundModalProps> = ({
               5. Ảnh chụp hiện vật (Camera hoặc Thư viện):
             </Text>
             {lfImage ? (
-              <View style={styles.imagePreviewContainer}>
-                <Image source={{ uri: lfImage.uri }} style={styles.imagePreview} resizeMode="cover" />
-                <View style={styles.imagePreviewOverlay}>
-                  <TouchableOpacity
-                    style={styles.imageActionBtn}
-                    onPress={takePhoto}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="camera" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
-                    <Text style={styles.imageActionBtnText}>Chụp lại</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.imageActionBtn, { backgroundColor: '#EF4444' }]}
-                    onPress={() => setLfImage(null)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="trash" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
-                    <Text style={styles.imageActionBtnText}>Xóa ảnh</Text>
-                  </TouchableOpacity>
+              <>
+                <View style={styles.imagePreviewContainer}>
+                  <Image source={{ uri: lfImage.uri }} style={styles.imagePreview} resizeMode="cover" />
+                  <View style={styles.imagePreviewOverlay}>
+                    <TouchableOpacity
+                      style={styles.imageActionBtn}
+                      onPress={takePhoto}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="camera" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
+                      <Text style={styles.imageActionBtnText}>Chụp lại</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.imageActionBtn, { backgroundColor: '#EF4444' }]}
+                      onPress={() => setLfImage(null)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="trash" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
+                      <Text style={styles.imageActionBtnText}>Xóa ảnh</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
+                <AiPhotoAnalyzeBar
+                  isDark={isDark}
+                  loading={analyzingPhoto}
+                  label="AI nhận diện & tự mô tả vật phẩm"
+                  subtitle="Tự điền tên món đồ, danh mục & đặc điểm nhận dạng"
+                  onPress={handleAiAnalyzePhoto}
+                />
+              </>
             ) : (
               <View style={styles.photoPickerRow}>
                 <TouchableOpacity

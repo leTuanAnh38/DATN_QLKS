@@ -878,3 +878,111 @@ class TransportDispatchValidationTests(APITestCase):
         self.sr.refresh_from_db()
         self.assertEqual(self.sr.status, 'delivering')
 
+
+class StaffAiEndpointsTests(APITestCase):
+    """Kiểm thử API AI Camera Hiện Trường (Vision) & Trợ Lý Dịch Đa Ngôn Ngữ cho nhân viên."""
+
+    def setUp(self):
+        self.staff = User.objects.create_user(
+            username='ai_tech_staff', password='password123', role='technician', is_staff=True
+        )
+        self.guest = User.objects.create_user(
+            username='ai_guest_user', password='password123', role='customer'
+        )
+        # 1x1 JPEG base64 hợp lệ
+        self.sample_b64 = (
+            '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a'
+            'HBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q=='
+        )
+
+    def test_guest_is_forbidden_from_staff_ai_endpoints(self):
+        self.client.force_authenticate(user=self.guest)
+        res1 = self.client.post(
+            '/api/services/ai-analyze-photo/',
+            {'mode': 'maintenance', 'image_base64': self.sample_b64},
+            format='json',
+        )
+        res2 = self.client.post(
+            '/api/services/ai-translate/',
+            {'text': 'Xin phép vào dọn phòng', 'target_lang': 'en'},
+            format='json',
+        )
+        self.assertEqual(res1.status_code, 403)
+        self.assertEqual(res2.status_code, 403)
+
+    def test_photo_analyze_maintenance_and_lost_found_with_mocked_gemini(self):
+        from unittest.mock import patch
+
+        self.client.force_authenticate(user=self.staff)
+
+        with patch('apps.services.views.staff_ai_views._get_gemini_api_key', return_value='test-key'), \
+             patch('apps.services.views.staff_ai_views._call_gemini_json', return_value=(
+                 {
+                     'issue_type': 'ac',
+                     'equipment_name': 'Điều hòa Daikin',
+                     'priority': 'urgent',
+                     'description': 'Dàn lạnh rò nước nhỏ giọt xuống tường.',
+                 },
+                 'gemini-2.5-flash',
+             )):
+            res_m = self.client.post(
+                '/api/services/ai-analyze-photo/',
+                {'mode': 'maintenance', 'image_base64': self.sample_b64, 'image_mime': 'image/jpeg'},
+                format='json',
+            )
+            self.assertEqual(res_m.status_code, 200)
+            self.assertTrue(res_m.data['success'])
+            self.assertEqual(res_m.data['data']['issue_type'], 'ac')
+            self.assertEqual(res_m.data['data']['priority'], 'urgent')
+
+        with patch('apps.services.views.staff_ai_views._get_gemini_api_key', return_value='test-key'), \
+             patch('apps.services.views.staff_ai_views._call_gemini_json', return_value=(
+                 {
+                     'category': 'electronics',
+                     'item_name': 'Tai nghe AirPods Pro',
+                     'description': 'Hộp sạc màu trắng có bọc ốp silicon đen.',
+                 },
+                 'gemini-2.5-flash',
+             )):
+            res_lf = self.client.post(
+                '/api/services/ai-analyze-photo/',
+                {'mode': 'lost_found', 'image_base64': self.sample_b64},
+                format='json',
+            )
+            self.assertEqual(res_lf.status_code, 200)
+            self.assertTrue(res_lf.data['success'])
+            self.assertEqual(res_lf.data['data']['category'], 'electronics')
+            self.assertIn('AirPods', res_lf.data['data']['item_name'])
+
+    def test_translate_validation_and_mocked_korean_response(self):
+        from unittest.mock import patch
+
+        self.client.force_authenticate(user=self.staff)
+
+        res_empty = self.client.post(
+            '/api/services/ai-translate/',
+            {'text': '   ', 'target_lang': 'ko'},
+            format='json',
+        )
+        self.assertEqual(res_empty.status_code, 400)
+
+        with patch('apps.services.views.staff_ai_views._get_gemini_api_key', return_value='test-key'), \
+             patch('apps.services.views.staff_ai_views._call_gemini_json', return_value=(
+                 {
+                     'translated_text': '안녕하세요, 객실 청소를 위해 잠시 들어가도 될까요?',
+                     'pronunciation_hint': 'Annyeonghaseyo, gaeksil cheongsoreul wihae jamsi deureogado doelkkayo?',
+                     'back_translation_vi': 'Xin chào, em xin phép vào dọn phòng một chút được không ạ?',
+                 },
+                 'gemini-2.5-flash',
+             )):
+            res_ko = self.client.post(
+                '/api/services/ai-translate/',
+                {'text': 'Xin phép vào dọn phòng', 'target_lang': 'ko', 'context': 'housekeeping'},
+                format='json',
+            )
+            self.assertEqual(res_ko.status_code, 200)
+            self.assertTrue(res_ko.data['success'])
+            self.assertIn('객실 청소', res_ko.data['data']['translated_text'])
+            self.assertTrue(bool(res_ko.data['data']['pronunciation_hint']))
+
+

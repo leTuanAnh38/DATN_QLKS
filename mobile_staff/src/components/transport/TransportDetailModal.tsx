@@ -36,6 +36,7 @@ export interface TransportDetailModalProps {
   onCallGuest: (phone: string) => void;
   onSendSms: (phone: string, guestName: string, transportInfo?: TransportInfo | null) => void;
   onOpenMap: (destination: string) => void;
+  onOpenTranslator?: (item: ServiceRequestItem) => void;
 }
 
 export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
@@ -55,6 +56,7 @@ export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
   onCallGuest,
   onSendSms,
   onOpenMap,
+  onOpenTranslator,
 }) => {
   const insets = useSafeAreaInsets();
   if (!item) return null;
@@ -239,6 +241,27 @@ export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
                   </TouchableOpacity>
                 ) : null}
               </View>
+
+              {onOpenTranslator ? (
+                <TouchableOpacity
+                  style={[
+                    styles.utilityBtn,
+                    {
+                      flex: 0,
+                      marginTop: 2,
+                      backgroundColor: isDark ? 'rgba(14, 165, 233, 0.12)' : '#F0F9FF',
+                      borderColor: isDark ? 'rgba(14, 165, 233, 0.35)' : '#7DD3FC',
+                    },
+                  ]}
+                  onPress={() => onOpenTranslator(item)}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="language-outline" size={15} color={isDark ? '#38BDF8' : '#0284C7'} style={{ marginRight: 6 }} />
+                  <Text style={[styles.utilityBtnText, { color: isDark ? '#38BDF8' : '#0284C7' }]}>
+                    Giao tiếp khách quốc tế (Dịch Anh / Hàn / Trung / Nhật)
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {/* 3. Hành trình, Chuyến bay & Ghi chú đầy đủ */}

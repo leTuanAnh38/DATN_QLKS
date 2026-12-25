@@ -24,6 +24,7 @@ import { hasStaffPermission } from '../../utils/permissions';
 import NotificationBell from '../../components/NotificationBell';
 import BookingManagementModal from '../../components/BookingManagementModal';
 import CustomerCrmModal from '../../components/CustomerCrmModal';
+import { GuestTranslatorModal } from '../../components/GuestTranslatorModal';
 import { RoomGridSkeleton } from '../../components/SkeletonLoader';
 import { enqueueOfflineAction } from '../../services/offlineQueue';
 
@@ -130,6 +131,9 @@ export default function HousekeepingScreen() {
   // Modal Hồ Sơ Khách Hàng CRM & Lịch Sử
   const [crmModalVisible, setCrmModalVisible] = useState(false);
   const [crmGuestId, setCrmGuestId] = useState<number | null>(null);
+
+  // Modal Phiên Dịch Khách Quốc Tế
+  const [translatorTarget, setTranslatorTarget] = useState<{ guestName?: string; guestPhone?: string } | null>(null);
 
   // Modal Checklist Dọn Phòng Chuẩn SOP (4 hạng mục)
   const [checklistTarget, setChecklistTarget] = useState<{
@@ -971,6 +975,12 @@ export default function HousekeepingScreen() {
           setCrmGuestId(guestId);
           setCrmModalVisible(true);
         }}
+        onOpenTranslator={(_r, bk) => {
+          setTranslatorTarget({
+            guestName: bk?.guest_name,
+            guestPhone: bk?.guest_phone,
+          });
+        }}
         onNavigateServices={(r) =>
           router.navigate({
             pathname: '/(tabs)/services',
@@ -1039,6 +1049,15 @@ export default function HousekeepingScreen() {
         submitting={Boolean(checklistTarget && actionLoadingId === checklistTarget.room.id)}
         onClose={() => setChecklistTarget(null)}
         onConfirm={handleConfirmChecklist}
+      />
+
+      {/* Modal Phiên Dịch Khách Quốc Tế */}
+      <GuestTranslatorModal
+        visible={Boolean(translatorTarget)}
+        onClose={() => setTranslatorTarget(null)}
+        initialContext={isTechnician ? 'maintenance' : 'housekeeping'}
+        guestName={translatorTarget?.guestName}
+        guestPhone={translatorTarget?.guestPhone}
       />
     </SafeAreaView>
   );

@@ -18,6 +18,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
+import { analyzeStaffPhoto, MaintenanceAiAnalysis } from '../../services/staffAiService';
+import { AiPhotoAnalyzeBar } from '../AiPhotoAnalyzeBar';
 import { MAINTENANCE_ISSUE_TYPES, EQUIPMENT_SUGGESTIONS } from '../../constants/maintenance';
 import { styles } from './styles';
 import type { RoomItem } from './types';
@@ -47,6 +49,7 @@ export const BreakdownModal: React.FC<BreakdownModalProps> = ({
   const [breakdownCost, setBreakdownCost] = useState('');
   const [isGuestFault, setIsGuestFault] = useState(false);
   const [evidenceImage, setEvidenceImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -59,6 +62,7 @@ export const BreakdownModal: React.FC<BreakdownModalProps> = ({
       setBreakdownCost('');
       setIsGuestFault(false);
       setEvidenceImage(null);
+      setAnalyzingPhoto(false);
     }
   }, [visible, room?.id]);
 
@@ -101,6 +105,28 @@ export const BreakdownModal: React.FC<BreakdownModalProps> = ({
       }
     } catch (e) {
       console.warn('Lỗi mở thư viện ảnh:', e);
+    }
+  };
+
+  const handleAiAnalyzePhoto = async () => {
+    if (!evidenceImage || analyzingPhoto) return;
+    setAnalyzingPhoto(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await analyzeStaffPhoto<MaintenanceAiAnalysis>(evidenceImage, 'maintenance', breakdownEquipment);
+    setAnalyzingPhoto(false);
+    if (res.success && res.data) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setBreakdownIssueType(res.data.issue_type);
+      if (res.data.equipment_name) setBreakdownEquipment(res.data.equipment_name);
+      if (res.data.priority) setPriority(res.data.priority);
+      if (res.data.description) setBreakdownDesc(res.data.description);
+      Alert.alert(
+        'AI đã tự điền phiếu báo hỏng',
+        `Thiết bị: ${res.data.equipment_name}\nMức độ: ${res.data.priority === 'urgent' ? 'Khẩn cấp' : res.data.priority === 'high' ? 'Ưu tiên cao' : 'Bình thường'}\n\nBạn kiểm tra lại phía trên trước khi gửi nhé!`
+      );
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert('Không thể phân tích ảnh', res.message || 'Vui lòng nhập thủ công.');
     }
   };
 
@@ -545,27 +571,36 @@ export const BreakdownModal: React.FC<BreakdownModalProps> = ({
               5. Ảnh hiện trường hư hại (Bằng chứng đối soát):
             </Text>
             {evidenceImage ? (
-              <View style={styles.imagePreviewContainer}>
-                <Image source={{ uri: evidenceImage.uri }} style={styles.imagePreview} resizeMode="cover" />
-                <View style={styles.imagePreviewOverlay}>
-                  <TouchableOpacity
-                    style={styles.imageActionBtn}
-                    onPress={takePhoto}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="camera" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
-                    <Text style={styles.imageActionBtnText}>Chụp lại</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.imageActionBtn, { backgroundColor: '#EF4444' }]}
-                    onPress={() => setEvidenceImage(null)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="trash" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
-                    <Text style={styles.imageActionBtnText}>Xóa ảnh</Text>
-                  </TouchableOpacity>
+              <>
+                <View style={styles.imagePreviewContainer}>
+                  <Image source={{ uri: evidenceImage.uri }} style={styles.imagePreview} resizeMode="cover" />
+                  <View style={styles.imagePreviewOverlay}>
+                    <TouchableOpacity
+                      style={styles.imageActionBtn}
+                      onPress={takePhoto}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="camera" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
+                      <Text style={styles.imageActionBtnText}>Chụp lại</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.imageActionBtn, { backgroundColor: '#EF4444' }]}
+                      onPress={() => setEvidenceImage(null)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="trash" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
+                      <Text style={styles.imageActionBtnText}>Xóa ảnh</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-              </View>
+                <AiPhotoAnalyzeBar
+                  isDark={isDark}
+                  loading={analyzingPhoto}
+                  label="AI phân tích ảnh & tự điền phiếu lỗi"
+                  subtitle="Tự điền thiết bị, loại sự cố, mức độ ưu tiên & mô tả"
+                  onPress={handleAiAnalyzePhoto}
+                />
+              </>
             ) : (
               <View style={styles.photoPickerRow}>
                 <TouchableOpacity

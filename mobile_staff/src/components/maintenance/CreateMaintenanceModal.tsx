@@ -18,6 +18,8 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import apiClient from '../../api/client';
+import { analyzeStaffPhoto, MaintenanceAiAnalysis } from '../../services/staffAiService';
+import { AiPhotoAnalyzeBar } from '../AiPhotoAnalyzeBar';
 import {
   MAINTENANCE_ISSUE_TYPES,
   EQUIPMENT_SUGGESTIONS,
@@ -51,6 +53,7 @@ export const CreateMaintenanceModal: React.FC<CreateMaintenanceModalProps> = ({
   const [createCost, setCreateCost] = useState('');
   const [createIsGuestFault, setCreateIsGuestFault] = useState(false);
   const [createEvidenceImage, setCreateEvidenceImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [submittingCreate, setSubmittingCreate] = useState(false);
 
   const selectedRoom = useMemo(() => {
@@ -88,6 +91,7 @@ export const CreateMaintenanceModal: React.FC<CreateMaintenanceModalProps> = ({
       setCreateIsGuestFault(false);
       setRoomFilterText('');
       setCreateEvidenceImage(null);
+      setAnalyzingPhoto(false);
       setSubmittingCreate(false);
       fetchRoomsList();
     }
@@ -139,6 +143,28 @@ export const CreateMaintenanceModal: React.FC<CreateMaintenanceModalProps> = ({
       }
     } catch (e) {
       console.warn('Lỗi mở thư viện ảnh:', e);
+    }
+  };
+
+  const handleAiAnalyzePhoto = async () => {
+    if (!createEvidenceImage || analyzingPhoto) return;
+    setAnalyzingPhoto(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const res = await analyzeStaffPhoto<MaintenanceAiAnalysis>(createEvidenceImage, 'maintenance', equipmentName);
+    setAnalyzingPhoto(false);
+    if (res.success && res.data) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setIssueType(res.data.issue_type);
+      if (res.data.equipment_name) setEquipmentName(res.data.equipment_name);
+      if (res.data.priority) setCreatePriority(res.data.priority);
+      if (res.data.description) setBreakdownDesc(res.data.description);
+      Alert.alert(
+        'AI đã tự điền phiếu sự cố',
+        `Thiết bị: ${res.data.equipment_name}\nMức độ: ${res.data.priority === 'urgent' ? 'Khẩn cấp' : res.data.priority === 'high' ? 'Ưu tiên cao' : 'Bình thường'}\n\nBạn kiểm tra lại thông tin phía trên rồi bấm tạo phiếu nhé!`
+      );
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      Alert.alert('Không thể phân tích ảnh', res.message || 'Vui lòng nhập thủ công.');
     }
   };
 
@@ -610,27 +636,36 @@ export const CreateMaintenanceModal: React.FC<CreateMaintenanceModalProps> = ({
                 7. Ảnh hiện trường hư hại (Bằng chứng đối soát):
               </Text>
               {createEvidenceImage ? (
-                <View style={styles.imagePreviewContainer}>
-                  <Image source={{ uri: createEvidenceImage.uri }} style={styles.imagePreview} resizeMode="cover" />
-                  <View style={styles.imagePreviewOverlay}>
-                    <TouchableOpacity
-                      style={styles.imageActionBtn}
-                      onPress={takeCreatePhoto}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="camera" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
-                      <Text style={styles.imageActionBtnText}>Chụp lại</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.imageActionBtn, { backgroundColor: '#EF4444' }]}
-                      onPress={() => setCreateEvidenceImage(null)}
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="trash" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
-                      <Text style={styles.imageActionBtnText}>Xóa ảnh</Text>
-                    </TouchableOpacity>
+                <>
+                  <View style={styles.imagePreviewContainer}>
+                    <Image source={{ uri: createEvidenceImage.uri }} style={styles.imagePreview} resizeMode="cover" />
+                    <View style={styles.imagePreviewOverlay}>
+                      <TouchableOpacity
+                        style={styles.imageActionBtn}
+                        onPress={takeCreatePhoto}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="camera" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
+                        <Text style={styles.imageActionBtnText}>Chụp lại</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.imageActionBtn, { backgroundColor: '#EF4444' }]}
+                        onPress={() => setCreateEvidenceImage(null)}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="trash" size={14} color="#F8FAFC" style={{ marginRight: 4 }} />
+                        <Text style={styles.imageActionBtnText}>Xóa ảnh</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
-                </View>
+                  <AiPhotoAnalyzeBar
+                    isDark={isDark}
+                    loading={analyzingPhoto}
+                    label="AI phân tích ảnh & tự điền phiếu lỗi"
+                    subtitle="Tự điền thiết bị, loại sự cố, mức độ ưu tiên & mô tả"
+                    onPress={handleAiAnalyzePhoto}
+                  />
+                </>
               ) : (
                 <View style={styles.photoPickerRow}>
                   <TouchableOpacity

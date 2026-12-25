@@ -24,6 +24,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { useNotifications } from '../../contexts/NotificationContext';
 import NotificationBell from '../../components/NotificationBell';
 import AssignStaffModal, { AssignableStaff, getStaffDisplayName } from '../../components/AssignStaffModal';
+import { GuestTranslatorModal } from '../../components/GuestTranslatorModal';
 import { TransportListSkeleton } from '../../components/SkeletonLoader';
 import { enqueueOfflineAction } from '../../services/offlineQueue';
 import {
@@ -84,6 +85,7 @@ export default function TransportScreen() {
 
   // Modal Chi tiết cuốc xe (Bottom Sheet)
   const [detailTargetId, setDetailTargetId] = useState<number | null>(null);
+  const [translatorTarget, setTranslatorTarget] = useState<{ guestName?: string; guestPhone?: string } | null>(null);
   const detailTarget = useMemo(
     () => (detailTargetId ? requests.find((r) => r.id === detailTargetId) || null : null),
     [requests, detailTargetId]
@@ -820,6 +822,21 @@ export default function TransportScreen() {
         onCallGuest={callGuest}
         onSendSms={sendSmsToGuest}
         onOpenMap={openMapNavigation}
+        onOpenTranslator={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => {
+            setTranslatorTarget({ guestName: it.guest_name, guestPhone: it.guest_phone });
+          }, 150);
+        }}
+      />
+
+      {/* Modal Phiên Dịch Khách Quốc Tế */}
+      <GuestTranslatorModal
+        visible={Boolean(translatorTarget)}
+        onClose={() => setTranslatorTarget(null)}
+        initialContext="transport"
+        guestName={translatorTarget?.guestName}
+        guestPhone={translatorTarget?.guestPhone}
       />
 
       {/* Modal Đặt Xe Đưa Đón Khách Hàng */}
