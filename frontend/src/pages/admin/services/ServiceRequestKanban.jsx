@@ -596,6 +596,22 @@ export default function ServiceRequestKanban() {
             return;
         }
 
+        // BẮT BUỘC NHẬP BIỂN SỐ XE & LOẠI XE TRƯỚC KHI CHO XE XUẤT PHÁT ĐÓN KHÁCH (delivering / completed)
+        if (['delivering', 'completed'].includes(newStatus) && isTransportService(currentItem.service_name, currentItem.category_name)) {
+            const mergedTInfo = {
+                ...(currentItem.transport_info || {}),
+                ...(extraPayload?.transport_info || {}),
+            };
+            const missingFields = [];
+            if (!String(mergedTInfo.vehicle_plate || '').trim()) missingFields.push('Biển số xe');
+            if (!String(mergedTInfo.vehicle_type || '').trim()) missingFields.push('Loại xe');
+            if (missingFields.length > 0) {
+                showToast('warning', `Vui lòng nhập đầy đủ ${missingFields.join(' và ')} trước khi bắt đầu di chuyển đón khách!`);
+                setSelectedItemForDetail(currentItem);
+                return;
+            }
+        }
+
         // Lưu bản sao cũ để rollback nếu lỗi
         const previousState = { ...kanbanData };
 

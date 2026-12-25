@@ -61,6 +61,7 @@ export default function ServiceOrderDetailModal({
     const [vehiclePlate, setVehiclePlate] = useState('');
     const [vehicleType, setVehicleType] = useState('');
     const [isSavingDispatch, setIsSavingDispatch] = useState(false);
+    const [dispatchValidationError, setDispatchValidationError] = useState('');
     const [selectedStaffId, setSelectedStaffId] = useState('');
     const [isAssigningStaff, setIsAssigningStaff] = useState(false);
 
@@ -71,6 +72,7 @@ export default function ServiceOrderDetailModal({
         setDriverPhone(ti.driver_phone || '');
         setVehiclePlate(ti.vehicle_plate || '');
         setVehicleType(ti.vehicle_type || '');
+        setDispatchValidationError('');
         setSelectedStaffId(item.assigned_staff ? String(item.assigned_staff) : '');
     }, [item]);
 
@@ -107,6 +109,16 @@ export default function ServiceOrderDetailModal({
 
     const handleActionWithDispatch = async (targetStatus) => {
         if (!onUpdateStatus) return;
+        if (isTransport && ['delivering', 'completed'].includes(targetStatus)) {
+            const missing = [];
+            if (!vehiclePlate.trim()) missing.push('Biển số xe');
+            if (!vehicleType.trim()) missing.push('Loại xe');
+            if (missing.length > 0) {
+                setDispatchValidationError(`Vui lòng nhập đầy đủ ${missing.join(' và ')} trước khi cho xe xuất phát đón khách.`);
+                return;
+            }
+        }
+        setDispatchValidationError('');
         const hasDriverFields = Boolean(isTransport && (driverName.trim() || driverPhone.trim() || vehiclePlate.trim() || vehicleType.trim()));
         await onUpdateStatus(item.id, targetStatus, hasDriverFields ? buildDispatchPayload() : {});
     };
@@ -440,27 +452,50 @@ export default function ServiceOrderDetailModal({
                                             </div>
                                         </div>
                                         <div>
-                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Biển số xe</label>
+                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                                Biển số xe <span className="text-rose-500">*</span>
+                                            </label>
                                             <input
                                                 type="text"
                                                 value={vehiclePlate}
-                                                onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
+                                                onChange={(e) => {
+                                                    setVehiclePlate(e.target.value.toUpperCase());
+                                                    if (dispatchValidationError) setDispatchValidationError('');
+                                                }}
                                                 disabled={item.status === 'completed'}
                                                 placeholder="VD: 43A-567.89"
-                                                className="w-full px-2.5 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs font-mono font-bold uppercase text-emerald-950 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                                                className={`w-full px-2.5 py-1.5 bg-white border rounded-xl text-xs font-mono font-bold uppercase text-emerald-950 focus:outline-none disabled:opacity-60 ${
+                                                    dispatchValidationError && !vehiclePlate.trim()
+                                                        ? 'border-rose-400 ring-2 ring-rose-100 focus:border-rose-500'
+                                                        : 'border-emerald-200 focus:border-emerald-500'
+                                                }`}
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">Loại xe / Màu xe</label>
+                                            <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                                Loại xe / Màu xe <span className="text-rose-500">*</span>
+                                            </label>
                                             <input
                                                 type="text"
                                                 value={vehicleType}
-                                                onChange={(e) => setVehicleType(e.target.value)}
+                                                onChange={(e) => {
+                                                    setVehicleType(e.target.value);
+                                                    if (dispatchValidationError) setDispatchValidationError('');
+                                                }}
                                                 disabled={item.status === 'completed'}
                                                 placeholder="VD: Kia Carnival 7 chỗ Đen"
-                                                className="w-full px-2.5 py-1.5 bg-white border border-emerald-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-emerald-500 disabled:opacity-60"
+                                                className={`w-full px-2.5 py-1.5 bg-white border rounded-xl text-xs text-slate-900 focus:outline-none disabled:opacity-60 ${
+                                                    dispatchValidationError && !vehicleType.trim()
+                                                        ? 'border-rose-400 ring-2 ring-rose-100 focus:border-rose-500'
+                                                        : 'border-emerald-200 focus:border-emerald-500'
+                                                }`}
                                             />
                                         </div>
+                                        {dispatchValidationError && (
+                                            <div className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
+                                                {dispatchValidationError}
+                                            </div>
+                                        )}
                                         {item.status !== 'completed' && (
                                             <div className="sm:col-span-2 flex flex-wrap items-center gap-1.5 pt-0.5">
                                                 <span className="text-[10px] font-semibold text-emerald-800/80">Chọn nhanh xe:</span>

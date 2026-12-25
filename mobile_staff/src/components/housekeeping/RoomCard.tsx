@@ -375,11 +375,24 @@ function RoomCard({
 
       {/* Hàng 4: Dải thao tác tinh gọn 1 chạm (Thao tác phụ mở qua RoomDetailModal khi chạm thẻ) */}
       {isMaintenance ? (
-        <View style={styles.cardToolBarSingle}>
-          <View style={[styles.cardToolBtnSingle, { borderColor: 'rgba(239, 68, 68, 0.25)', backgroundColor: 'rgba(239, 68, 68, 0.08)' }]}>
-            <Ionicons name="time" size={13} color="#EF4444" />
-            <Text style={[styles.cardToolBtnTextSingle, { color: '#EF4444' }]}>Kỹ thuật đang xử lý</Text>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingTop: 6,
+            marginTop: 2,
+            borderTopWidth: 1,
+            borderTopColor: isDark ? 'rgba(239, 68, 68, 0.18)' : '#FEE2E2',
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1 }}>
+            <Ionicons name="time-outline" size={12} color="#EF4444" />
+            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#EF4444' }} numberOfLines={1}>
+              Đang bảo trì
+            </Text>
           </View>
+          <Ionicons name="chevron-forward" size={13} color={isDark ? '#64748B' : '#94A3B8'} />
         </View>
       ) : isCleaning && canMarkCleaned ? (
         <View style={styles.actionGroupCleaning}>
@@ -425,26 +438,21 @@ function RoomCard({
           )}
         </TouchableOpacity>
       ) : (
-        <View style={styles.cardToolBarSingle}>
-          <View
-            style={[
-              styles.cardToolBtnSingle,
-              !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
-            ]}
-          >
-            <Ionicons
-              name={isAvailable && canReportMaintenance ? 'construct-outline' : 'eye-outline'}
-              size={13}
-              color={isDark ? '#94A3B8' : '#64748B'}
-            />
-            <Text style={[styles.cardToolBtnTextSingle, { color: isDark ? '#94A3B8' : '#64748B' }]} numberOfLines={1}>
-              {!canReportMaintenance
-                ? 'Chạm xem chi tiết'
-                : isAvailable
-                  ? 'Chạm để báo hỏng'
-                  : 'Chạm để thao tác'}
-            </Text>
-          </View>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingTop: 6,
+            marginTop: 2,
+            borderTopWidth: 1,
+            borderTopColor: isDark ? '#1F2937' : '#F1F5F9',
+          }}
+        >
+          <Text style={{ fontSize: 10.5, fontWeight: '700', color: isDark ? '#94A3B8' : '#64748B' }} numberOfLines={1}>
+            {!canReportMaintenance ? 'Xem chi tiết' : 'Chi tiết & Thao tác'}
+          </Text>
+          <Ionicons name="chevron-forward" size={13} color={isDark ? '#64748B' : '#94A3B8'} />
         </View>
       )}
     </TouchableOpacity>

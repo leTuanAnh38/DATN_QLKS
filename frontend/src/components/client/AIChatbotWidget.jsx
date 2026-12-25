@@ -2028,10 +2028,7 @@ export default function AIChatbotWidget() {
                                         {isWelcome && (
                                             <div className="mt-2.5 pt-2.5 border-t border-slate-100 space-y-2">
                                                 <div className="text-[11px] font-bold text-slate-700 flex flex-wrap items-center justify-between gap-1.5">
-                                                    <span className="flex items-center gap-1.5">
-                                                        <Sparkles className="w-3.5 h-3.5 text-sky-600" />
-                                                        {dict.quick_title}
-                                                    </span>
+                                                    <span>{dict.quick_title}</span>
                                                     <span className="text-[9px] text-sky-700 bg-sky-50 border border-sky-200/80 px-1.5 py-0.2 rounded font-medium">
                                                         {selectedLang === 'vi' ? 'Quy đổi USD/KRW/CNY' : 'Auto USD/KRW/CNY'}
                                                     </span>

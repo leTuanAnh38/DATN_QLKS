@@ -684,6 +684,26 @@ class ServiceRequestViewSet(ServiceRequestWorkflowMixin, viewsets.ModelViewSet):
                 if lock_response is not None:
                     return lock_response
 
+            # Bắt buộc nhập Biển số xe & Loại xe trước khi xe đưa đón xuất phát đón khách (delivering / completed)
+            if new_status in ['delivering', 'completed']:
+                from ..transport_utils import is_transport_service_item, parse_transport_info, extract_transport_payload
+                if is_transport_service_item(service_req.service):
+                    merged_t_info = {
+                        **(parse_transport_info(service_req.note) or {}),
+                        **(extract_transport_payload(request.data) or {}),
+                    }
+                    missing_fields = []
+                    if not str(merged_t_info.get('vehicle_plate') or '').strip():
+                        missing_fields.append('Biển số xe')
+                    if not str(merged_t_info.get('vehicle_type') or '').strip():
+                        missing_fields.append('Loại xe')
+                    if missing_fields:
+                        return Response({
+                            'success': False,
+                            'code': 'TRANSPORT_VEHICLE_INFO_REQUIRED',
+                            'message': f'Vui lòng nhập đầy đủ {" và ".join(missing_fields)} trước khi bắt đầu di chuyển đón khách.',
+                        }, status=status.HTTP_400_BAD_REQUEST)
+
             old_status = service_req.status
             service_req.status = new_status
             update_fields.append('status')

@@ -83,6 +83,10 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
   const hasCurrentGuest = Boolean(room.current_booking);
   const hasGuest = Boolean(bk);
   const isInspectReq = hasGuest && room.latest_minibar_check?.status === 'requested';
+  const runAfterClose = (action: () => void) => {
+    onClose();
+    setTimeout(action, 150);
+  };
 
   return (
     <Modal
@@ -146,10 +150,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                 </Text>
                 <TouchableOpacity
                   style={styles.detailAlertActionBtn}
-                  onPress={() => {
-                    onClose();
-                    onOpenMinibar(room);
-                  }}
+                  onPress={() => runAfterClose(() => onOpenMinibar(room))}
                 >
                   <Ionicons name="wine" size={14} color="#0A0F1D" style={{ marginRight: 4 }} />
                   <Text style={styles.detailAlertActionText}>KIỂM TRA MINIBAR NGAY</Text>
@@ -211,9 +212,8 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                       style={styles.detailCrmBtn}
                       onPress={() => {
                         const gid = bk.guest_id || (typeof (bk as any).guest === 'object' ? (bk as any).guest?.id : (bk as any).guest);
-                        onClose();
-                        onOpenCrm(gid);
                         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        runAfterClose(() => onOpenCrm(gid));
                       }}
                     >
                       <Ionicons name="person-circle" size={16} color="#0A0F1D" style={{ marginRight: 6 }} />
@@ -290,10 +290,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                 {(isTechnician || isManagerOrAdmin || isReceptionist) && (
                   <TouchableOpacity
                     style={styles.maintenanceGoBtn}
-                    onPress={() => {
-                      onClose();
-                      onNavigateMaintenance(room);
-                    }}
+                    onPress={() => runAfterClose(() => onNavigateMaintenance(room))}
                     activeOpacity={0.8}
                   >
                     <Ionicons name="build" size={15} color="#0A0F1D" style={{ marginRight: 6 }} />
@@ -364,10 +361,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                             room.status === 'cleaning' && hasCurrentGuest ? '#0284C7' : config.actionBg,
                         },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onToggleCleaning(room);
-                      }}
+                      onPress={() => runAfterClose(() => onToggleCleaning(room))}
                     >
                       <Ionicons
                         name={config.actionIcon as any}
@@ -390,10 +384,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                     onCompleteMakeUp && (
                       <TouchableOpacity
                         style={[styles.detailActionBtn, { backgroundColor: '#0284C7' }]}
-                        onPress={() => {
-                          onClose();
-                          onCompleteMakeUp(room);
-                        }}
+                        onPress={() => runAfterClose(() => onCompleteMakeUp(room))}
                       >
                         <Ionicons name="sparkles" size={17} color="#FFFFFF" style={{ marginRight: 6 }} />
                         <Text style={[styles.detailActionBtnText, { color: '#FFFFFF' }]}>
@@ -409,10 +400,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                         styles.detailToolBtn,
                         !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onOpenMinibar(room);
-                      }}
+                      onPress={() => runAfterClose(() => onOpenMinibar(room))}
                     >
                       <Ionicons name="wine" size={16} color="#F59E0B" style={{ marginRight: 6 }} />
                       <Text style={[styles.detailToolBtnText, { color: '#F59E0B' }]}>Kiểm Minibar</Text>
@@ -426,10 +414,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                         styles.detailToolBtn,
                         { borderColor: 'rgba(56, 189, 248, 0.4)', backgroundColor: 'rgba(56, 189, 248, 0.08)' },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onNavigateServices(room);
-                      }}
+                      onPress={() => runAfterClose(() => onNavigateServices(room))}
                     >
                       <Ionicons name="restaurant" size={16} color="#0284C7" style={{ marginRight: 6 }} />
                       <Text style={[styles.detailToolBtnText, { color: '#0284C7' }]}>Thêm dịch vụ & Gọi món</Text>
@@ -442,10 +427,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                         styles.detailToolBtn,
                         { borderColor: 'rgba(245, 158, 11, 0.4)', backgroundColor: 'rgba(245, 158, 11, 0.08)' },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onNavigateTransport(room);
-                      }}
+                      onPress={() => runAfterClose(() => onNavigateTransport(room))}
                     >
                       <Ionicons name="car-sport" size={16} color="#D97706" style={{ marginRight: 6 }} />
                       <Text style={[styles.detailToolBtnText, { color: '#D97706' }]}>Đặt xe đưa đón</Text>
@@ -459,10 +441,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                         styles.detailToolBtn,
                         !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onOpenLostFound(room);
-                      }}
+                      onPress={() => runAfterClose(() => onOpenLostFound(room))}
                     >
                       <Ionicons name="briefcase" size={16} color="#8B5CF6" style={{ marginRight: 6 }} />
                       <Text style={[styles.detailToolBtnText, { color: '#8B5CF6' }]}>Báo đồ bỏ quên</Text>
@@ -476,10 +455,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                         styles.detailToolBtn,
                         !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onOpenBreakdown(room);
-                      }}
+                      onPress={() => runAfterClose(() => onOpenBreakdown(room))}
                     >
                       <Ionicons name="construct" size={16} color="#EF4444" style={{ marginRight: 6 }} />
                       <Text style={[styles.detailToolBtnText, { color: '#EF4444' }]}>Báo hỏng thiết bị</Text>
@@ -493,10 +469,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                         styles.detailToolBtn,
                         { borderColor: 'rgba(99, 102, 241, 0.4)', backgroundColor: 'rgba(99, 102, 241, 0.08)' },
                       ]}
-                      onPress={() => {
-                        onClose();
-                        onOpenChangeRoom(room, room.current_booking);
-                      }}
+                      onPress={() => runAfterClose(() => onOpenChangeRoom(room, room.current_booking))}
                     >
                       <Ionicons name="swap-horizontal" size={16} color="#6366F1" style={{ marginRight: 6 }} />
                       <Text style={[styles.detailToolBtnText, { color: '#6366F1' }]}>Đổi phòng cho khách (Sự cố nặng)</Text>

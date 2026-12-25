@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Modal,
   View,
   Text,
   TouchableOpacity,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,9 +26,42 @@ export default function BookingManagementModal({
   const insets = useSafeAreaInsets();
   const [activeMainTab, setActiveMainTab] = useState<'list' | 'timeline'>('list');
 
-  // Bookings for Tab 1
+  // Bookings for Tab 1 & reload trigger for Tab 2
   const [bookings, setBookings] = useState<any[]>([]);
   const [loadingList, setLoadingList] = useState(false);
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
+
+  const translateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 4,
+      onPanResponderMove: (_, gs) => {
+        if (gs.dy > 0) translateY.setValue(gs.dy);
+      },
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dy > 90 || gs.vy > 0.8) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          Animated.timing(translateY, {
+            toValue: 600,
+            duration: 180,
+            useNativeDriver: true,
+          }).start(() => onCloseRef.current());
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 6,
+          }).start();
+        }
+      },
+    })
+  ).current;
 
   const fetchBookings = useCallback(async () => {
     setLoadingList(true);
@@ -42,18 +77,30 @@ export default function BookingManagementModal({
   }, []);
 
   useEffect(() => {
+    if (visible) {
+      translateY.setValue(0);
+    }
     if (visible && activeMainTab === 'list') {
       fetchBookings();
     }
-  }, [visible, activeMainTab, fetchBookings]);
+  }, [visible, activeMainTab, fetchBookings, translateY]);
+
+  const handleManualReload = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (activeMainTab === 'list') {
+      fetchBookings();
+    } else {
+      setTimelineRefreshKey((k) => k + 1);
+    }
+  };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
-        <View
+        <Animated.View
           style={[
             styles.modalContent,
-            { paddingBottom: Math.max(insets.bottom, 8) },
+            { paddingBottom: Math.max(insets.bottom, 8), transform: [{ translateY }] },
             !isDark && {
               backgroundColor: '#FFFFFF',
               borderTopColor: '#E2E8F0',
@@ -61,8 +108,11 @@ export default function BookingManagementModal({
             },
           ]}
         >
-          {/* Drag indicator */}
-          <View style={{ alignItems: 'center', paddingTop: 2, paddingBottom: 8 }}>
+          {/* Drag indicator (vuốt xuống để đóng) */}
+          <View
+            style={{ alignItems: 'center', paddingTop: 4, paddingBottom: 10 }}
+            {...panResponder.panHandlers}
+          >
             <View
               style={{
                 width: 38,
@@ -75,21 +125,31 @@ export default function BookingManagementModal({
 
           {/* Header */}
           <View style={[styles.headerRow, !isDark && { borderBottomColor: '#F1F5F9' }]}>
-            <View>
-              <Text style={[styles.headerTitle, !isDark && { color: '#0F172A' }]}>
-                Quản Lý Đặt Phòng & Lịch Trình
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={[styles.headerTitle, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+                Quản Lý Đặt Phòng &amp; Lịch Trình
               </Text>
-              <Text style={[styles.headerSubtitle, !isDark && { color: '#64748B' }]}>
+              <Text style={[styles.headerSubtitle, !isDark && { color: '#64748B' }]} numberOfLines={1}>
                 Tra cứu đơn phòng, lịch lưu trú và thông tin khách
               </Text>
             </View>
-            <TouchableOpacity
-              style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
-              onPress={onClose}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="close" size={20} color={isDark ? '#94A3B8' : '#475569'} />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
+                onPress={handleManualReload}
+                activeOpacity={0.7}
+                accessibilityLabel="Làm mới"
+              >
+                <Ionicons name="reload" size={16} color={isDark ? '#F59E0B' : '#D97706'} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
+                onPress={onClose}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="close" size={20} color={isDark ? '#94A3B8' : '#475569'} />
+              </TouchableOpacity>
+            </View>
           </View>
 
           {/* Top Mode Switcher */}
@@ -164,10 +224,11 @@ export default function BookingManagementModal({
           ) : (
             <BookingTimelineView
               isDark={isDark}
+              refreshKey={timelineRefreshKey}
               onSelectGuest={onSelectGuest}
             />
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

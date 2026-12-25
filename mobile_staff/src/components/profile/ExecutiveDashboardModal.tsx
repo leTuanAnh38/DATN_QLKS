@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Modal,
   View,
@@ -8,6 +8,8 @@ import {
   ActivityIndicator,
   StyleSheet,
   RefreshControl,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -92,6 +94,38 @@ export default function ExecutiveDashboardModal({
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const translateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 4,
+      onPanResponderMove: (_, gs) => {
+        if (gs.dy > 0) translateY.setValue(gs.dy);
+      },
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dy > 90 || gs.vy > 0.8) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          Animated.timing(translateY, {
+            toValue: 600,
+            duration: 180,
+            useNativeDriver: true,
+          }).start(() => onCloseRef.current());
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 6,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
   const fetchDashboardData = useCallback(async (targetPeriod: FilterPeriod, isPull = false) => {
     if (isPull) {
       setRefreshing(true);
@@ -168,9 +202,10 @@ export default function ExecutiveDashboardModal({
 
   useEffect(() => {
     if (visible) {
+      translateY.setValue(0);
       fetchDashboardData(period);
     }
-  }, [visible, period, fetchDashboardData]);
+  }, [visible, period, fetchDashboardData, translateY]);
 
   const summary = report?.summary || {};
   const growthRate = Number(summary.growth_rate || 0);
@@ -198,6 +233,14 @@ export default function ExecutiveDashboardModal({
   );
   const customerSegments: any[] = useMemo(
     () => (Array.isArray(report?.customer_segments) ? report.customer_segments : []),
+    [report]
+  );
+  const promoSummary = report?.promotion_analytics?.summary || null;
+  const topPromotions: any[] = useMemo(
+    () =>
+      Array.isArray(report?.promotion_analytics?.top_promotions)
+        ? report.promotion_analytics.top_promotions.slice(0, 3)
+        : [],
     [report]
   );
 
@@ -303,18 +346,19 @@ export default function ExecutiveDashboardModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View
+        <Animated.View
           style={[
             styles.sheet,
             {
               backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC',
               borderTopColor: colors.border,
               paddingBottom: Math.max(insets.bottom, 8),
+              transform: [{ translateY }],
             },
           ]}
         >
-          {/* Drag indicator */}
-          <View style={styles.dragHandleWrap}>
+          {/* Drag indicator (vuốt xuống để đóng) */}
+          <View style={styles.dragHandleWrap} {...panResponder.panHandlers}>
             <View style={[styles.dragHandle, { backgroundColor: isDark ? '#334155' : '#CBD5E1' }]} />
           </View>
 
@@ -970,6 +1014,131 @@ export default function ExecutiveDashboardModal({
                 </View>
               )}
 
+              {/* 4c. Hiệu Quả Chương Trình Khuyến Mãi */}
+              {promoSummary && (promoSummary.total_promotions > 0 || promoSummary.promo_bookings_count > 0) && (
+                <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                  <View style={styles.sectionHeaderRow}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="pricetag" size={15} color="#EC4899" />
+                      <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                        Hiệu Quả Khuyến Mãi
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.alertCountPill,
+                        { backgroundColor: 'rgba(236, 72, 153, 0.14)' },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#EC4899' }}>
+                        {promoSummary.active_promotions || 0}/{promoSummary.total_promotions || 0} đang chạy
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.promoKpiRow}>
+                    <View
+                      style={[
+                        styles.promoKpiBox,
+                        {
+                          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : '#F8FAFC',
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textMuted }} numberOfLines={1}>
+                        Đơn dùng mã
+                      </Text>
+                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#EC4899', marginTop: 2 }}>
+                        {promoSummary.promo_bookings_count || 0}
+                      </Text>
+                      <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textSubtle }} numberOfLines={1}>
+                        {promoSummary.promo_booking_share || 0}% tổng đơn
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.promoKpiBox,
+                        {
+                          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : '#F8FAFC',
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textMuted }} numberOfLines={1}>
+                        Doanh thu mã
+                      </Text>
+                      <Text style={{ fontSize: 14, fontWeight: '900', color: '#10B981', marginTop: 2 }} numberOfLines={1}>
+                        {formatCompactVnd(promoSummary.promo_revenue)}
+                      </Text>
+                      <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textSubtle }} numberOfLines={1}>
+                        ROI {promoSummary.roi_ratio || 0}x
+                      </Text>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.promoKpiBox,
+                        {
+                          backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : '#F8FAFC',
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textMuted }} numberOfLines={1}>
+                        Tổng giảm giá
+                      </Text>
+                      <Text style={{ fontSize: 14, fontWeight: '900', color: '#F59E0B', marginTop: 2 }} numberOfLines={1}>
+                        {formatCompactVnd(promoSummary.total_discount_given)}
+                      </Text>
+                      <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textSubtle }} numberOfLines={1}>
+                        Dùng {promoSummary.overall_redemption_rate || 0}% hạn mức
+                      </Text>
+                    </View>
+                  </View>
+
+                  {topPromotions.length > 0 && (
+                    <View style={{ marginTop: 10 }}>
+                      {topPromotions.map((promo, idx) => (
+                        <React.Fragment key={String(promo.id || promo.code)}>
+                          {idx > 0 && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
+                          <View style={styles.promoItemRow}>
+                            <View
+                              style={[
+                                styles.promoCodePill,
+                                {
+                                  backgroundColor: isDark ? 'rgba(236, 72, 153, 0.16)' : '#FDF2F8',
+                                  borderColor: isDark ? 'rgba(236, 72, 153, 0.4)' : '#FBCFE8',
+                                },
+                              ]}
+                            >
+                              <Text style={{ fontSize: 10.5, fontWeight: '900', color: isDark ? '#F472B6' : '#DB2777' }}>
+                                {promo.code}
+                              </Text>
+                            </View>
+                            <View style={{ flex: 1, marginHorizontal: 8 }}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }} numberOfLines={1}>
+                                {promo.name}
+                              </Text>
+                              <Text style={{ fontSize: 10.5, color: colors.textMuted }} numberOfLines={1}>
+                                {promo.period_bookings > 0
+                                  ? `${promo.period_bookings} lượt trong kỳ`
+                                  : `${promo.used_count || 0}${promo.usage_limit ? `/${promo.usage_limit}` : ''} lượt lũy kế`}
+                                {promo.roi_ratio ? ` • ROI ${promo.roi_ratio}x` : ''}
+                              </Text>
+                            </View>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#10B981' }}>
+                              {formatCompactVnd(promo.period_revenue || promo.all_time_revenue)}
+                            </Text>
+                          </View>
+                        </React.Fragment>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
               {/* 5. Top VIP Customers */}
               {topVips.length > 0 && (
                 <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -1021,7 +1190,7 @@ export default function ExecutiveDashboardModal({
               )}
             </ScrollView>
           )}
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -1196,6 +1365,28 @@ const styles = StyleSheet.create({
   kpiGrid: {
     gap: 10,
     marginBottom: 12,
+  },
+  promoKpiRow: {
+    flexDirection: 'row',
+    gap: 7,
+  },
+  promoKpiBox: {
+    flex: 1,
+    borderRadius: 11,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+  },
+  promoItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  promoCodePill: {
+    borderRadius: 7,
+    borderWidth: 1,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   kpiRow: {
     flexDirection: 'row',

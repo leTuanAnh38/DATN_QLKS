@@ -561,7 +561,6 @@ export default function ProfileScreen() {
             <View style={styles.pulseDot} />
             <Text style={[styles.shiftActiveText, { flex: 1 }]} numberOfLines={1}>
               ĐANG TRỰC CA{parsedShift.hours ? ` • ${parsedShift.hours}` : ''}
-              {serverLatency !== null ? ` • PING ${serverLatency}ms` : ''}
             </Text>
           </View>
         </View>
@@ -918,9 +917,11 @@ export default function ProfileScreen() {
         onSelectGuest={
           canAccessCrm
             ? (guestId) => {
-                setCrmGuestId(guestId);
                 setBookingModalVisible(false);
-                setCrmModalVisible(true);
+                setTimeout(() => {
+                  setCrmGuestId(guestId);
+                  setCrmModalVisible(true);
+                }, 150);
               }
             : undefined
         }
@@ -932,8 +933,11 @@ export default function ProfileScreen() {
         onClose={() => setExecutiveModalVisible(false)}
         onNavigateTab={(route) => router.navigate(route)}
         onSelectVipGuest={(guestId) => {
-          setCrmGuestId(guestId);
-          setCrmModalVisible(true);
+          setExecutiveModalVisible(false);
+          setTimeout(() => {
+            setCrmGuestId(guestId);
+            setCrmModalVisible(true);
+          }, 150);
         }}
       />
 

@@ -787,3 +787,94 @@ class ServiceCategoryManagementTests(APITestCase):
         res_room = self.client.delete(reverse('admin-room-detail', args=[room.id]))
         self.assertEqual(res_room.status_code, 400)
         self.assertTrue(Room.objects.filter(pk=room.id).exists())
+
+
+class TransportDispatchValidationTests(APITestCase):
+    """Kiểm tra ràng buộc bắt buộc Biển số xe & Loại xe trước khi bắt đầu di chuyển đón khách."""
+
+    def setUp(self):
+        self.today = timezone.localdate()
+        self.driver = User.objects.create_user(
+            username='driver_guard',
+            email='driver_guard@example.com',
+            password='Password123!',
+            role='service_staff',
+        )
+        self.guest = User.objects.create_user(
+            username='guest_guard',
+            email='guest_guard@example.com',
+            password='Password123!',
+            role='guest',
+        )
+        cat_room = RoomCategory.objects.create(
+            name='Deluxe Guard',
+            slug='deluxe-guard',
+            size=35.0,
+            bed_type='King',
+            capacity=2,
+            base_price=Decimal('1500000'),
+        )
+        self.booking = Booking.objects.create(
+            guest=self.guest,
+            category=cat_room,
+            room=None,
+            check_in_date=self.today + timedelta(days=1),
+            check_out_date=self.today + timedelta(days=3),
+            total_amount=Decimal('3000000'),
+            status='paid',
+        )
+        self.cat_transport = ServiceCategory.objects.create(name='Xe Đưa Đón Sân Bay')
+        self.car_service = ServiceItem.objects.create(
+            category=self.cat_transport,
+            name='Xe Limousine Đón Sân Bay',
+            price=Decimal('450000'),
+            is_active=True,
+        )
+        self.sr = ServiceRequest.objects.create(
+            booking=self.booking,
+            service=self.car_service,
+            quantity=1,
+            unit_price=self.car_service.price,
+            total_price=self.car_service.price,
+            status='in_progress',
+            assigned_staff=self.driver,
+        )
+
+    def test_block_delivering_without_plate_or_vehicle_type_and_allow_when_provided(self):
+        self.client.force_authenticate(user=self.driver)
+
+        # 1. Thiếu cả biển số và loại xe -> bị chặn 400
+        res1 = self.client.patch(
+            f'/api/services/requests/{self.sr.id}/',
+            {'status': 'delivering'},
+            format='json',
+        )
+        self.assertEqual(res1.status_code, 400)
+        self.assertEqual(res1.data.get('code'), 'TRANSPORT_VEHICLE_INFO_REQUIRED')
+
+        # 2. Chỉ nhập biển số, thiếu loại xe -> vẫn bị chặn 400
+        res2 = self.client.patch(
+            f'/api/services/requests/{self.sr.id}/',
+            {'status': 'delivering', 'transport_info': {'vehicle_plate': '43A-888.99'}},
+            format='json',
+        )
+        self.assertEqual(res2.status_code, 400)
+        self.assertEqual(res2.data.get('code'), 'TRANSPORT_VEHICLE_INFO_REQUIRED')
+
+        # 3. Nhập đầy đủ cả biển số + loại xe -> cho phép xuất phát đón khách (200)
+        res3 = self.client.patch(
+            f'/api/services/requests/{self.sr.id}/',
+            {
+                'status': 'delivering',
+                'transport_info': {
+                    'vehicle_plate': '43A-888.99',
+                    'vehicle_type': 'Limousine 9 chỗ',
+                    'driver_name': 'Nguyễn Văn Hùng',
+                },
+            },
+            format='json',
+        )
+        self.assertEqual(res3.status_code, 200)
+        self.sr.refresh_from_db()
+        self.assertEqual(self.sr.status, 'delivering')
+

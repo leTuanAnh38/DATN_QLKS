@@ -13,7 +13,6 @@ import { getCachedApiBaseUrl } from '../../api/config';
 import { Palette } from '../../constants/theme';
 import { useAppTheme, resolveMobileMediaUrl } from '../../contexts/ThemeContext';
 
-
 export interface TransportInfo {
   trip_type?: string;
   trip_type_display?: string;
@@ -135,6 +134,7 @@ export interface TransportCardProps {
   isActionLoading: boolean;
   canOperate?: boolean;
   canAssign?: boolean;
+  onOpenDetail?: (item: ServiceRequestItem) => void;
   onClaim: (item: ServiceRequestItem) => void;
   onOpenAssign?: (item: ServiceRequestItem) => void;
   onOpenDispatch?: (item: ServiceRequestItem) => void;
@@ -150,39 +150,25 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
   isMyTask,
   isActionLoading,
   canOperate = true,
-  canAssign = false,
+  onOpenDetail,
   onClaim,
-  onOpenAssign,
   onOpenDispatch,
   onUpdateStatus,
-  onOpenCancel,
   onCallGuest,
-  onSendSms,
   onOpenMap,
 }) => {
   const { isDark } = useAppTheme();
+  const isClosed = item.status === 'completed' || item.status === 'cancelled';
+
   const badge = getStatusBadgeConfig(item.status, isDark);
   const tInfo = item.transport_info || null;
-  const hasItinerary = Boolean(
-    tInfo &&
-      (tInfo.trip_type_display ||
-        tInfo.flight_code ||
-        tInfo.pickup_location ||
-        tInfo.passengers ||
-        tInfo.luggage)
-  );
-  const hasVehicleInfo = Boolean(
-    tInfo && (tInfo.vehicle_plate || tInfo.vehicle_type || tInfo.driver_phone || tInfo.driver_name)
-  );
   const isPreCheckinPickup = !item.room_number && tInfo?.trip_type === 'pickup';
   const roomBadgeLabel = item.room_number
     ? `P.${item.room_number}`
     : isPreCheckinPickup
       ? 'Đón Sân Bay'
       : 'Chờ nhận phòng';
-  // Tách điểm đón / điểm trả nếu pickup_location có dạng "Điểm đón → Điểm trả":
-  // - Khi đã đón khách ('delivering'): dẫn đường tới điểm trả (phần sau mũi tên)
-  // - Khi đang đi đón / chờ xe: dẫn đường tới điểm đón (phần trước mũi tên)
+
   const rawLocation = tInfo?.pickup_location || '';
   let mapDestination = item.note || item.service_name;
   if (rawLocation.trim()) {
@@ -194,45 +180,63 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
     }
   }
 
+  const priceFormatted = item.total_price
+    ? `${parseInt(item.total_price, 10).toLocaleString('vi-VN')} đ`
+    : '';
+
+  const pickupTimeStr = item.is_scheduled && item.request_time
+    ? formatDateTime(item.request_time)
+    : formatDateTime(item.created_at);
+
+  const resolvedDriverName =
+    (tInfo?.driver_name || '').trim() || (item.assigned_staff_name || '').trim() || '';
+
+  const hasVehiclePlate = Boolean(tInfo?.vehicle_plate?.trim());
+
   return (
-    <View
+    <TouchableOpacity
+      activeOpacity={0.86}
+      onPress={() => onOpenDetail && onOpenDetail(item)}
       style={[
         styles.card,
         !isDark && {
           backgroundColor: '#FFFFFF',
-          borderColor: isMyTask ? '#A855F7' : '#E2E8F0',
+          borderColor: !isClosed && isMyTask ? '#A855F7' : '#E2E8F0',
           shadowColor: '#64748B',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.08,
-          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.06,
+          shadowRadius: 4,
           elevation: 2,
         },
-        isMyTask && isDark && styles.cardMyTask,
+        !isClosed && isMyTask && isDark && styles.cardMyTask,
       ]}
     >
-      {/* Header cuốc xe */}
+      {/* 1. HEADER: Phòng + Mã đơn | Trạng thái */}
       <View style={styles.cardHeader}>
-        <View style={[styles.roomTag, !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}>
-          <Ionicons
-            name={item.room_number ? 'bed' : isPreCheckinPickup ? 'airplane' : 'calendar-outline'}
-            size={13}
-            color="#F59E0B"
-            style={{ marginRight: 4 }}
-          />
-          <Text style={[styles.roomTagText, !isDark && { color: '#0F172A' }]}>
-            {roomBadgeLabel}
+        <View style={styles.headerLeft}>
+          <View style={[styles.roomTag, !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}>
+            <Ionicons
+              name={item.room_number ? 'bed' : isPreCheckinPickup ? 'airplane' : 'calendar-outline'}
+              size={12}
+              color="#F59E0B"
+              style={{ marginRight: 4 }}
+            />
+            <Text style={[styles.roomTagText, !isDark && { color: '#0F172A' }]}>
+              {roomBadgeLabel}
+            </Text>
+          </View>
+          <Text style={[styles.bookingCode, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+            #{item.booking_code}
           </Text>
         </View>
 
         <View style={[styles.statusBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
-          <Ionicons name={badge.icon} size={12} color={badge.text} style={{ marginRight: 4 }} />
-          <Text style={[styles.statusBadgeText, { color: badge.text }]}>
-            {badge.label}
-          </Text>
+          <Ionicons name={badge.icon} size={11.5} color={badge.text} style={{ marginRight: 3 }} />
+          <Text style={[styles.statusBadgeText, { color: badge.text }]}>{badge.label}</Text>
         </View>
       </View>
 
-      {/* Tiêu đề Dịch vụ xe & Ảnh xe */}
+      {/* 2. DỊCH VỤ + KHÁCH HÀNG + GIÁ */}
       <View style={styles.serviceRow}>
         <View style={styles.carThumbBox}>
           <Image
@@ -241,316 +245,115 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
             resizeMode="cover"
           />
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.serviceName, !isDark && { color: '#0F172A' }]}>{item.service_name}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 3 }}>
-            <Text style={[styles.bookingCode, !isDark && { color: '#64748B' }]}>Mã: #{item.booking_code}</Text>
-            {item.total_price ? (
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.serviceName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+            {item.service_name}
+          </Text>
+          <View style={styles.guestSubRow}>
+            <Ionicons name="person-outline" size={11.5} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 3 }} />
+            <Text style={[styles.guestInlineName, !isDark && { color: '#334155' }]} numberOfLines={1}>
+              {item.guest_name || 'Khách lưu trú'}
+            </Text>
+            {priceFormatted ? (
               <>
                 <Text style={styles.dotSeparator}>•</Text>
-                <Text style={styles.priceTagText}>
-                  {parseInt(item.total_price, 10).toLocaleString('vi-VN')} đ
-                </Text>
+                <Text style={styles.priceTagText}>{priceFormatted}</Text>
               </>
             ) : null}
           </View>
         </View>
+        <Ionicons
+          name="chevron-forward"
+          size={16}
+          color={isDark ? '#475569' : '#94A3B8'}
+          style={{ marginLeft: 4 }}
+        />
       </View>
 
-      {/* Thông tin khách hàng */}
-      <View style={[styles.passengerBox, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-        <View style={styles.passengerRow}>
-          <Ionicons name="person" size={14} color={isDark ? '#CBD5E1' : '#475569'} />
-          <Text style={[styles.passengerName, !isDark && { color: '#0F172A' }]}>{item.guest_name || 'Khách sạn'}</Text>
-        </View>
-
-        {item.guest_phone ? (
-          <TouchableOpacity
-            style={styles.guestPhonePill}
-            onPress={() => onCallGuest(item.guest_phone)}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="call" size={12} color="#10B981" style={{ marginRight: 4 }} />
-            <Text style={styles.guestPhoneText}>{item.guest_phone}</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {/* Thời gian đặt cuốc xe & Giờ hẹn đón */}
-      <View style={[styles.transportTimingBox, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-        {item.created_at ? (
-          <View style={styles.transportTimingItem}>
-            <Ionicons name="time-outline" size={13} color="#0284C7" style={{ marginRight: 4 }} />
-            <Text style={[styles.transportTimingLabel, !isDark && { color: '#64748B' }]}>Đặt lúc:</Text>
-            <Text style={[styles.transportTimingValue, !isDark && { color: '#334155' }]}>{formatDateTime(item.created_at)}</Text>
-          </View>
-        ) : null}
-
-        {item.is_scheduled && item.request_time ? (
-          <View style={[styles.transportTimingItem, styles.transportTimingScheduled]}>
-            <Ionicons name="alarm-outline" size={13} color="#F59E0B" style={{ marginRight: 4 }} />
-            <Text style={[styles.transportTimingLabel, { color: '#D97706' }]}>Giờ đón:</Text>
-            <Text style={[styles.transportTimingValue, { color: '#D97706', fontWeight: '800' }]}>
-              {formatDateTime(item.request_time)}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      {/* Lịch trình chuyến xe có cấu trúc (đồng bộ từ Web Khách / Checkout / Lễ tân) */}
-      {hasItinerary && tInfo ? (
-        <View
-          style={[
-            styles.itineraryBox,
-            !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' },
-          ]}
-        >
-          <View style={styles.itineraryHeaderRow}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0 }}>
+      {/* 3. DẢI TÓM TẮT GỌN: Giờ đón + Chuyến bay + Điểm đón + Biển số / Tài xế */}
+      <View style={[styles.summaryStrip, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
+        <View style={styles.metaChipsRow}>
+          {pickupTimeStr ? (
+            <View
+              style={[
+                styles.timePill,
+                !isDark && {
+                  backgroundColor: item.is_scheduled ? '#FFFBEB' : '#FFFFFF',
+                  borderColor: item.is_scheduled ? '#FDE68A' : '#E2E8F0',
+                },
+              ]}
+            >
               <Ionicons
-                name="airplane"
-                size={13}
-                color={isDark ? '#38BDF8' : '#0284C7'}
-                style={{ marginRight: 5 }}
+                name={item.is_scheduled ? 'alarm-outline' : 'time-outline'}
+                size={11.5}
+                color={item.is_scheduled ? '#D97706' : '#0284C7'}
+                style={{ marginRight: 3 }}
               />
               <Text
-                style={[styles.itineraryTripType, !isDark && { color: '#0369A1' }]}
-                numberOfLines={1}
-              >
-                {tInfo.trip_type_display || 'Hành trình đưa đón'}
-              </Text>
-            </View>
-            {tInfo.flight_code ? (
-              <View
                 style={[
-                  styles.flightBadge,
-                  { flexShrink: 0 },
-                  !isDark && { backgroundColor: '#DBEAFE', borderColor: '#93C5FD' },
+                  styles.timePillText,
+                  { color: item.is_scheduled ? (isDark ? '#FBBF24' : '#B45309') : (isDark ? '#E2E8F0' : '#334155') },
                 ]}
               >
-                <Text style={[styles.flightBadgeText, !isDark && { color: '#1D4ED8' }]}>
-                  ✈ {tInfo.flight_code}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-
-          {tInfo.pickup_location ? (
-            <View style={styles.itineraryDetailRow}>
-              <Ionicons
-                name="location"
-                size={13}
-                color={isDark ? '#F59E0B' : '#D97706'}
-                style={{ marginRight: 5, marginTop: 1 }}
-              />
-              <Text style={[styles.itineraryLocationText, !isDark && { color: '#0F172A' }]}>
-                {tInfo.pickup_location}
+                {pickupTimeStr}
               </Text>
             </View>
           ) : null}
 
-          {(tInfo.passengers || tInfo.luggage) ? (
-            <View style={styles.itineraryMetaRow}>
-              {tInfo.passengers ? (
-                <View
-                  style={[
-                    styles.metaPill,
-                    !isDark && { backgroundColor: '#FFFFFF', borderColor: '#CBD5E1' },
-                  ]}
-                >
-                  <Ionicons name="people-outline" size={11} color={isDark ? '#94A3B8' : '#475569'} style={{ marginRight: 4 }} />
-                  <Text style={[styles.metaPillText, !isDark && { color: '#334155' }]}>
-                    {tInfo.passengers} khách
-                  </Text>
-                </View>
-              ) : null}
-              {tInfo.luggage ? (
-                <View
-                  style={[
-                    styles.metaPill,
-                    !isDark && { backgroundColor: '#FFFFFF', borderColor: '#CBD5E1' },
-                  ]}
-                >
-                  <Ionicons name="briefcase-outline" size={11} color={isDark ? '#94A3B8' : '#475569'} style={{ marginRight: 4 }} />
-                  <Text style={[styles.metaPillText, !isDark && { color: '#334155' }]}>
-                    {tInfo.luggage}
-                  </Text>
-                </View>
-              ) : null}
+          {tInfo?.flight_code ? (
+            <View style={[styles.flightBadge, !isDark && { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE' }]}>
+              <Text style={[styles.flightBadgeText, !isDark && { color: '#1D4ED8' }]}>
+                ✈ {tInfo.flight_code}
+              </Text>
             </View>
           ) : null}
-        </View>
-      ) : null}
 
-      {/* Ghi chú thêm cho tài xế */}
-      {item.note ? (
-        <View style={[styles.noteBox, !isDark && { backgroundColor: 'rgba(245, 158, 11, 0.08)', borderColor: 'rgba(245, 158, 11, 0.25)' }]}>
-          <Ionicons name="navigate-circle" size={16} color="#F59E0B" style={{ marginRight: 6 }} />
-          <Text style={[styles.noteText, !isDark && { color: '#334155' }]}>{item.note}</Text>
+          {hasVehiclePlate ? (
+            <View style={[styles.plateBadge, !isDark && { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}>
+              <Ionicons name="car-sport-outline" size={11} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 3 }} />
+              <Text style={[styles.plateBadgeText, !isDark && { color: '#047857' }]}>
+                {tInfo?.vehicle_plate}
+              </Text>
+            </View>
+          ) : !isClosed ? (
+            <TouchableOpacity
+              style={[styles.missingPlateBadge, !isDark && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
+              onPress={() => onOpenDispatch && onOpenDispatch(item)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.missingPlateText, !isDark && { color: '#B45309' }]}>
+                + Nhập xe
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
-      ) : null}
 
-      {/* Thông tin xe & biển số đã điều phối (hiển thị đồng bộ với Web Khách/Admin) */}
-      {hasVehicleInfo && tInfo ? (
-        <View
-          style={[
-            styles.vehicleDispatchBox,
-            !isDark && { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
-          ]}
-        >
-          <Ionicons
-            name="car-sport"
-            size={14}
-            color={isDark ? '#34D399' : '#059669'}
-            style={{ marginRight: 6 }}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.vehicleDispatchTitle, !isDark && { color: '#065F46' }]} numberOfLines={1}>
-              {tInfo.vehicle_plate ? `Biển số: ${tInfo.vehicle_plate}` : 'Đã điều phối tài xế'}
-              {tInfo.vehicle_type ? ` • ${tInfo.vehicle_type}` : ''}
+        <View style={styles.bottomInfoLine}>
+          <View style={styles.locationCompact}>
+            <Ionicons
+              name="location-outline"
+              size={12}
+              color={isDark ? '#F59E0B' : '#D97706'}
+              style={{ marginRight: 3 }}
+            />
+            <Text style={[styles.locationCompactText, !isDark && { color: '#475569' }]} numberOfLines={1}>
+              {tInfo?.pickup_location || tInfo?.trip_type_display || item.note || 'Xem chi tiết hành trình'}
             </Text>
-            {(tInfo.driver_name || tInfo.driver_phone) ? (
-              <Text style={[styles.vehicleDispatchSub, !isDark && { color: '#047857' }]} numberOfLines={1}>
-                {tInfo.driver_name ? `TX: ${tInfo.driver_name}` : ''}
-                {tInfo.driver_name && tInfo.driver_phone ? ' • ' : ''}
-                {tInfo.driver_phone ? `SĐT: ${tInfo.driver_phone}` : ''}
-              </Text>
-            ) : null}
           </View>
-        </View>
-      ) : null}
-
-      {/* Tài xế phụ trách & Nút Phân công / Cập nhật Biển số xe */}
-      <View style={styles.driverInfoRow}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', flexGrow: 1, flexShrink: 1, minWidth: 140, marginRight: 8 }}>
-          <Text style={[styles.driverLabel, !isDark && { color: '#64748B' }]}>Tài xế nhận: </Text>
-          <Text
-            style={[
-              styles.driverValue,
-              { flexShrink: 1 },
-              !isDark && { color: '#334155' },
-              isMyTask && { color: '#F59E0B', fontWeight: '800' },
-            ]}
-            numberOfLines={1}
-          >
-            {item.assigned_staff_name ? item.assigned_staff_name : 'Chưa có ai nhận'}
-            {isMyTask ? ' (Bạn)' : ''}
-          </Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          {canOperate &&
-            onOpenDispatch &&
-            item.status !== 'completed' &&
-            item.status !== 'cancelled' && (
-              <TouchableOpacity
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  minHeight: 32,
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 9,
-                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
-                  borderWidth: 1,
-                  borderColor: isDark ? 'rgba(16, 185, 129, 0.4)' : '#6EE7B7',
-                }}
-                onPress={() => onOpenDispatch(item)}
-                disabled={isActionLoading}
-                activeOpacity={0.75}
-              >
-                <Ionicons
-                  name="car-outline"
-                  size={13}
-                  color={isDark ? '#34D399' : '#059669'}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={{ fontSize: 11.5, fontWeight: '800', color: isDark ? '#34D399' : '#059669' }}>
-                  {tInfo?.vehicle_plate ? 'Đổi xe' : 'Nhập xe'}
-                </Text>
-              </TouchableOpacity>
-            )}
-          {canAssign &&
-            onOpenAssign &&
-            item.status !== 'completed' &&
-            item.status !== 'cancelled' && (
-              <TouchableOpacity
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  minHeight: 32,
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 9,
-                  backgroundColor: isDark ? 'rgba(56, 189, 248, 0.14)' : '#EFF6FF',
-                  borderWidth: 1,
-                  borderColor: isDark ? 'rgba(56, 189, 248, 0.4)' : '#93C5FD',
-                }}
-                onPress={() => onOpenAssign(item)}
-                disabled={isActionLoading}
-                activeOpacity={0.75}
-              >
-                <Ionicons
-                  name="person-add-outline"
-                  size={13}
-                  color={isDark ? '#38BDF8' : '#0284C7'}
-                  style={{ marginRight: 4 }}
-                />
-                <Text style={{ fontSize: 11.5, fontWeight: '800', color: isDark ? '#38BDF8' : '#0284C7' }}>
-                  {item.assigned_staff_name ? 'Đổi tài xế' : 'Phân công'}
-                </Text>
-              </TouchableOpacity>
-            )}
+          {resolvedDriverName ? (
+            <Text style={[styles.driverCompactText, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+              TX: {resolvedDriverName}{isMyTask ? ' (Bạn)' : ''}
+            </Text>
+          ) : null}
         </View>
       </View>
 
-      {/* Nút hành động 2 tầng thoáng, không bị chèn ép trên màn hình nhỏ */}
-      <View style={styles.actionStack}>
-        {/* Tầng 1: Tiện ích Bản đồ, SMS & Gọi điện cho khách */}
-        <View style={styles.utilityRow}>
-          <TouchableOpacity
-            style={[styles.utilityBtn, styles.utilityBtnMap, !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' }]}
-            onPress={() => onOpenMap(mapDestination)}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="navigate-circle" size={16} color="#0284C7" style={{ marginRight: 5 }} />
-            <Text style={[styles.utilityBtnText, { color: isDark ? '#38BDF8' : '#0284C7' }]} numberOfLines={1}>
-              Chỉ đường
-            </Text>
-          </TouchableOpacity>
-
-          {item.guest_phone ? (
+      {/* 4. THANH THAO TÁC NHANH 1 CHẠM (CHỈ HIỆN CHO CUỐC ĐANG HOẠT ĐỘNG) */}
+      {!isClosed && canOperate && (
+        <View style={styles.quickActionRow}>
+          {!item.assigned_staff && (item.status === 'pending' || item.status === 'in_progress') && (
             <TouchableOpacity
-              style={[styles.utilityBtn, styles.utilityBtnSms, !isDark && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}
-              onPress={() => onSendSms(item.guest_phone, item.guest_name, tInfo)}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="chatbubble-ellipses" size={14} color="#D97706" style={{ marginRight: 5 }} />
-              <Text style={[styles.utilityBtnText, { color: isDark ? '#FBBF24' : '#B45309' }]} numberOfLines={1}>
-                Nhắn tin
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {item.guest_phone ? (
-            <TouchableOpacity
-              style={[styles.utilityBtn, styles.utilityBtnCall, !isDark && { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }]}
-              onPress={() => onCallGuest(item.guest_phone)}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="call" size={14} color="#10B981" style={{ marginRight: 5 }} />
-              <Text style={[styles.utilityBtnText, { color: isDark ? '#34D399' : '#059669' }]} numberOfLines={1}>
-                Gọi khách
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        {/* Tầng 2: Nút hành động chính của chuyến đi + Nút Hủy */}
-        <View style={styles.actionContainer}>
-          {/* Chưa có ai nhận -> Nút Tiếp nhận cuốc xe */}
-          {canOperate && !item.assigned_staff && (item.status === 'pending' || item.status === 'in_progress') && (
-            <TouchableOpacity
-              style={[styles.claimButton, isActionLoading && { opacity: 0.65 }]}
+              style={[styles.primaryBtn, { backgroundColor: '#F59E0B' }, isActionLoading && { opacity: 0.65 }]}
               onPress={() => onClaim(item)}
               disabled={isActionLoading}
               activeOpacity={0.8}
@@ -559,17 +362,16 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
                 <ActivityIndicator size="small" color="#0A0F1D" />
               ) : (
                 <>
-                  <Ionicons name="hand-right" size={15} color="#0A0F1D" style={{ marginRight: 6 }} />
-                  <Text style={styles.claimButtonText} numberOfLines={1}>TIẾP NHẬN CUỐC</Text>
+                  <Ionicons name="hand-right" size={14} color="#0A0F1D" style={{ marginRight: 5 }} />
+                  <Text style={styles.primaryBtnText} numberOfLines={1}>TIẾP NHẬN CUỐC</Text>
                 </>
               )}
             </TouchableOpacity>
           )}
 
-          {/* Đang chuẩn bị -> Bắt đầu đi đón */}
-          {canOperate && item.status === 'in_progress' && (
+          {item.status === 'in_progress' && (
             <TouchableOpacity
-              style={[styles.departButton, isActionLoading && { opacity: 0.65 }]}
+              style={[styles.primaryBtn, { backgroundColor: '#38BDF8' }, isActionLoading && { opacity: 0.65 }]}
               onPress={() => onUpdateStatus(item, 'delivering', 'Đang đi đón khách')}
               disabled={isActionLoading}
               activeOpacity={0.8}
@@ -578,17 +380,16 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
                 <ActivityIndicator size="small" color="#0A0F1D" />
               ) : (
                 <>
-                  <Ionicons name="navigate" size={15} color="#0A0F1D" style={{ marginRight: 6 }} />
-                  <Text style={styles.departButtonText} numberOfLines={1}>BẮT ĐẦU ĐÓN KHÁCH</Text>
+                  <Ionicons name="navigate" size={14} color="#0A0F1D" style={{ marginRight: 5 }} />
+                  <Text style={styles.primaryBtnText} numberOfLines={1}>BẮT ĐẦU ĐÓN KHÁCH</Text>
                 </>
               )}
             </TouchableOpacity>
           )}
 
-          {/* Đang đi đón -> Hoàn tất */}
-          {canOperate && item.status === 'delivering' && (
+          {item.status === 'delivering' && (
             <TouchableOpacity
-              style={[styles.completeButton, isActionLoading && { opacity: 0.65 }]}
+              style={[styles.primaryBtn, { backgroundColor: '#10B981' }, isActionLoading && { opacity: 0.65 }]}
               onPress={() => onUpdateStatus(item, 'completed', 'Hoàn tất chuyến xe')}
               disabled={isActionLoading}
               activeOpacity={0.8}
@@ -597,126 +398,118 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
                 <ActivityIndicator size="small" color="#0A0F1D" />
               ) : (
                 <>
-                  <Ionicons name="checkmark-done" size={16} color="#0A0F1D" style={{ marginRight: 6 }} />
-                  <Text style={styles.completeButtonText} numberOfLines={1}>ĐÃ TRẢ KHÁCH XONG</Text>
+                  <Ionicons name="checkmark-done" size={15} color="#0A0F1D" style={{ marginRight: 5 }} />
+                  <Text style={styles.primaryBtnText} numberOfLines={1}>ĐÃ TRẢ KHÁCH XONG</Text>
                 </>
               )}
             </TouchableOpacity>
           )}
 
-          {/* Nút Hủy cuốc xe (chỉ khi chờ nhận hoặc đang chuẩn bị) */}
-          {canOperate &&
-            onOpenCancel &&
-            (item.status === 'pending' || item.status === 'in_progress') && (
-              <TouchableOpacity
-                style={[
-                  styles.cancelTripButton,
-                  !isDark && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
-                  isActionLoading && { opacity: 0.5 },
-                ]}
-                onPress={() => onOpenCancel(item)}
-                disabled={isActionLoading}
-                activeOpacity={0.75}
-                accessibilityLabel="Hủy cuốc xe"
-              >
-                <Ionicons name="close-circle-outline" size={15} color="#EF4444" style={{ marginRight: 4 }} />
-                <Text style={styles.cancelTripButtonText}>Hủy</Text>
-              </TouchableOpacity>
-            )}
+          <TouchableOpacity
+            style={[
+              styles.iconQuickBtn,
+              !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' },
+            ]}
+            onPress={() => onOpenMap(mapDestination)}
+            activeOpacity={0.75}
+            accessibilityLabel="Chỉ đường"
+          >
+            <Ionicons name="navigate-circle-outline" size={17} color={isDark ? '#38BDF8' : '#0284C7'} />
+          </TouchableOpacity>
 
-          {item.status === 'completed' && (
-            <View
+          {item.guest_phone ? (
+            <TouchableOpacity
               style={[
-                styles.doneBadge,
-                !isDark && {
-                  backgroundColor: 'rgba(16, 185, 129, 0.1)',
-                  borderColor: 'rgba(16, 185, 129, 0.3)',
-                },
-              ]}
-            >
-              <Ionicons name="checkmark-circle" size={15} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 5 }} />
-              <Text style={[styles.doneBadgeText, !isDark && { color: '#059669' }]}>Chuyến đi hoàn tất</Text>
-            </View>
-          )}
-
-          {item.status === 'cancelled' && (
-            <View
-              style={[
-                styles.doneBadge,
+                styles.iconQuickBtn,
                 {
-                  backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
-                  borderColor: isDark ? 'rgba(239, 68, 68, 0.3)' : '#FECACA',
+                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                  borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : '#A7F3D0',
                 },
               ]}
+              onPress={() => onCallGuest(item.guest_phone)}
+              activeOpacity={0.75}
+              accessibilityLabel="Gọi khách"
             >
-              <Ionicons name="close-circle" size={15} color={isDark ? '#F87171' : '#DC2626'} style={{ marginRight: 5 }} />
-              <Text style={[styles.doneBadgeText, { color: isDark ? '#F87171' : '#DC2626' }]}>Chuyến xe đã hủy</Text>
-            </View>
-          )}
+              <Ionicons name="call-outline" size={16} color={isDark ? '#34D399' : '#059669'} />
+            </TouchableOpacity>
+          ) : null}
         </View>
-      </View>
-    </View>
+      )}
+    </TouchableOpacity>
   );
 });
 
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#111827',
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 12,
+    borderRadius: 15,
+    padding: 11,
+    marginBottom: 9,
     borderWidth: 1,
     borderColor: '#1F2937',
   },
   cardMyTask: {
-    borderColor: 'rgba(245, 158, 11, 0.4)',
+    borderColor: 'rgba(245, 158, 11, 0.45)',
     backgroundColor: '#131B2E',
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 7,
+    gap: 8,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
   },
   roomTag: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#1E293B',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 7,
     borderWidth: 1,
     borderColor: '#334155',
   },
   roomTagText: {
     color: '#F8FAFC',
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
+  },
+  bookingCode: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#94A3B8',
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 7.5,
+    paddingVertical: 2.5,
+    borderRadius: 7,
     borderWidth: 1,
   },
   statusBadgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   serviceRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 7,
   },
   carThumbBox: {
-    width: 60,
-    height: 50,
-    borderRadius: 12,
+    width: 44,
+    height: 36,
+    borderRadius: 9,
     overflow: 'hidden',
     backgroundColor: '#1E293B',
-    marginRight: 12,
+    marginRight: 9,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
   },
@@ -725,334 +518,154 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   serviceName: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: '800',
     color: '#F8FAFC',
   },
-  bookingCode: {
-    fontSize: 11,
-    color: '#64748B',
+  guestSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  guestInlineName: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#CBD5E1',
+    flexShrink: 1,
   },
   dotSeparator: {
-    color: '#475569',
-    marginHorizontal: 6,
+    color: '#64748B',
+    marginHorizontal: 5,
   },
   priceTagText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
-    color: '#34D399',
+    color: '#10B981',
   },
-  passengerBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  summaryStrip: {
     backgroundColor: '#0A0F1D',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 10,
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     borderWidth: 1,
     borderColor: '#1F2937',
+    gap: 5,
   },
-  passengerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-  },
-  passengerName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#E2E8F0',
-    marginLeft: 6,
-  },
-  guestPhonePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  guestPhoneText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#34D399',
-  },
-  transportTimingBox: {
+  metaChipsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    backgroundColor: '#0A0F1D',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#1F2937',
+    gap: 5,
   },
-  transportTimingItem: {
+  timePill: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  transportTimingScheduled: {
     backgroundColor: 'rgba(245, 158, 11, 0.1)',
-    paddingHorizontal: 7,
+    paddingHorizontal: 6.5,
     paddingVertical: 2,
     borderRadius: 6,
     borderWidth: 1,
     borderColor: 'rgba(245, 158, 11, 0.25)',
   },
-  transportTimingLabel: {
-    fontSize: 11,
-    color: '#94A3B8',
-    fontWeight: '600',
-    marginRight: 4,
-  },
-  transportTimingValue: {
-    fontSize: 11.5,
-    color: '#F1F5F9',
-    fontWeight: '700',
-  },
-  noteBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(245, 158, 11, 0.06)',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 10,
-    borderLeftWidth: 3,
-    borderLeftColor: '#F59E0B',
-  },
-  itineraryBox: {
-    backgroundColor: 'rgba(56, 189, 248, 0.08)',
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.25)',
-    gap: 6,
-  },
-  itineraryHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  itineraryTripType: {
-    fontSize: 12,
+  timePillText: {
+    fontSize: 10.5,
     fontWeight: '800',
-    color: '#38BDF8',
-    flex: 1,
   },
   flightBadge: {
-    backgroundColor: 'rgba(56, 189, 248, 0.16)',
+    backgroundColor: 'rgba(56, 189, 248, 0.14)',
     borderWidth: 1,
     borderColor: 'rgba(56, 189, 248, 0.35)',
-    borderRadius: 7,
-    paddingHorizontal: 7,
+    borderRadius: 6,
+    paddingHorizontal: 6.5,
     paddingVertical: 2,
   },
   flightBadgeText: {
-    fontSize: 11,
-    fontWeight: '900',
+    fontSize: 10.5,
+    fontWeight: '800',
     color: '#7DD3FC',
   },
-  itineraryDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  itineraryLocationText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#E2E8F0',
-    flex: 1,
-    lineHeight: 17,
-  },
-  itineraryMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 2,
-  },
-  metaPill: {
+  plateBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0A0F1D',
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
     borderWidth: 1,
-    borderColor: '#1F2937',
-    borderRadius: 7,
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+    borderRadius: 6,
+    paddingHorizontal: 6.5,
+    paddingVertical: 2,
+  },
+  plateBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#34D399',
+  },
+  missingPlateBadge: {
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    borderRadius: 6,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 2,
   },
-  metaPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#CBD5E1',
+  missingPlateText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#FBBF24',
   },
-  vehicleDispatchBox: {
+  bottomInfoLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  locationCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: 0,
+  },
+  locationCompactText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#CBD5E1',
+    flex: 1,
+  },
+  driverCompactText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94A3B8',
+    flexShrink: 0,
+    maxWidth: '42%',
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    marginTop: 8,
+  },
+  primaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 38,
     borderRadius: 10,
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginBottom: 10,
+  },
+  primaryBtnText: {
+    fontSize: 11.5,
+    fontWeight: '900',
+    color: '#0A0F1D',
+    letterSpacing: 0.3,
+  },
+  iconQuickBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  vehicleDispatchTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#34D399',
-  },
-  vehicleDispatchSub: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#A7F3D0',
-    marginTop: 2,
-  },
-  noteText: {
-    fontSize: 12,
-    color: '#E2E8F0',
-    flex: 1,
-  },
-  driverInfoRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    rowGap: 8,
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-    marginBottom: 10,
-  },
-  driverLabel: {
-    fontSize: 12,
-    color: '#64748B',
-  },
-  driverValue: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#CBD5E1',
-  },
-  actionStack: {
-    marginTop: 4,
-    gap: 8,
-  },
-  utilityRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  utilityBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 36,
-    borderRadius: 11,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-  },
-  utilityBtnMap: {
     backgroundColor: 'rgba(56, 189, 248, 0.12)',
     borderColor: 'rgba(56, 189, 248, 0.3)',
-  },
-  utilityBtnSms: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
-    borderColor: 'rgba(245, 158, 11, 0.3)',
-  },
-  utilityBtnCall: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  utilityBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  actionContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  claimButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#F59E0B',
-    height: 44,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-  },
-  claimButtonText: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#0A0F1D',
-    letterSpacing: 0.4,
-  },
-  departButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#38BDF8',
-    height: 44,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-  },
-  departButtonText: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#0A0F1D',
-    letterSpacing: 0.4,
-  },
-  completeButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#10B981',
-    height: 44,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-  },
-  completeButtonText: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#0A0F1D',
-    letterSpacing: 0.4,
-  },
-  cancelTripButton: {
-    flexDirection: 'row',
-    paddingHorizontal: 13,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: 'rgba(239, 68, 68, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.35)',
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  cancelTripButtonText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#EF4444',
-  },
-  doneBadge: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    height: 42,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
-  },
-  doneBadgeText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#34D399',
   },
 });

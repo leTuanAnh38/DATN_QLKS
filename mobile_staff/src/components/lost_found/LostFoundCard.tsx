@@ -12,7 +12,6 @@ import { Palette } from '../../constants/theme';
 import { useAppTheme, resolveMobileMediaUrl } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 
-
 export interface LostFoundItem {
   id: number;
   tracking_code: string;
@@ -35,12 +34,50 @@ export interface LostFoundItem {
   returned_date?: string;
   returned_to?: string;
   return_note?: string;
+}
+
+export const getLostFoundStatusStyle = (status: LostFoundItem['status'], isDark: boolean) => {
+  if (status === 'stored') {
+    return {
+      bg: isDark ? Palette.gold.subtle : 'rgba(245, 158, 11, 0.12)',
+      border: isDark ? Palette.gold.border : 'rgba(245, 158, 11, 0.35)',
+      text: isDark ? Palette.gold.light : '#D97706',
+      label: 'Đang lưu kho',
+      icon: 'archive' as const,
+    };
+  }
+  if (status === 'contacted') {
+    return {
+      bg: isDark ? Palette.sky.subtle : 'rgba(56, 189, 248, 0.12)',
+      border: isDark ? Palette.sky.border : 'rgba(56, 189, 248, 0.35)',
+      text: isDark ? Palette.sky.main : '#0284C7',
+      label: 'Đã báo khách',
+      icon: 'call' as const,
+    };
+  }
+  if (status === 'disposed') {
+    return {
+      bg: isDark ? 'rgba(148, 163, 184, 0.14)' : '#F1F5F9',
+      border: isDark ? 'rgba(148, 163, 184, 0.35)' : '#CBD5E1',
+      text: isDark ? '#94A3B8' : '#64748B',
+      label: 'Đã thanh lý',
+      icon: 'trash-outline' as const,
+    };
+  }
+  return {
+    bg: isDark ? Palette.emerald.subtle : 'rgba(16, 185, 129, 0.12)',
+    border: isDark ? Palette.emerald.border : 'rgba(16, 185, 129, 0.35)',
+    text: isDark ? Palette.emerald.light : '#059669',
+    label: 'Đã trao trả',
+    icon: 'checkmark-circle' as const,
+  };
 };
 
 export interface LostFoundCardProps {
   item: LostFoundItem;
   isLoading: boolean;
   canReturn?: boolean;
+  onOpenDetail?: (item: LostFoundItem) => void;
   onPreviewImage: (url: string | null) => void;
   onCallPhone: (phone: string) => void;
   onMarkContacted: (item: LostFoundItem) => void;
@@ -51,7 +88,7 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
   item,
   isLoading,
   canReturn = true,
-  onPreviewImage,
+  onOpenDetail,
   onCallPhone,
   onMarkContacted,
   onOpenReturn,
@@ -61,421 +98,389 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
   const resolvedImageUrl = resolveMobileMediaUrl(item.image_url || item.image, apiUrl);
   const isStored = item.status === 'stored';
   const isContacted = item.status === 'contacted';
-  const isDisposed = item.status === 'disposed';
+  const isReturned = item.status === 'returned';
+  const isActive = isStored || isContacted;
 
-  const getStatusStyle = () => {
-    if (isStored) {
-      return {
-        bg: isDark ? Palette.gold.subtle : 'rgba(245, 158, 11, 0.12)',
-        border: isDark ? Palette.gold.border : 'rgba(245, 158, 11, 0.35)',
-        text: isDark ? Palette.gold.light : '#D97706',
-        label: 'Đang lưu kho',
-        icon: 'archive' as const,
-      };
+  const statusObj = getLostFoundStatusStyle(item.status, isDark);
+  const foundDateLabel = (() => {
+    try {
+      const d = new Date(item.found_date);
+      return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+    } catch {
+      return '';
     }
-    if (isContacted) {
-      return {
-        bg: isDark ? Palette.sky.subtle : 'rgba(56, 189, 248, 0.12)',
-        border: isDark ? Palette.sky.border : 'rgba(56, 189, 248, 0.35)',
-        text: isDark ? Palette.sky.main : '#0284C7',
-        label: 'Đã báo khách',
-        icon: 'call' as const,
-      };
-    }
-    if (isDisposed) {
-      return {
-        bg: isDark ? 'rgba(148, 163, 184, 0.14)' : '#F1F5F9',
-        border: isDark ? 'rgba(148, 163, 184, 0.35)' : '#CBD5E1',
-        text: isDark ? '#94A3B8' : '#64748B',
-        label: 'Đã thanh lý',
-        icon: 'trash-outline' as const,
-      };
-    }
-    return {
-      bg: isDark ? Palette.emerald.subtle : 'rgba(16, 185, 129, 0.12)',
-      border: isDark ? Palette.emerald.border : 'rgba(16, 185, 129, 0.35)',
-      text: isDark ? Palette.emerald.light : '#059669',
-      label: 'Đã trao trả',
-      icon: 'checkmark-circle' as const,
-    };
-  };
+  })();
 
-  const statusObj = getStatusStyle();
+  const headerLocationText = item.room_number
+    ? `P.${item.room_number}${item.location_found && !item.location_found.includes(item.room_number) ? ` • ${item.location_found}` : ''}`
+    : (item.location_found || 'Khách sạn');
 
   return (
-    <View
+    <TouchableOpacity
+      activeOpacity={0.86}
+      onPress={() => onOpenDetail && onOpenDetail(item)}
       style={[
         styles.card,
         !isDark && {
           backgroundColor: '#FFFFFF',
           borderColor: isStored ? 'rgba(245, 158, 11, 0.35)' : '#E2E8F0',
           shadowColor: '#64748B',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.08,
-          shadowRadius: 6,
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.06,
+          shadowRadius: 4,
           elevation: 2,
         },
-        (isStored || isContacted) && isDark && styles.cardStored,
+        isActive && isDark && styles.cardStored,
       ]}
     >
-      {/* Header thẻ */}
+      {/* 1. HEADER GỌN: Vị trí / Phòng | Trạng thái */}
       <View style={styles.cardHeader}>
         <View style={[styles.locationTag, !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}>
-          <Ionicons name="location" size={12} color="#F59E0B" style={{ marginRight: 4 }} />
+          <Ionicons
+            name={item.room_number ? 'bed' : 'location'}
+            size={12}
+            color="#F59E0B"
+            style={{ marginRight: 4 }}
+          />
           <Text style={[styles.locationTagText, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
-            {item.location_found || 'Khách sạn'}
+            {headerLocationText}
           </Text>
         </View>
 
         <View
           style={[
             styles.statusBadge,
-            {
-              backgroundColor: statusObj.bg,
-              borderColor: statusObj.border,
-            },
+            { backgroundColor: statusObj.bg, borderColor: statusObj.border },
           ]}
         >
-          <Ionicons
-            name={statusObj.icon}
-            size={12}
-            color={statusObj.text}
-            style={{ marginRight: 4 }}
-          />
-          <Text
-            style={[
-              styles.statusBadgeText,
-              { color: statusObj.text },
-            ]}
-          >
-            {statusObj.label}
-          </Text>
+          <Ionicons name={statusObj.icon} size={11.5} color={statusObj.text} style={{ marginRight: 3 }} />
+          <Text style={[styles.statusBadgeText, { color: statusObj.text }]}>{statusObj.label}</Text>
         </View>
       </View>
 
-      {/* Tên đồ vật & Mã & Ảnh chụp hiện vật */}
+      {/* 2. VẬT PHẨM + MÃ + KHÁCH LIÊN QUAN */}
       <View style={styles.itemTitleRow}>
         {resolvedImageUrl ? (
-          <TouchableOpacity
-            onPress={() => onPreviewImage(resolvedImageUrl)}
-            activeOpacity={0.8}
-            style={styles.itemThumbWrapper}
-          >
+          <View style={styles.itemThumbWrapper}>
             <Image
               source={{ uri: resolvedImageUrl }}
               style={styles.itemThumbnail}
               resizeMode="cover"
             />
-            <View style={styles.zoomBadge}>
-              <Ionicons name="scan" size={10} color="#FFF" />
-            </View>
-          </TouchableOpacity>
-        ) : (
-          <View style={[styles.itemIconBox, !isDark && { backgroundColor: 'rgba(245, 158, 11, 0.1)', borderColor: 'rgba(245, 158, 11, 0.25)' }]}>
-            <Ionicons name="cube" size={20} color="#F59E0B" />
-          </View>
-        )}
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.itemName, !isDark && { color: '#0F172A' }]}>{item.item_name}</Text>
-          <Text style={[styles.trackingCode, !isDark && { color: '#64748B' }]}>Mã: #{item.tracking_code}</Text>
-          {item.room_number ? (
-            <Text style={[styles.roomLinkText, !isDark && { color: '#0284C7' }]}>Phòng liên quan: P.{item.room_number}</Text>
-          ) : null}
-        </View>
-      </View>
-
-      {/* Mô tả đặc điểm */}
-      {item.description ? (
-        <View style={[styles.descBox, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
-          <Text style={[styles.descText, !isDark && { color: '#334155' }]}>Chi tiết: {item.description}</Text>
-        </View>
-      ) : null}
-
-      {/* Thông tin khách hàng liên quan nếu có */}
-      {item.guest_name ? (
-        <View style={styles.infoRow}>
-          <Text style={[styles.infoLabel, !isDark && { color: '#64748B' }]}>Khách liên quan:</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-            <Text style={[styles.infoValue, { color: '#0284C7', fontWeight: '700' }]}>
-              {item.guest_name}
-            </Text>
-            {item.guest_phone ? (
-              <TouchableOpacity
-                style={[styles.callGuestMiniBtn, !isDark && { backgroundColor: 'rgba(16, 185, 129, 0.1)', borderColor: 'rgba(16, 185, 129, 0.3)' }]}
-                onPress={() => onCallPhone(item.guest_phone)}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="call" size={11} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 3 }} />
-                <Text style={[styles.callGuestMiniText, !isDark && { color: '#059669' }]}>{item.guest_phone}</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
-
-      {/* Thông tin lưu kho & Người nhặt */}
-      <View style={styles.infoRow}>
-        <Text style={[styles.infoLabel, !isDark && { color: '#64748B' }]}>Kho cất giữ:</Text>
-        <Text style={[styles.infoValue, !isDark && { color: '#334155' }]}>{item.storage_location || 'Két an toàn Lễ tân'}</Text>
-      </View>
-
-      <View style={styles.infoRow}>
-        <Text style={[styles.infoLabel, !isDark && { color: '#64748B' }]}>Phát hiện:</Text>
-        <Text style={[styles.infoValue, !isDark && { color: '#334155' }]}>
-          {new Date(item.found_date).toLocaleDateString('vi-VN')} • {item.finder_name || 'Buồng phòng'}
-        </Text>
-      </View>
-
-      {/* Nút hành động */}
-      {(isStored || isContacted) ? (
-        canReturn ? (
-          <View style={styles.actionRowLF}>
-            {isStored && (
-              <TouchableOpacity
-                style={[
-                  styles.contactActionBtn,
-                  !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' },
-                  isLoading && { opacity: 0.65 },
-                ]}
-                onPress={() => onMarkContacted(item)}
-                disabled={isLoading}
-                activeOpacity={0.8}
-              >
-                {isLoading ? (
-                  <ActivityIndicator size="small" color="#0284C7" />
-                ) : (
-                  <>
-                    <Ionicons name="call-outline" size={13} color="#0284C7" style={{ marginRight: 4 }} />
-                    <Text style={[styles.contactActionBtnText, !isDark && { color: '#0284C7' }]}>Đã gọi khách</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity
-              style={styles.returnActionBtn}
-              onPress={() => onOpenReturn(item)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="hand-left" size={14} color="#0A0F1D" style={{ marginRight: 5 }} />
-              <Text style={styles.returnActionBtnText}>BÀN GIAO TRẢ KHÁCH</Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <View
             style={[
-              styles.returnedInfoBox,
-              {
-                backgroundColor: isDark ? 'rgba(245, 158, 11, 0.1)' : '#FFFBEB',
-                borderColor: isDark ? 'rgba(245, 158, 11, 0.28)' : '#FDE68A',
-              },
+              styles.itemIconBox,
+              !isDark && { backgroundColor: 'rgba(245, 158, 11, 0.1)', borderColor: 'rgba(245, 158, 11, 0.25)' },
             ]}
           >
-            <Ionicons name="time-outline" size={14} color="#D97706" style={{ marginRight: 6 }} />
-            <Text style={[styles.returnedInfoText, { color: isDark ? '#FBBF24' : '#B45309' }]}>
-              {isContacted
-                ? 'Lễ tân đã liên hệ khách • Chờ bàn giao tại quầy'
-                : 'Đã lưu kho • Chờ Lễ tân liên hệ & bàn giao khách'}
+            <Ionicons name="cube" size={19} color="#F59E0B" />
+          </View>
+        )}
+
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[styles.itemName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+            {item.item_name}
+          </Text>
+          <View style={styles.subLine}>
+            <Text style={[styles.trackingCode, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+              #{item.tracking_code}
+            </Text>
+            {item.guest_name ? (
+              <>
+                <Text style={styles.dot}>•</Text>
+                <Ionicons name="person-outline" size={11} color="#0284C7" style={{ marginRight: 2 }} />
+                <Text style={[styles.guestInline, !isDark && { color: '#0284C7' }]} numberOfLines={1}>
+                  {item.guest_name}
+                </Text>
+              </>
+            ) : null}
+          </View>
+        </View>
+
+        <Ionicons
+          name="chevron-forward"
+          size={16}
+          color={isDark ? '#475569' : '#94A3B8'}
+          style={{ marginLeft: 4 }}
+        />
+      </View>
+
+      {/* 3. DẢI TÓM TẮT GỌN: Ngày nhặt + Kho cất giữ + Mô tả 1 dòng / Người nhận */}
+      <View style={[styles.summaryStrip, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
+        <View style={styles.summaryTopRow}>
+          <View style={styles.metaLeft}>
+            {foundDateLabel ? (
+              <View style={[styles.datePill, !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' }]}>
+                <Ionicons name="calendar-outline" size={10.5} color="#0284C7" style={{ marginRight: 3 }} />
+                <Text style={[styles.datePillText, !isDark && { color: '#334155' }]}>{foundDateLabel}</Text>
+              </View>
+            ) : null}
+            <Text style={[styles.storageCompact, !isDark && { color: '#475569' }]} numberOfLines={1}>
+              Kho: {item.storage_location || 'Lễ tân'}
             </Text>
           </View>
-        )
-      ) : isDisposed ? (
-        <View
-          style={[
-            styles.returnedInfoBox,
-            {
-              backgroundColor: isDark ? 'rgba(148, 163, 184, 0.12)' : '#F1F5F9',
-              borderColor: isDark ? 'rgba(148, 163, 184, 0.3)' : '#CBD5E1',
-            },
-          ]}
-        >
-          <Ionicons name="trash-outline" size={14} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 6 }} />
-          <Text style={[styles.returnedInfoText, { color: isDark ? '#94A3B8' : '#475569' }]}>
-            Vật phẩm đã thanh lý / hủy bỏ theo quy định lưu kho
-          </Text>
+
+          {item.finder_name ? (
+            <Text style={[styles.finderCompact, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+              {item.finder_name}
+            </Text>
+          ) : null}
         </View>
-      ) : (
-        <View
-          style={[
-            styles.returnedInfoBox,
-            !isDark && {
-              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-              borderColor: 'rgba(16, 185, 129, 0.3)',
-            },
-          ]}
-        >
-          <Ionicons name="shield-checkmark" size={14} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 6 }} />
-          <Text style={[styles.returnedInfoText, !isDark && { color: '#059669' }]}>
-            Đã trao trả cho: {item.returned_to || 'Khách hàng'}
-          </Text>
+
+        {isReturned ? (
+          <View style={styles.noteCompactRow}>
+            <Ionicons name="shield-checkmark" size={12} color={isDark ? '#34D399' : '#059669'} style={{ marginRight: 4 }} />
+            <Text
+              style={[styles.noteCompactText, { color: isDark ? '#34D399' : '#047857', fontWeight: '700' }]}
+              numberOfLines={1}
+            >
+              Đã trả: {item.returned_to || 'Khách hàng'}
+            </Text>
+          </View>
+        ) : item.description ? (
+          <View style={styles.noteCompactRow}>
+            <Ionicons name="document-text-outline" size={11.5} color="#94A3B8" style={{ marginRight: 4 }} />
+            <Text style={[styles.noteCompactText, !isDark && { color: '#475569' }]} numberOfLines={1}>
+              {item.description}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* 4. THANH HÀNH ĐỘNG 1 CHẠM (CHỈ HIỆN CHO ĐỒ CHƯA TRẢ KHI CÓ QUYỀN) */}
+      {isActive && canReturn && (
+        <View style={styles.quickActionRow}>
+          {isStored ? (
+            <TouchableOpacity
+              style={[
+                styles.contactActionBtn,
+                !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' },
+                isLoading && { opacity: 0.65 },
+              ]}
+              onPress={() => onMarkContacted(item)}
+              disabled={isLoading}
+              activeOpacity={0.8}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color="#0284C7" />
+              ) : (
+                <>
+                  <Ionicons name="call-outline" size={13} color="#0284C7" style={{ marginRight: 4 }} />
+                  <Text style={[styles.contactActionBtnText, !isDark && { color: '#0284C7' }]}>Đã gọi</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : null}
+
+          <TouchableOpacity
+            style={styles.returnActionBtn}
+            onPress={() => onOpenReturn(item)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="hand-left" size={14} color="#0A0F1D" style={{ marginRight: 5 }} />
+            <Text style={styles.returnActionBtnText} numberOfLines={1}>BÀN GIAO TRẢ KHÁCH</Text>
+          </TouchableOpacity>
+
+          {item.guest_phone ? (
+            <TouchableOpacity
+              style={[
+                styles.iconCallBtn,
+                {
+                  backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : '#ECFDF5',
+                  borderColor: isDark ? 'rgba(16, 185, 129, 0.35)' : '#A7F3D0',
+                },
+              ]}
+              onPress={() => onCallPhone(item.guest_phone)}
+              activeOpacity={0.75}
+              accessibilityLabel="Gọi khách"
+            >
+              <Ionicons name="call-outline" size={16} color={isDark ? '#34D399' : '#059669'} />
+            </TouchableOpacity>
+          ) : null}
         </View>
       )}
-    </View>
+    </TouchableOpacity>
   );
 });
 
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#111827',
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 12,
+    borderRadius: 15,
+    padding: 11,
+    marginBottom: 9,
     borderWidth: 1,
     borderColor: '#1F2937',
   },
   cardStored: {
-    borderColor: 'rgba(245, 158, 11, 0.3)',
+    borderColor: 'rgba(245, 158, 11, 0.32)',
     backgroundColor: '#13192B',
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: 6,
+    marginBottom: 8,
   },
   locationTag: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#1E293B',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: '#334155',
-    maxWidth: '65%',
+    flexShrink: 1,
   },
   locationTagText: {
     color: '#F8FAFC',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
+    flexShrink: 1,
   },
   statusBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 7.5,
+    paddingVertical: 3,
+    borderRadius: 8,
     borderWidth: 1,
   },
   statusBadgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   itemTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   itemThumbWrapper: {
-    position: 'relative',
-    marginRight: 12,
+    marginRight: 10,
   },
   itemThumbnail: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
+    width: 44,
+    height: 44,
+    borderRadius: 10,
     backgroundColor: '#1E293B',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.4)',
-  },
-  zoomBadge: {
-    position: 'absolute',
-    bottom: 3,
-    right: 3,
-    backgroundColor: 'rgba(10, 15, 29, 0.8)',
-    borderRadius: 4,
-    padding: 2,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
   },
   itemIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: 10,
     backgroundColor: 'rgba(245, 158, 11, 0.1)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: 10,
     borderWidth: 1,
     borderColor: 'rgba(245, 158, 11, 0.25)',
   },
   itemName: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
     color: '#F8FAFC',
   },
+  subLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 3,
+  },
   trackingCode: {
     fontSize: 11,
-    color: '#64748B',
-    marginTop: 2,
-  },
-  roomLinkText: {
-    fontSize: 11,
-    color: '#38BDF8',
     fontWeight: '700',
-    marginTop: 2,
+    color: '#94A3B8',
   },
-  descBox: {
+  dot: {
+    color: '#64748B',
+    marginHorizontal: 4,
+    fontSize: 10.5,
+  },
+  guestInline: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#38BDF8',
+    flexShrink: 1,
+  },
+  summaryStrip: {
     backgroundColor: '#0A0F1D',
     borderRadius: 10,
-    padding: 10,
-    marginBottom: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     borderWidth: 1,
     borderColor: '#1F2937',
+    gap: 5,
   },
-  descText: {
-    fontSize: 12,
-    color: '#CBD5E1',
-    lineHeight: 17,
-  },
-  infoRow: {
+  summaryTopRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 3,
-  },
-  infoLabel: {
-    fontSize: 11.5,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  infoValue: {
-    fontSize: 12,
-    color: '#CBD5E1',
-    fontWeight: '600',
-  },
-  callGuestMiniBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
-  },
-  callGuestMiniText: {
-    fontSize: 11,
-    color: '#34D399',
-    fontWeight: '700',
-  },
-  actionRowLF: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
+  },
+  metaLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
+  datePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#111827',
+    borderWidth: 1,
+    borderColor: '#1F2937',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  datePillText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#CBD5E1',
+  },
+  storageCompact: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#CBD5E1',
+    flexShrink: 1,
+  },
+  finderCompact: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#94A3B8',
+    maxWidth: '34%',
+  },
+  noteCompactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  noteCompactText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: '#CBD5E1',
+  },
+  quickActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
     marginTop: 8,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#1F2937',
   },
   contactActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(56, 189, 248, 0.12)',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: 11,
+    height: 38,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.3)',
+    borderColor: 'rgba(56, 189, 248, 0.35)',
   },
   contactActionBtnText: {
     fontSize: 11.5,
@@ -488,29 +493,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#F59E0B',
-    paddingVertical: 9,
+    height: 38,
     borderRadius: 10,
+    paddingHorizontal: 10,
   },
   returnActionBtnText: {
     fontSize: 11.5,
     fontWeight: '900',
     color: '#0A0F1D',
-    letterSpacing: 0.3,
+    letterSpacing: 0.25,
   },
-  returnedInfoBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    marginTop: 8,
+  iconCallBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
-  },
-  returnedInfoText: {
-    fontSize: 11.5,
-    color: '#34D399',
-    fontWeight: '700',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

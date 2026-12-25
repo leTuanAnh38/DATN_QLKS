@@ -13,10 +13,11 @@ import { safeOpenUrl } from '../../utils/linking';
 import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
 import { styles } from './styles';
-import { BookingTimelineViewProps, getStatusBadge } from './types';
+import { BookingTimelineViewProps, getStatusBadge, formatBookingDate } from './types';
 
 export default function BookingTimelineView({
   isDark,
+  refreshKey = 0,
   onSelectGuest,
 }: BookingTimelineViewProps) {
   const now = new Date();
@@ -47,7 +48,7 @@ export default function BookingTimelineView({
 
   useEffect(() => {
     fetchTimeline(timelineMonth, timelineYear);
-  }, [timelineMonth, timelineYear, fetchTimeline]);
+  }, [timelineMonth, timelineYear, refreshKey, fetchTimeline]);
 
   // Reset expanded rooms on month/year change
   useEffect(() => {
@@ -605,18 +606,18 @@ export default function BookingTimelineView({
                             style={[
                               styles.statusBadgeSmall,
                               {
-                                backgroundColor: getStatusBadge(activeBooking.status).bg,
-                                borderColor: getStatusBadge(activeBooking.status).border,
+                                backgroundColor: getStatusBadge(activeBooking.status, isDark).bg,
+                                borderColor: getStatusBadge(activeBooking.status, isDark).border,
                               },
                             ]}
                           >
                             <Text
                               style={[
                                 styles.statusBadgeSmallText,
-                                { color: getStatusBadge(activeBooking.status).text },
+                                { color: getStatusBadge(activeBooking.status, isDark).text },
                               ]}
                             >
-                              {activeBooking.status_display || getStatusBadge(activeBooking.status).label}
+                              {activeBooking.status_display || getStatusBadge(activeBooking.status, isDark).label}
                             </Text>
                           </View>
                         </View>
@@ -643,15 +644,15 @@ export default function BookingTimelineView({
                             ) : null}
                           </View>
 
-                          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, justifyContent: 'space-between' }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                              <Ionicons name="calendar-outline" size={12} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 4 }} />
-                              <Text style={[styles.stayDates, !isDark && { color: '#64748B' }]}>
-                                {activeBooking.check_in_date} → {activeBooking.check_out_date} ({activeBooking.nights} đêm)
-                              </Text>
-                            </View>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+                            <Ionicons name="calendar-outline" size={12} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 5 }} />
+                            <Text style={[styles.stayDates, !isDark && { color: '#475569' }]}>
+                              {formatBookingDate(activeBooking.check_in_date)} → {formatBookingDate(activeBooking.check_out_date)} ({activeBooking.nights} đêm)
+                            </Text>
+                          </View>
 
-                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          {(activeBooking.guest_phone || (activeBooking.guest_id && onSelectGuest)) ? (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 7 }}>
                               {activeBooking.guest_phone ? (
                                 <TouchableOpacity
                                   style={styles.phonePillSmall}
@@ -671,11 +672,11 @@ export default function BookingTimelineView({
                                   }}
                                 >
                                   <Ionicons name="person-circle-outline" size={12} color="#D97706" />
-                                  <Text style={[styles.crmShortcutTextSmall, !isDark && { color: '#B45309' }]}>CRM</Text>
+                                  <Text style={[styles.crmShortcutTextSmall, !isDark && { color: '#B45309' }]}>Hồ sơ CRM</Text>
                                 </TouchableOpacity>
                               ) : null}
                             </View>
-                          </View>
+                          ) : null}
                         </View>
                       </View>
                     )}
@@ -689,7 +690,7 @@ export default function BookingTimelineView({
                           </Text>
                         </View>
                         {otherBookings.map((bk: any) => {
-                          const badge = getStatusBadge(bk.status);
+                          const badge = getStatusBadge(bk.status, isDark);
                           return (
                             <View
                               key={bk.id || bk.booking_code}
@@ -715,24 +716,22 @@ export default function BookingTimelineView({
                                 </View>
                               </View>
 
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5, justifyContent: 'space-between' }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                  <Ionicons name="calendar-outline" size={11} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 4 }} />
-                                  <Text style={[styles.stayDates, !isDark && { color: '#64748B' }]}>
-                                    {bk.check_in_date} → {bk.check_out_date} ({bk.nights} đêm)
-                                  </Text>
-                                </View>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 5 }}>
+                                <Ionicons name="calendar-outline" size={11} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 4 }} />
+                                <Text style={[styles.stayDates, !isDark && { color: '#475569' }]}>
+                                  {formatBookingDate(bk.check_in_date)} → {formatBookingDate(bk.check_out_date)} ({bk.nights} đêm)
+                                </Text>
+                              </View>
 
-                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              {(bk.guest_phone || (bk.guest_id && onSelectGuest)) ? (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
                                   {bk.guest_phone ? (
                                     <TouchableOpacity
-                                      style={{ flexDirection: 'row', alignItems: 'center' }}
+                                      style={styles.phonePillSmall}
                                       onPress={() => safeOpenUrl(`tel:${bk.guest_phone}`, 'Thiết bị không hỗ trợ thực hiện cuộc gọi.')}
                                     >
                                       <Ionicons name="call" size={10} color="#059669" style={{ marginRight: 3 }} />
-                                      <Text style={[styles.stayDates, { color: '#0284C7', fontSize: 10.5 }]}>
-                                        {bk.guest_phone}
-                                      </Text>
+                                      <Text style={styles.phonePillSmallText}>{bk.guest_phone}</Text>
                                     </TouchableOpacity>
                                   ) : null}
 
@@ -745,11 +744,11 @@ export default function BookingTimelineView({
                                       }}
                                     >
                                       <Ionicons name="person-circle-outline" size={11} color="#D97706" />
-                                      <Text style={[styles.crmShortcutTextSmall, !isDark && { color: '#B45309' }]}>CRM</Text>
+                                      <Text style={[styles.crmShortcutTextSmall, !isDark && { color: '#B45309' }]}>Hồ sơ CRM</Text>
                                     </TouchableOpacity>
                                   ) : null}
                                 </View>
-                              </View>
+                              ) : null}
                             </View>
                           );
                         })}

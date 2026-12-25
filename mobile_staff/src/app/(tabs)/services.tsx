@@ -44,6 +44,7 @@ import {
   groupFnbOrdersByDeliverySlot,
   styles,
   ServiceOrderCard,
+  ServiceOrderDetailModal,
   ServiceCatalogView,
   CreateServiceOrderModal,
   CancelServiceOrderModal,
@@ -113,6 +114,13 @@ export default function ServicesScreen() {
   // Modal Phân Công Nhân Viên (Assign Staff)
   const [assignTarget, setAssignTarget] = useState<ServiceOrder | null>(null);
   const [assigningStaff, setAssigningStaff] = useState(false);
+
+  // Modal Chi Tiết Đơn Dịch Vụ (Bottom Sheet)
+  const [detailTargetId, setDetailTargetId] = useState<number | null>(null);
+  const detailTarget = useMemo(
+    () => (detailTargetId ? orders.find((o) => o.id === detailTargetId) || null : null),
+    [orders, detailTargetId]
+  );
 
   // Modal Tạo đơn gọi món / dịch vụ mới (Hỗ trợ Giỏ hàng chọn nhiều món - Multi-item Cart)
   const [createOrderModalVisible, setCreateOrderModalVisible] = useState(false);
@@ -1153,6 +1161,11 @@ export default function ServicesScreen() {
     }
   };
 
+  const handleOpenDetail = useCallback((item: ServiceOrder) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDetailTargetId(item.id);
+  }, []);
+
   const renderOrderItem = useCallback(
     ({ item }: { item: ServiceOrder }) => {
       const isMyTask = checkIsMyTask(item);
@@ -1176,6 +1189,7 @@ export default function ServicesScreen() {
           actionConfig={getServiceActionConfig(item)}
           lockReason={lockReason}
           sla={getSlaStatus(item)}
+          onOpenDetail={handleOpenDetail}
           onClaim={handleClaim}
           onOpenAssign={handleOpenAssignModal}
           onUpdateStatus={handleUpdateStatus}
@@ -1196,7 +1210,7 @@ export default function ServicesScreen() {
         />
       );
     },
-    [isDark, checkIsMyTask, actionLoadingId, canOperateServices, canAssignStaff, userRole, canAccessCrm, handleClaim, handleOpenAssignModal, handleUpdateStatus, handlePromptComplete, handleOpenCancelModal, handleCallGuest, sameBatchCountByOrderId]
+    [isDark, checkIsMyTask, actionLoadingId, canOperateServices, canAssignStaff, userRole, canAccessCrm, handleOpenDetail, handleClaim, handleOpenAssignModal, handleUpdateStatus, handlePromptComplete, handleOpenCancelModal, handleCallGuest, sameBatchCountByOrderId]
   );
 
 
@@ -1238,7 +1252,7 @@ export default function ServicesScreen() {
               onPress={() => openCreateOrderModal()}
               activeOpacity={0.8}
             >
-              <Ionicons name="add-circle" size={16} color="#0A0F1D" style={{ marginRight: 4 }} />
+              <Ionicons name="add-circle" size={15} color="#0A0F1D" style={{ marginRight: 4 }} />
               <Text style={styles.createOrderBtnText}>Gọi món</Text>
             </TouchableOpacity>
           )}
@@ -1366,7 +1380,7 @@ export default function ServicesScreen() {
                   }}
                   activeOpacity={0.7}
                 >
-                  <Text style={[styles.fixedFilterNumber, { color: isSelected ? '#F59E0B' : item.color }]}>
+                  <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
                     {item.count}
                   </Text>
                   <Text
@@ -1437,7 +1451,7 @@ export default function ServicesScreen() {
                 >
                   <Ionicons
                     name={showFilters ? 'options' : 'options-outline'}
-                    size={16}
+                    size={15}
                     color={isHighlighted ? '#F59E0B' : (isDark ? '#CBD5E1' : '#475569')}
                     style={{ marginRight: 5 }}
                   />
@@ -1867,6 +1881,60 @@ export default function ServicesScreen() {
         visible={crmModalVisible}
         onClose={() => setCrmModalVisible(false)}
         initialGuestId={crmGuestId}
+      />
+
+      {/* Modal Chi Tiết Đơn Dịch Vụ (Bottom Sheet) */}
+      <ServiceOrderDetailModal
+        visible={Boolean(detailTarget)}
+        isDark={isDark}
+        item={detailTarget}
+        isMyTask={detailTarget ? checkIsMyTask(detailTarget) : false}
+        isActionLoading={Boolean(detailTarget && actionLoadingId === detailTarget.id)}
+        canOperate={Boolean(
+          detailTarget &&
+            canOperateServices &&
+            (userRole !== 'housekeeper' ||
+              ['amenities', 'laundry'].includes(getServiceCategoryType(detailTarget)))
+        )}
+        canAssign={canAssignStaff}
+        canAccessCrm={canAccessCrm}
+        badge={detailTarget ? getStatusBadgeConfig(detailTarget.status, detailTarget) : null}
+        actionConfig={detailTarget ? getServiceActionConfig(detailTarget) : null}
+        lockReason={
+          detailTarget && ['pending', 'in_progress', 'delivering'].includes(detailTarget.status)
+            ? getServiceLockReason(detailTarget)
+            : null
+        }
+        sla={detailTarget ? getSlaStatus(detailTarget) : null}
+        sameRoomCount={
+          detailTarget &&
+          getServiceCategoryType(detailTarget) === 'fnb' &&
+          detailTarget.room_number
+            ? (sameBatchCountByOrderId[detailTarget.id] || 0)
+            : 0
+        }
+        onClose={() => setDetailTargetId(null)}
+        onClaim={handleClaim}
+        onOpenAssign={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => handleOpenAssignModal(it), 150);
+        }}
+        onUpdateStatus={handleUpdateStatus}
+        onPromptComplete={handlePromptComplete}
+        onOpenCancelModal={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => handleOpenCancelModal(it), 150);
+        }}
+        onOpenCrm={(it) => {
+          if (!canAccessCrm) return;
+          setDetailTargetId(null);
+          setTimeout(() => {
+            setCrmGuestId(it.guest_id || null);
+            setCrmModalVisible(true);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          }, 150);
+        }}
+        onCallGuest={handleCallGuest}
       />
 
       {/* Modal Phân Công Nhân Viên Phục Vụ */}

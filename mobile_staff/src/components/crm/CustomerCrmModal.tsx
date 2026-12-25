@@ -167,15 +167,21 @@ export default function CustomerCrmModal({
             )}
 
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {selectedGuest && (
-                <TouchableOpacity
-                  style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
-                  onPress={() => openGuestDetail(selectedGuest)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="reload" size={16} color={isDark ? '#F59E0B' : '#D97706'} />
-                </TouchableOpacity>
-              )}
+              <TouchableOpacity
+                style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  if (selectedGuest) {
+                    openGuestDetail(selectedGuest);
+                  } else {
+                    fetchGuests();
+                  }
+                }}
+                activeOpacity={0.7}
+                accessibilityLabel="Làm mới"
+              >
+                <Ionicons name="reload" size={16} color={isDark ? '#F59E0B' : '#D97706'} />
+              </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.closeBtn, !isDark && { backgroundColor: '#F1F5F9' }]}
                 onPress={onClose}

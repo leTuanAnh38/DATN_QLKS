@@ -31,6 +31,7 @@ export interface TransportDispatchModalProps {
   defaultDriverName?: string;
   defaultDriverPhone?: string;
   submitting: boolean;
+  requireVehicleForDepart?: boolean;
   onClose: () => void;
   onSave: (payload: DriverDispatchPayload) => void;
 }
@@ -49,6 +50,7 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
   defaultDriverName = '',
   defaultDriverPhone = '',
   submitting,
+  requireVehicleForDepart = false,
   onClose,
   onSave,
 }) => {
@@ -57,6 +59,7 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
   const [driverPhone, setDriverPhone] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [vehicleType, setVehicleType] = useState('');
+  const [validationError, setValidationError] = useState('');
 
   useEffect(() => {
     if (visible && item) {
@@ -65,10 +68,22 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
       setDriverPhone(info?.driver_phone || defaultDriverPhone || '');
       setVehiclePlate(info?.vehicle_plate || '');
       setVehicleType(info?.vehicle_type || '');
+      setValidationError('');
     }
   }, [visible, item, defaultDriverName, defaultDriverPhone]);
 
   const handleSubmit = () => {
+    if (requireVehicleForDepart) {
+      const missing: string[] = [];
+      if (!vehiclePlate.trim()) missing.push('Biển số xe');
+      if (!vehicleType.trim()) missing.push('Loại xe');
+      if (missing.length > 0) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        setValidationError(`Vui lòng nhập đầy đủ ${missing.join(' và ')} trước khi bắt đầu di chuyển đón khách.`);
+        return;
+      }
+    }
+    setValidationError('');
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onSave({
       driver_name: driverName.trim(),
@@ -138,7 +153,9 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
                 style={{ marginRight: 6 }}
               />
               <Text style={[styles.infoHintText, !isDark && { color: '#065F46' }]}>
-                Sau khi lưu, tên tài xế, SĐT và biển số xe sẽ tự động hiển thị & gửi thông báo tới khách hàng trên Web.
+                {requireVehicleForDepart
+                  ? 'Vui lòng nhập Biển số xe và Loại xe để bắt đầu di chuyển đón khách và gửi thông báo tới khách hàng.'
+                  : 'Sau khi lưu, tên tài xế, SĐT và biển số xe sẽ tự động hiển thị & gửi thông báo tới khách hàng trên Web.'}
               </Text>
             </View>
 
@@ -173,15 +190,19 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
               </View>
 
               <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={[styles.label, !isDark && { color: '#475569' }]}>Biển số xe:</Text>
+                <Text style={[styles.label, !isDark && { color: '#475569' }]}>Biển số xe *:</Text>
                 <TextInput
                   style={[
                     styles.input,
                     { fontWeight: '800' },
                     !isDark && { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', color: '#0F172A' },
+                    validationError && !vehiclePlate.trim() ? { borderColor: '#EF4444' } : null,
                   ]}
                   value={vehiclePlate}
-                  onChangeText={setVehiclePlate}
+                  onChangeText={(txt) => {
+                    setVehiclePlate(txt);
+                    if (validationError) setValidationError('');
+                  }}
                   placeholder="VD: 43A-888.99"
                   placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
                   autoCapitalize="characters"
@@ -190,17 +211,26 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={[styles.label, !isDark && { color: '#475569' }]}>Loại xe / Màu xe:</Text>
+              <Text style={[styles.label, !isDark && { color: '#475569' }]}>Loại xe / Màu xe *:</Text>
               <TextInput
                 style={[
                   styles.input,
                   !isDark && { backgroundColor: '#F8FAFC', borderColor: '#CBD5E1', color: '#0F172A' },
+                  validationError && !vehicleType.trim() ? { borderColor: '#EF4444' } : null,
                 ]}
                 value={vehicleType}
-                onChangeText={setVehicleType}
+                onChangeText={(txt) => {
+                  setVehicleType(txt);
+                  if (validationError) setValidationError('');
+                }}
                 placeholder="VD: Mercedes E-Class Đen / Limousine 9 chỗ"
                 placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
               />
+              {validationError ? (
+                <Text style={{ color: '#EF4444', fontSize: 12, fontWeight: '700', marginTop: 6 }}>
+                  {validationError}
+                </Text>
+              ) : null}
               <View style={styles.quickTagsRow}>
                 {VEHICLE_TYPE_PRESETS.map((preset) => (
                   <TouchableOpacity
@@ -251,7 +281,9 @@ export const TransportDispatchModal: React.FC<TransportDispatchModalProps> = ({
                 ) : (
                   <>
                     <Ionicons name="car-sport" size={16} color="#0A0F1D" style={{ marginRight: 6 }} />
-                    <Text style={styles.saveBtnText}>Lưu Xe & Báo Khách</Text>
+                    <Text style={styles.saveBtnText}>
+                      {requireVehicleForDepart ? 'Lưu & Bắt Đầu Đi Đón' : 'Lưu Xe & Báo Khách'}
+                    </Text>
                   </>
                 )}
               </TouchableOpacity>

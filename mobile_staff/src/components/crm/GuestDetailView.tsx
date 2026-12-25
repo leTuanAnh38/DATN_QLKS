@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -39,6 +39,12 @@ export default function GuestDetailView({
   const [visibleHistoryBookingsCount, setVisibleHistoryBookingsCount] = useState(10);
   const [visibleHistoryServicesCount, setVisibleHistoryServicesCount] = useState(10);
   const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
+
+  useEffect(() => {
+    setActiveTab('bookings');
+    setVisibleHistoryBookingsCount(10);
+    setVisibleHistoryServicesCount(10);
+  }, [guest?.id]);
 
   const displayedBookingHistory = useMemo(() => {
     return bookingHistory.slice(0, visibleHistoryBookingsCount);
@@ -516,7 +522,9 @@ export default function GuestDetailView({
                   </View>
 
                   <Text style={[styles.historyPrice, !isDark && { color: '#059669' }]}>
-                    Tổng tiền: {b.total_amount ? `${parseInt(b.total_amount, 10).toLocaleString('vi-VN')} đ` : '—'}
+                    Tổng tiền: {(b.grand_total_amount || b.total_amount)
+                      ? `${parseInt(b.grand_total_amount || b.total_amount, 10).toLocaleString('vi-VN')} đ`
+                      : '—'}
                   </Text>
                 </View>
               );

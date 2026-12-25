@@ -13,22 +13,57 @@ export interface BookingListViewProps {
 
 export interface BookingTimelineViewProps {
   isDark: boolean;
+  refreshKey?: number;
   onSelectGuest?: (guestId: number) => void;
 }
 
-export const getStatusBadge = (status: string) => {
-  switch (status) {
-    case 'checked_in':
-      return { label: 'Đang ở', bg: 'rgba(16, 185, 129, 0.15)', text: '#34D399', border: 'rgba(16, 185, 129, 0.4)' };
-    case 'confirmed':
-      return { label: 'Sắp nhận', bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.4)' };
-    case 'completed':
-    case 'checked_out':
-      return { label: 'Đã trả phòng', bg: 'rgba(148, 163, 184, 0.15)', text: '#94A3B8', border: 'rgba(148, 163, 184, 0.3)' };
-    case 'cancelled':
-      return { label: 'Đã hủy', bg: 'rgba(239, 68, 68, 0.15)', text: '#F87171', border: 'rgba(239, 68, 68, 0.4)' };
-    default:
-      return { label: status || 'Khác', bg: 'rgba(255, 255, 255, 0.08)', text: '#CBD5E1', border: 'rgba(255, 255, 255, 0.15)' };
+export const formatBookingDate = (dateStr?: string | null): string => {
+  if (!dateStr) return '—';
+  const raw = String(dateStr).split('T')[0];
+  const parts = raw.split('-');
+  if (parts.length === 3 && parts[0].length === 4) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
+  return raw;
 };
 
+export const getStatusBadge = (status: string, isDark: boolean = true) => {
+  switch (status) {
+    case 'checked_in':
+      return {
+        label: 'Đang ở',
+        bg: isDark ? 'rgba(16, 185, 129, 0.15)' : '#ECFDF5',
+        text: isDark ? '#34D399' : '#059669',
+        border: isDark ? 'rgba(16, 185, 129, 0.4)' : '#A7F3D0',
+      };
+    case 'confirmed':
+      return {
+        label: 'Sắp nhận',
+        bg: isDark ? 'rgba(245, 158, 11, 0.15)' : '#FFFBEB',
+        text: isDark ? '#F59E0B' : '#B45309',
+        border: isDark ? 'rgba(245, 158, 11, 0.4)' : '#FDE68A',
+      };
+    case 'completed':
+    case 'checked_out':
+      return {
+        label: 'Đã trả phòng',
+        bg: isDark ? 'rgba(148, 163, 184, 0.15)' : '#F1F5F9',
+        text: isDark ? '#94A3B8' : '#475569',
+        border: isDark ? 'rgba(148, 163, 184, 0.3)' : '#CBD5E1',
+      };
+    case 'cancelled':
+      return {
+        label: 'Đã hủy',
+        bg: isDark ? 'rgba(239, 68, 68, 0.15)' : '#FEF2F2',
+        text: isDark ? '#F87171' : '#DC2626',
+        border: isDark ? 'rgba(239, 68, 68, 0.4)' : '#FECACA',
+      };
+    default:
+      return {
+        label: status || 'Khác',
+        bg: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
+        text: isDark ? '#CBD5E1' : '#475569',
+        border: isDark ? 'rgba(255, 255, 255, 0.15)' : '#CBD5E1',
+      };
+  }
+};

@@ -28,6 +28,7 @@ import { TransportListSkeleton } from '../../components/SkeletonLoader';
 import { enqueueOfflineAction } from '../../services/offlineQueue';
 import {
   TransportCard,
+  TransportDetailModal,
   ServiceRequestItem,
   TransportInfo,
   CreateTransportModal,
@@ -81,8 +82,16 @@ export default function TransportScreen() {
   const [assignTarget, setAssignTarget] = useState<ServiceRequestItem | null>(null);
   const [assigningDriver, setAssigningDriver] = useState(false);
 
+  // Modal Chi tiết cuốc xe (Bottom Sheet)
+  const [detailTargetId, setDetailTargetId] = useState<number | null>(null);
+  const detailTarget = useMemo(
+    () => (detailTargetId ? requests.find((r) => r.id === detailTargetId) || null : null),
+    [requests, detailTargetId]
+  );
+
   // Modal Nhập / Cập nhật thông tin Xe, Biển số & SĐT tài xế
   const [dispatchTarget, setDispatchTarget] = useState<ServiceRequestItem | null>(null);
+  const [pendingDepartStatus, setPendingDepartStatus] = useState<{ status: string; label: string } | null>(null);
   const [savingDispatch, setSavingDispatch] = useState(false);
 
   const fetchTransportRequests = useCallback(async () => {
@@ -294,6 +303,21 @@ export default function TransportScreen() {
   // Cập nhật trạng thái chuyến đi (Khóa chống double tap + Hỗ trợ Ngoại tuyến)
   const handleUpdateStatus = async (item: ServiceRequestItem, newStatus: string, statusLabel: string) => {
     if (actionLoadingId) return;
+
+    // Bắt buộc nhập Biển số xe & Loại xe trước khi xuất phát đón khách (delivering / completed)
+    if (newStatus === 'delivering' || newStatus === 'completed') {
+      const hasPlate = Boolean(item.transport_info?.vehicle_plate?.trim());
+      const hasType = Boolean(item.transport_info?.vehicle_type?.trim());
+      if (!hasPlate || !hasType) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        showToast('Vui lòng nhập Biển số xe & Loại xe trước khi xuất phát đón khách', 'error');
+        setDetailTargetId(null);
+        setPendingDepartStatus({ status: newStatus, label: statusLabel });
+        setDispatchTarget(item);
+        return;
+      }
+    }
+
     setActionLoadingId(item.id);
     const payload = {
       status: newStatus,
@@ -381,32 +405,49 @@ export default function TransportScreen() {
     safeOpenUrl(`sms:${phone}?body=${msg}`, 'Thiết bị không hỗ trợ nhắn tin SMS.');
   };
 
+  const handleOpenDetail = useCallback((item: ServiceRequestItem) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDetailTargetId(item.id);
+  }, []);
+
   const handleOpenDispatch = useCallback((item: ServiceRequestItem) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDetailTargetId(null);
+    setPendingDepartStatus(null);
     setDispatchTarget(item);
   }, []);
 
   const handleSaveDispatch = async (driverPayload: DriverDispatchPayload) => {
     if (!dispatchTarget) return;
     setSavingDispatch(true);
-    const patchBody = {
+    const shouldDepart = Boolean(pendingDepartStatus);
+    const patchBody: Record<string, any> = {
       transport_info: driverPayload,
     };
+    if (pendingDepartStatus) {
+      patchBody.status = pendingDepartStatus.status;
+      patchBody.assigned_staff = dispatchTarget.assigned_staff || user?.id;
+    }
     try {
       const res = await apiClient.patch(`/services/requests/${dispatchTarget.id}/`, patchBody);
       if (res.data?.success || res.data?.id || res.data?.data) {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         Alert.alert(
-          'Đã cập nhật xe đón',
-          `Thông tin tài xế & biển số xe cho cuốc #${dispatchTarget.booking_code} đã được lưu và gửi tới khách hàng.`
+          shouldDepart ? 'Đã xuất phát đón khách' : 'Đã cập nhật xe đón',
+          shouldDepart
+            ? `Cuốc #${dispatchTarget.booking_code} đã cập nhật biển số ${driverPayload.vehicle_plate} (${driverPayload.vehicle_type}) và chuyển sang "${pendingDepartStatus?.label}".`
+            : `Thông tin tài xế & biển số xe cho cuốc #${dispatchTarget.booking_code} đã được lưu và gửi tới khách hàng.`
         );
         setDispatchTarget(null);
+        setPendingDepartStatus(null);
         fetchTransportRequests();
       }
     } catch (err: any) {
       if (!err.response) {
         await enqueueOfflineAction({
-          description: `Cuốc xe #${dispatchTarget.booking_code}: Cập nhật biển số/tài xế`,
+          description: shouldDepart
+            ? `Cuốc xe #${dispatchTarget.booking_code}: Nhập xe & ${pendingDepartStatus?.label}`
+            : `Cuốc xe #${dispatchTarget.booking_code}: Cập nhật biển số/tài xế`,
           url: `/services/requests/${dispatchTarget.id}/`,
           method: 'PATCH',
           data: patchBody,
@@ -416,6 +457,9 @@ export default function TransportScreen() {
             r.id === dispatchTarget.id
               ? {
                   ...r,
+                  ...(pendingDepartStatus
+                    ? { status: pendingDepartStatus.status, status_display: pendingDepartStatus.label }
+                    : {}),
                   transport_info: {
                     ...(r.transport_info || {}),
                     ...driverPayload,
@@ -425,6 +469,7 @@ export default function TransportScreen() {
           )
         );
         setDispatchTarget(null);
+        setPendingDepartStatus(null);
         Alert.alert(
           'Đã lưu ngoại tuyến',
           'Mất kết nối máy chủ! Thông tin xe đón đã được lưu vào hàng đợi và sẽ tự đồng bộ khi có mạng lại.'
@@ -471,6 +516,7 @@ export default function TransportScreen() {
 
   const handleOpenAssignDriver = useCallback((item: ServiceRequestItem) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDetailTargetId(null);
     setAssignTarget(item);
   }, []);
 
@@ -506,6 +552,7 @@ export default function TransportScreen() {
         isActionLoading={actionLoadingId === item.id}
         canOperate={canOperateTransport}
         canAssign={canAssignDriver}
+        onOpenDetail={handleOpenDetail}
         onClaim={handleClaim}
         onOpenAssign={handleOpenAssignDriver}
         onOpenDispatch={handleOpenDispatch}
@@ -516,7 +563,7 @@ export default function TransportScreen() {
         onOpenMap={openMapNavigation}
       />
     ),
-    [user?.id, actionLoadingId, canOperateTransport, canAssignDriver, handleClaim, handleOpenAssignDriver, handleOpenDispatch, handleUpdateStatus, handleOpenCancelTrip]
+    [user?.id, actionLoadingId, canOperateTransport, canAssignDriver, handleOpenDetail, handleClaim, handleOpenAssignDriver, handleOpenDispatch, handleUpdateStatus, handleOpenCancelTrip]
   );
 
   return (
@@ -541,7 +588,7 @@ export default function TransportScreen() {
               }}
               activeOpacity={0.8}
             >
-              <Ionicons name="add" size={15} color="#0A0F1D" />
+              <Ionicons name="add-circle" size={15} color="#0A0F1D" />
               <Text style={styles.headerBookCarBtnText}>Đặt xe</Text>
             </TouchableOpacity>
           )}
@@ -598,7 +645,7 @@ export default function TransportScreen() {
               }}
               activeOpacity={0.7}
             >
-              <Text style={[styles.fixedFilterNumber, { color: isSelected ? '#F59E0B' : item.color }]}>
+              <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
                 {item.count}
               </Text>
               <Text
@@ -746,6 +793,35 @@ export default function TransportScreen() {
         />
       )}
 
+      {/* Modal Chi Tiết Cuốc Xe (Chạm vào thẻ để mở đầy đủ thông tin) */}
+      <TransportDetailModal
+        visible={Boolean(detailTarget)}
+        isDark={isDark}
+        item={detailTarget}
+        isMyTask={Boolean(detailTarget && detailTarget.assigned_staff === user?.id)}
+        isActionLoading={Boolean(detailTarget && actionLoadingId === detailTarget.id)}
+        canOperate={canOperateTransport}
+        canAssign={canAssignDriver}
+        onClose={() => setDetailTargetId(null)}
+        onClaim={handleClaim}
+        onOpenAssign={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => handleOpenAssignDriver(it), 150);
+        }}
+        onOpenDispatch={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => handleOpenDispatch(it), 150);
+        }}
+        onUpdateStatus={handleUpdateStatus}
+        onOpenCancel={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => setCancelTarget(it), 150);
+        }}
+        onCallGuest={callGuest}
+        onSendSms={sendSmsToGuest}
+        onOpenMap={openMapNavigation}
+      />
+
       {/* Modal Đặt Xe Đưa Đón Khách Hàng */}
       <CreateTransportModal
         visible={createModalVisible}
@@ -798,7 +874,11 @@ export default function TransportScreen() {
         }
         defaultDriverPhone={(user as any)?.phone_number || ''}
         submitting={savingDispatch}
-        onClose={() => setDispatchTarget(null)}
+        requireVehicleForDepart={Boolean(pendingDepartStatus)}
+        onClose={() => {
+          setDispatchTarget(null);
+          setPendingDepartStatus(null);
+        }}
         onSave={handleSaveDispatch}
       />
     </SafeAreaView>
@@ -852,7 +932,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     height: 34,
     borderRadius: 14,
-    gap: 3,
+    gap: 4,
     shadowColor: '#F59E0B',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
@@ -860,7 +940,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   headerBookCarBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '800',
     color: '#0A0F1D',
   },
@@ -884,7 +964,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
   fixedFilterNumber: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '900',
   },
   fixedFilterLabel: {

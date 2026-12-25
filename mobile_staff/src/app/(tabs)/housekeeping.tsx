@@ -104,9 +104,12 @@ export default function HousekeepingScreen() {
   const [lostFoundModalVisible, setLostFoundModalVisible] = useState(false);
   const [lostFoundRoom, setLostFoundRoom] = useState<RoomItem | null>(null);
 
-  // Modal Chi tiết Phòng & Khách Lưu Trú (Đồng bộ PMS Web)
-  const [detailModalVisible, setDetailModalVisible] = useState(false);
-  const [detailRoom, setDetailRoom] = useState<RoomItem | null>(null);
+  // Modal Chi tiết Phòng & Khách Lưu Trú (Đồng bộ realtime theo polling)
+  const [detailRoomId, setDetailRoomId] = useState<number | null>(null);
+  const detailRoom = useMemo(
+    () => (detailRoomId ? rooms.find((r) => r.id === detailRoomId) || null : null),
+    [rooms, detailRoomId]
+  );
 
   // Modal Quản Lý Đặt Phòng & Lịch Lưu Trú (Timeline)
   const [bookingModalVisible, setBookingModalVisible] = useState(false);
@@ -135,8 +138,7 @@ export default function HousekeepingScreen() {
   } | null>(null);
 
   const openRoomDetail = (room: RoomItem) => {
-    setDetailRoom(room);
-    setDetailModalVisible(true);
+    setDetailRoomId(room.id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
@@ -593,14 +595,14 @@ export default function HousekeepingScreen() {
               }}
               activeOpacity={0.7}
             >
-              <Text style={[styles.fixedFilterNumber, { color: isSelected ? '#F59E0B' : item.color }]}>
+              <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
                 {item.count}
               </Text>
               <Text
                 style={[
                   styles.fixedFilterLabel,
-                  !isDark && { color: isSelected ? '#F59E0B' : '#64748B' },
-                  isSelected && styles.fixedFilterLabelSelected,
+                  !isDark && { color: isSelected ? '#D97706' : '#64748B' },
+                  isSelected && isDark && styles.fixedFilterLabelSelected,
                 ]}
                 numberOfLines={1}
               >
@@ -943,9 +945,9 @@ export default function HousekeepingScreen() {
 
       {/* Modal Chi Tiết Phòng */}
       <RoomDetailModal
-        visible={detailModalVisible}
+        visible={Boolean(detailRoom)}
         room={detailRoom}
-        onClose={() => setDetailModalVisible(false)}
+        onClose={() => setDetailRoomId(null)}
         canMarkCleaned={canMarkCleaned}
         canAccessMinibar={canAccessMinibar}
         canReportLostItem={canReportLostItem}
@@ -1012,9 +1014,11 @@ export default function HousekeepingScreen() {
         onSelectGuest={
           canAccessCrm
             ? (guestId) => {
-                setCrmGuestId(guestId);
                 setBookingModalVisible(false);
-                setCrmModalVisible(true);
+                setTimeout(() => {
+                  setCrmGuestId(guestId);
+                  setCrmModalVisible(true);
+                }, 150);
               }
             : undefined
         }

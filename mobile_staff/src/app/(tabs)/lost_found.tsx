@@ -26,6 +26,7 @@ import { LostFoundListSkeleton } from '../../components/SkeletonLoader';
 import { enqueueOfflineAction } from '../../services/offlineQueue';
 import {
   LostFoundCard,
+  LostFoundDetailModal,
   LostFoundItem,
   CreateLostFoundModal,
   ReturnLostFoundModal,
@@ -57,6 +58,11 @@ export default function LostFoundScreen() {
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [returnModalVisible, setReturnModalVisible] = useState(false);
   const [selectedItem, setSelectedItem] = useState<LostFoundItem | null>(null);
+  const [detailTargetId, setDetailTargetId] = useState<number | null>(null);
+  const detailTarget = useMemo(
+    () => (detailTargetId ? items.find((it) => it.id === detailTargetId) || null : null),
+    [items, detailTargetId]
+  );
 
   const fetchLostItems = useCallback(async () => {
     try {
@@ -226,12 +232,18 @@ export default function LostFoundScreen() {
     }
   };
 
+  const handleOpenDetail = useCallback((it: LostFoundItem) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDetailTargetId(it.id);
+  }, []);
+
   const renderItem = useCallback(
     ({ item }: { item: LostFoundItem }) => (
       <LostFoundCard
         item={item}
         isLoading={actionLoadingId === item.id}
         canReturn={canReturnLostItem}
+        onOpenDetail={handleOpenDetail}
         onPreviewImage={setPreviewImageUrl}
         onCallPhone={(phone) => safeOpenUrl(`tel:${phone}`, 'Thiết bị không hỗ trợ thực hiện cuộc gọi.')}
         onMarkContacted={handleMarkContacted}
@@ -241,7 +253,7 @@ export default function LostFoundScreen() {
         }}
       />
     ),
-    [actionLoadingId, canReturnLostItem, handleMarkContacted]
+    [actionLoadingId, canReturnLostItem, handleOpenDetail, handleMarkContacted]
   );
 
   return (
@@ -321,7 +333,7 @@ export default function LostFoundScreen() {
               }}
               activeOpacity={0.7}
             >
-              <Text style={[styles.fixedFilterNumber, { color: isSelected ? '#F59E0B' : item.color }]}>
+              <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
                 {item.count}
               </Text>
               <Text
@@ -385,10 +397,10 @@ export default function LostFoundScreen() {
           activeOpacity={0.75}
         >
           <Ionicons
-            name={showCategories ? 'funnel' : 'funnel-outline'}
-            size={14}
+            name={showCategories ? 'options' : 'options-outline'}
+            size={15}
             color={showCategories || selectedCategory !== 'all' ? '#F59E0B' : (isDark ? '#CBD5E1' : '#475569')}
-            style={{ marginRight: 4 }}
+            style={{ marginRight: 5 }}
           />
           <Text
             style={{
@@ -591,6 +603,24 @@ export default function LostFoundScreen() {
         />
       )}
 
+      {/* Modal Chi Tiết Đồ Thất Lạc (Bottom Sheet) */}
+      <LostFoundDetailModal
+        visible={Boolean(detailTarget)}
+        item={detailTarget}
+        isLoading={Boolean(detailTarget && actionLoadingId === detailTarget.id)}
+        canReturn={canReturnLostItem}
+        onClose={() => setDetailTargetId(null)}
+        onCallPhone={(phone) => safeOpenUrl(`tel:${phone}`, 'Thiết bị không hỗ trợ thực hiện cuộc gọi.')}
+        onMarkContacted={handleMarkContacted}
+        onOpenReturn={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => {
+            setSelectedItem(it);
+            setReturnModalVisible(true);
+          }, 150);
+        }}
+      />
+
       {/* Modal Khai Báo Đồ Khách Bỏ Quên */}
       <CreateLostFoundModal
         visible={createModalVisible}
@@ -720,7 +750,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     color: '#F8FAFC',
-    fontSize: 12.5,
+    fontSize: 13,
     paddingHorizontal: 8,
   },
   categoriesContainer: {

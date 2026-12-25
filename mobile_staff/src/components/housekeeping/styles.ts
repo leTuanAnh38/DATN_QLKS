@@ -45,7 +45,7 @@ export const styles = StyleSheet.create({
   },
   fixedFilterBar: {
     flexDirection: 'row',
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     gap: 6,
     marginBottom: 8,
   },
@@ -55,7 +55,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 7,
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderColor: Palette.surface.cardSecondary,
   },
   fixedFilterCardSelected: {
@@ -63,7 +63,7 @@ export const styles = StyleSheet.create({
     backgroundColor: Palette.gold.subtle,
   },
   fixedFilterNumber: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '900',
   },
   fixedFilterLabel: {

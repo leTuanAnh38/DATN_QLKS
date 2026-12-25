@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { safeOpenUrl } from '../../utils/linking';
 import * as Haptics from 'expo-haptics';
 import { styles } from './styles';
-import { BookingListViewProps, getStatusBadge } from './types';
+import { BookingListViewProps, getStatusBadge, formatBookingDate } from './types';
 
 export default function BookingListView({
   bookings,
@@ -140,10 +140,10 @@ export default function BookingListView({
       {/* KPI Filter Bar */}
       <View style={styles.kpiRow}>
         {[
-          { key: 'all', label: 'Tất cả', count: stats.total, color: '#F8FAFC' },
-          { key: 'checked_in', label: 'Đang ở', count: stats.checkedIn, color: '#34D399' },
-          { key: 'confirmed', label: 'Sắp nhận', count: stats.confirmed, color: '#F59E0B' },
-          { key: 'completed', label: 'Đã trả', count: stats.completed, color: '#94A3B8' },
+          { key: 'all', label: 'Tất cả', count: stats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
+          { key: 'checked_in', label: 'Đang ở', count: stats.checkedIn, color: isDark ? '#34D399' : '#059669' },
+          { key: 'confirmed', label: 'Sắp nhận', count: stats.confirmed, color: isDark ? '#F59E0B' : '#D97706' },
+          { key: 'completed', label: 'Đã trả', count: stats.completed, color: isDark ? '#94A3B8' : '#475569' },
         ].map((item) => {
           const isSelected = statusFilter === item.key;
           return (
@@ -162,7 +162,7 @@ export default function BookingListView({
               <Text
                 style={[
                   styles.kpiNumber,
-                  { color: isSelected ? '#F59E0B' : (!isDark && item.color === '#F8FAFC' ? '#0F172A' : item.color) },
+                  { color: isSelected ? '#F59E0B' : item.color },
                 ]}
               >
                 {item.count}
@@ -224,7 +224,7 @@ export default function BookingListView({
           onEndReachedThreshold={0.2}
           ListFooterComponent={renderFooter}
           renderItem={({ item: b }) => {
-            const badge = getStatusBadge(b.status);
+            const badge = getStatusBadge(b.status, isDark);
             const grandTotal = b.grand_total_amount || b.total_amount;
             const priceFormatted = grandTotal
               ? `${parseInt(grandTotal, 10).toLocaleString('vi-VN')} đ`
@@ -293,7 +293,7 @@ export default function BookingListView({
                 <View style={styles.dateRow}>
                   <Ionicons name="calendar-outline" size={13} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 6 }} />
                   <Text style={[styles.dateText, !isDark && { color: '#64748B' }]}>
-                    {b.check_in_date} → {b.check_out_date}
+                    {formatBookingDate(b.check_in_date)} → {formatBookingDate(b.check_out_date)}
                   </Text>
                 </View>
 

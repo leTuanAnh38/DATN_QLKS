@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useAuth } from '../../contexts/AuthContext';
+import { resolveMobileMediaUrl } from '../../contexts/ThemeContext';
 import { styles } from './styles';
 import { GuestListViewProps } from './types';
 import { isWalkinGuest, getTierBadge } from './helpers';
@@ -21,6 +23,7 @@ export default function GuestListView({
   isDark,
   onSelectGuest,
 }: GuestListViewProps) {
+  const { apiUrl } = useAuth();
   const [tierFilter, setTierFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'newest' | 'spent_desc' | 'name_asc'>('newest');
@@ -260,6 +263,7 @@ export default function GuestListView({
             const spendFormatted = g.total_spent ? `${parseInt(g.total_spent, 10).toLocaleString('vi-VN')} đ` : '0 đ';
             const pref = g.preferences || g.guest_profile?.preferences;
             const isWalkin = isWalkinGuest(g);
+            const resolvedAvatar = resolveMobileMediaUrl(g.avatar, apiUrl);
 
             return (
               <TouchableOpacity
@@ -275,8 +279,8 @@ export default function GuestListView({
                 activeOpacity={0.7}
               >
                 <View style={[styles.avatarCircle, !isDark && { backgroundColor: '#E2E8F0' }]}>
-                  {g.avatar ? (
-                    <Image source={{ uri: g.avatar }} style={styles.avatarImg} />
+                  {resolvedAvatar ? (
+                    <Image source={{ uri: resolvedAvatar }} style={styles.avatarImg} />
                   ) : (
                     <Text style={[styles.avatarInitial, !isDark && { color: '#D97706' }]}>
                       {(g.full_name || g.username || 'K').charAt(0).toUpperCase()}
@@ -284,56 +288,54 @@ export default function GuestListView({
                   )}
                 </View>
 
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  {/* Tên khách + Huy hiệu Khách vãng lai & Hạng thẻ VIP */}
+                <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
+                  {/* Hàng 1: Tên khách thoáng + Huy hiệu Hạng thẻ VIP */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                    <Text style={[styles.guestName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+                    <Text style={[styles.guestName, !isDark && { color: '#0F172A' }, { flex: 1 }]} numberOfLines={1}>
                       {g.full_name || g.username}
                     </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 }}>
-                      {/* Huy hiệu Khách vãng lai / Thành viên */}
-                      <View
-                        style={[
-                          styles.guestTypeBadge,
-                          isWalkin
-                            ? {
-                                backgroundColor: isDark ? 'rgba(249, 115, 22, 0.18)' : 'rgba(249, 115, 22, 0.12)',
-                                borderColor: isDark ? 'rgba(249, 115, 22, 0.45)' : 'rgba(249, 115, 22, 0.35)',
-                              }
-                            : {
-                                backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(16, 185, 129, 0.12)',
-                                borderColor: isDark ? 'rgba(16, 185, 129, 0.45)' : 'rgba(16, 185, 129, 0.35)',
-                              },
-                        ]}
-                      >
-                        <Ionicons
-                          name={isWalkin ? 'walk' : 'shield-checkmark'}
-                          size={10}
-                          color={isWalkin ? (isDark ? '#FB923C' : '#EA580C') : (isDark ? '#34D399' : '#059669')}
-                          style={{ marginRight: 2.5 }}
-                        />
-                        <Text
-                          style={[
-                            styles.guestTypeBadgeText,
-                            { color: isWalkin ? (isDark ? '#FB923C' : '#EA580C') : (isDark ? '#34D399' : '#059669') },
-                          ]}
-                        >
-                          {isWalkin ? 'Vãng lai' : 'Thành viên'}
-                        </Text>
-                      </View>
-
-                      {/* Huy hiệu Hạng thẻ VIP */}
-                      <View style={[styles.tierBadge, { backgroundColor: tierBadge.bg, borderColor: tierBadge.border }]}>
-                        <Text style={[styles.tierBadgeText, { color: tierBadge.text }]}>{tierBadge.label}</Text>
-                      </View>
+                    <View style={[styles.tierBadge, { backgroundColor: tierBadge.bg, borderColor: tierBadge.border, flexShrink: 0 }]}>
+                      <Text style={[styles.tierBadgeText, { color: tierBadge.text }]}>{tierBadge.label}</Text>
                     </View>
                   </View>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
-                    <Ionicons name="call-outline" size={12} color={isDark ? '#94A3B8' : '#64748B'} style={{ marginRight: 3 }} />
-                    <Text style={[styles.guestSubInfo, !isDark && { color: '#64748B' }]}>{g.phone_number || 'Chưa có SĐT'}</Text>
+                  {/* Hàng 2: Phân loại + SĐT • Chi tiêu • Lượt */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4, flexWrap: 'wrap', gap: 4 }}>
+                    <View
+                      style={[
+                        styles.guestTypeBadge,
+                        isWalkin
+                          ? {
+                              backgroundColor: isDark ? 'rgba(249, 115, 22, 0.18)' : 'rgba(249, 115, 22, 0.12)',
+                              borderColor: isDark ? 'rgba(249, 115, 22, 0.45)' : 'rgba(249, 115, 22, 0.35)',
+                            }
+                          : {
+                              backgroundColor: isDark ? 'rgba(16, 185, 129, 0.18)' : 'rgba(16, 185, 129, 0.12)',
+                              borderColor: isDark ? 'rgba(16, 185, 129, 0.45)' : 'rgba(16, 185, 129, 0.35)',
+                            },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isWalkin ? 'walk' : 'shield-checkmark'}
+                        size={9.5}
+                        color={isWalkin ? (isDark ? '#FB923C' : '#EA580C') : (isDark ? '#34D399' : '#059669')}
+                        style={{ marginRight: 2.5 }}
+                      />
+                      <Text
+                        style={[
+                          styles.guestTypeBadgeText,
+                          { color: isWalkin ? (isDark ? '#FB923C' : '#EA580C') : (isDark ? '#34D399' : '#059669') },
+                        ]}
+                      >
+                        {isWalkin ? 'Vãng lai' : 'Thành viên'}
+                      </Text>
+                    </View>
+
+                    <Text style={[styles.guestSubInfo, !isDark && { color: '#64748B' }]}>
+                      {g.phone_number || 'Chưa có SĐT'}
+                    </Text>
                     <Text style={[styles.dotSeparator, !isDark && { color: '#CBD5E1' }]}>•</Text>
-                    <Text style={[styles.guestSpendText, !isDark && { color: '#059669' }]}>Chi: {spendFormatted}</Text>
+                    <Text style={[styles.guestSpendText, !isDark && { color: '#059669' }]}>{spendFormatted}</Text>
                     {g.total_bookings ? (
                       <>
                         <Text style={[styles.dotSeparator, !isDark && { color: '#CBD5E1' }]}>•</Text>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Modal,
   View,
@@ -12,6 +12,8 @@ import {
   StyleSheet,
   Alert,
   RefreshControl,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -170,6 +172,38 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
   const [showFilters, setShowFilters] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<any | null>(null);
 
+  const translateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gs) => gs.dy > 4,
+      onPanResponderMove: (_, gs) => {
+        if (gs.dy > 0) translateY.setValue(gs.dy);
+      },
+      onPanResponderRelease: (_, gs) => {
+        if (gs.dy > 90 || gs.vy > 0.8) {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          Animated.timing(translateY, {
+            toValue: 600,
+            duration: 180,
+            useNativeDriver: true,
+          }).start(() => onCloseRef.current());
+        } else {
+          Animated.spring(translateY, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 6,
+          }).start();
+        }
+      },
+    })
+  ).current;
+
   const fetchEmployees = useCallback(async (isPull = false) => {
     if (isPull) setRefreshing(true);
     else setLoading(true);
@@ -187,11 +221,12 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
 
   useEffect(() => {
     if (visible) {
+      translateY.setValue(0);
       fetchEmployees(false);
     } else {
       setSelectedEmployee(null);
     }
-  }, [visible, fetchEmployees]);
+  }, [visible, fetchEmployees, translateY]);
 
   const isCurrentUser = useCallback(
     (emp: any) => {
@@ -361,18 +396,19 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
       }}
     >
       <View style={styles.overlay}>
-        <View
+        <Animated.View
           style={[
             styles.sheet,
             {
               backgroundColor: isDark ? '#0A0F1D' : '#F8FAFC',
               borderTopColor: colors.border,
               paddingBottom: Math.max(insets.bottom, 8),
+              transform: [{ translateY }],
             },
           ]}
         >
-          {/* Drag indicator */}
-          <View style={styles.dragHandleWrap}>
+          {/* Drag indicator (vuốt xuống để đóng) */}
+          <View style={styles.dragHandleWrap} {...panResponder.panHandlers}>
             <View style={[styles.dragHandle, { backgroundColor: isDark ? '#334155' : '#CBD5E1' }]} />
           </View>
 
@@ -525,10 +561,10 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
               activeOpacity={0.75}
             >
               <Ionicons
-                name={showFilters ? 'funnel' : 'funnel-outline'}
-                size={14}
+                name={showFilters ? 'options' : 'options-outline'}
+                size={15}
                 color={showFilters || activeAdvancedFilterCount > 0 ? '#F59E0B' : colors.textMuted}
-                style={{ marginRight: 4 }}
+                style={{ marginRight: 5 }}
               />
               <Text
                 style={{
@@ -913,7 +949,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
               }}
             />
           )}
-        </View>
+        </Animated.View>
 
         {/* Sheet Chi Tiết Nhân Viên (render trực tiếp trong Modal để tránh lỗi nested Modal trên iOS) */}
         {selectedEmployee && (() => {

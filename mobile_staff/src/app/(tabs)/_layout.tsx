@@ -97,7 +97,7 @@ export default function TabLayout() {
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'bed' : 'bed-outline'}
-                size={isFullOpsRole ? 21 : 24}
+                size={isFullOpsRole ? 21 : 23}
                 color={(color as string) || colors.tabBarInactive}
               />
             ),
@@ -131,7 +131,7 @@ export default function TabLayout() {
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'car-sport' : 'car-sport-outline'}
-                size={isFullOpsRole ? 21 : 24}
+                size={isFullOpsRole ? 21 : 23}
                 color={(color as string) || colors.tabBarInactive}
               />
             ),
@@ -182,7 +182,7 @@ export default function TabLayout() {
             tabBarIcon: ({ color, focused }) => (
               <Ionicons
                 name={focused ? 'person-circle' : 'person-circle-outline'}
-                size={isFullOpsRole ? 21 : 24}
+                size={isFullOpsRole ? 21 : 23}
                 color={(color as string) || colors.tabBarInactive}
               />
             ),

@@ -29,6 +29,7 @@ import { enqueueOfflineAction } from '../../services/offlineQueue';
 import {
   MaintenanceTicket,
   MaintenanceTicketCard,
+  MaintenanceDetailModal,
   CompleteMaintenanceModal,
   CreateMaintenanceModal,
   CancelMaintenanceModal,
@@ -78,6 +79,13 @@ export default function MaintenanceScreen() {
   // Modal Phân công Kỹ thuật viên
   const [assignTarget, setAssignTarget] = useState<MaintenanceTicket | null>(null);
   const [assigningTech, setAssigningTech] = useState(false);
+
+  // Modal Chi tiết phiếu bảo trì (Bottom Sheet)
+  const [detailTargetId, setDetailTargetId] = useState<number | null>(null);
+  const detailTarget = useMemo(
+    () => (detailTargetId ? tickets.find((t) => t.id === detailTargetId) || null : null),
+    [tickets, detailTargetId]
+  );
 
   const fetchTickets = useCallback(async () => {
     try {
@@ -375,6 +383,11 @@ export default function MaintenanceScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
+  const handleOpenDetail = useCallback((ticket: MaintenanceTicket) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setDetailTargetId(ticket.id);
+  }, []);
+
   const renderItem = useCallback(
     ({ item }: { item: MaintenanceTicket }) => (
       <MaintenanceTicketCard
@@ -385,13 +398,14 @@ export default function MaintenanceScreen() {
         isTechnicianOrManager={canCompleteMaintenance}
         currentUserId={user?.id}
         isLoading={actionLoadingId === item.id}
+        onOpenDetail={handleOpenDetail}
         onOpenComplete={openCompleteModal}
         onClaimTicket={handleClaimTicket}
         onOpenAssign={handleOpenAssignTicket}
         onOpenCancel={openCancelModal}
       />
     ),
-    [canCompleteMaintenance, canCancelMaintenance, canAssignTechnician, user?.id, actionLoadingId, openCompleteModal, handleClaimTicket, handleOpenAssignTicket, openCancelModal]
+    [canCompleteMaintenance, canCancelMaintenance, canAssignTechnician, user?.id, actionLoadingId, handleOpenDetail, openCompleteModal, handleClaimTicket, handleOpenAssignTicket, openCancelModal]
   );
 
   return (
@@ -471,7 +485,7 @@ export default function MaintenanceScreen() {
               }}
               activeOpacity={0.7}
             >
-              <Text style={[styles.fixedFilterNumber, { color: isSelected ? '#F59E0B' : item.color }]}>
+              <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
                 {item.count}
               </Text>
               <Text
@@ -541,7 +555,7 @@ export default function MaintenanceScreen() {
             >
               <Ionicons
                 name={showFilters ? 'options' : 'options-outline'}
-                size={16}
+                size={15}
                 color={isHighlighted ? '#F59E0B' : (isDark ? '#CBD5E1' : '#475569')}
                 style={{ marginRight: 5 }}
               />
@@ -904,6 +918,32 @@ export default function MaintenanceScreen() {
         />
       )}
 
+      {/* Modal Chi Tiết Phiếu Bảo Trì (Bottom Sheet) */}
+      <MaintenanceDetailModal
+        visible={Boolean(detailTarget)}
+        ticket={detailTarget}
+        canCompleteMaintenance={canCompleteMaintenance}
+        canCancelMaintenance={canCancelMaintenance}
+        canAssign={canAssignTechnician}
+        isTechnicianOrManager={canCompleteMaintenance}
+        currentUserId={user?.id}
+        isLoading={Boolean(detailTarget && actionLoadingId === detailTarget.id)}
+        onClose={() => setDetailTargetId(null)}
+        onClaimTicket={handleClaimTicket}
+        onOpenComplete={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => openCompleteModal(it), 150);
+        }}
+        onOpenAssign={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => handleOpenAssignTicket(it), 150);
+        }}
+        onOpenCancel={(it) => {
+          setDetailTargetId(null);
+          setTimeout(() => openCancelModal(it), 150);
+        }}
+      />
+
       {/* Modal Nghiệm thu Hoàn tất sửa chữa */}
       <CompleteMaintenanceModal
         visible={completeModalVisible}
@@ -1005,7 +1045,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   createTicketBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '800',
     color: '#0A0F1D',
   },
@@ -1029,15 +1069,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
   fixedFilterNumber: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '900',
     letterSpacing: -0.5,
   },
   fixedFilterLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#64748B',
-    marginTop: 1,
+    color: '#94A3B8',
+    marginTop: 2,
   },
   fixedFilterLabelSelected: {
     color: '#F59E0B',
@@ -1055,7 +1095,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     color: '#F8FAFC',
-    fontSize: 12.5,
+    fontSize: 13,
     paddingHorizontal: 8,
   },
   floorChipsContainer: {

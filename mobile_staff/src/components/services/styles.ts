@@ -60,7 +60,7 @@ export const styles = StyleSheet.create({
     backgroundColor: 'rgba(245, 158, 11, 0.12)',
   },
   fixedFilterNumber: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '900',
   },
   fixedFilterLabel: {
@@ -556,7 +556,7 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F59E0B',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     height: 34,
     borderRadius: 14,
     shadowColor: '#F59E0B',
@@ -566,7 +566,7 @@ export const styles = StyleSheet.create({
     elevation: 3,
   },
   createOrderBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: '800',
     color: '#0A0F1D',
   },

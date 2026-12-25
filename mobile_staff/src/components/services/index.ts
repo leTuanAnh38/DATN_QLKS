@@ -2,6 +2,7 @@ export * from './types';
 export * from './serviceHelpers';
 export * from './styles';
 export * from './ServiceOrderCard';
+export * from './ServiceOrderDetailModal';
 export * from './CatalogItemCard';
 export * from './CreateServiceOrderModal';
 export * from './CancelServiceOrderModal';
