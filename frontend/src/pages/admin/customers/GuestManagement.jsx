@@ -30,6 +30,7 @@ import UserAvatar from '../../../components/common/UserAvatar';
 import Pagination from '../../../components/common/Pagination';
 import { useAuth } from '../../../store/authStore';
 import { useHasPermission } from '../../../utils/permission';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 
 // Helper chuẩn hóa mã hạng thẻ
 const mapTierCode = (tierStr) => {
@@ -343,33 +344,26 @@ export default function GuestManagement() {
             {/* Header & Quick stats */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <Users className="w-6 h-6 text-blue-600" />
-                        <span>Quản Lý Hồ Sơ Khách Hàng (Guests)</span>
+                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Quản Lý Hồ Sơ Khách Hàng (Guests)
                     </h2>
                     <p className="text-xs text-slate-500 mt-1">
                         Danh sách hội viên lưu trú, quản lý điểm tích lũy TA Club và phân hạng VIP
                     </p>
                 </div>
-                <div className="flex items-center gap-3">
-                    <button
-                        type="button"
+                <div className="flex items-center gap-2.5">
+                    <AdminRefreshButton
                         onClick={() => fetchGuests()}
-                        className="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-xs transition flex items-center gap-2 cursor-pointer"
-                        title="Tải lại danh sách"
-                    >
-                        <RotateCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
-                        <span>Tải lại</span>
-                    </button>
+                        isLoading={isLoading}
+                        title="Làm mới danh sách khách hàng"
+                    />
                     {canCreateGuest && (
-                        <button
-                            type="button"
+                        <AdminPrimaryButton
+                            icon={UserPlus}
                             onClick={() => setIsCreateModalOpen(true)}
-                            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-600/25 transition flex items-center gap-1.5 cursor-pointer"
                         >
-                            <UserPlus className="w-4 h-4" />
-                            <span>Thêm Khách Hàng Mới</span>
-                        </button>
+                            Thêm Khách Hàng Mới
+                        </AdminPrimaryButton>
                     )}
                 </div>
             </div>

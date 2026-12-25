@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 import {
     ResponsiveContainer,
     AreaChart,
@@ -406,16 +407,12 @@ export default function Analytics({ onNavigateToCustomer }) {
                     </div>
 
                     {/* Nút Làm mới */}
-                    <button
-                        type="button"
+                    <AdminRefreshButton
                         onClick={() => loadReportData(true)}
+                        isLoading={isRefreshing}
                         disabled={isLoading || isRefreshing}
-                        className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm rounded-xl border border-slate-200 shadow-xs transition cursor-pointer disabled:opacity-50"
-                        title="Tải lại dữ liệu mới nhất"
-                    >
-                        <RefreshCw className={`w-4 h-4 text-slate-600 ${isRefreshing ? 'animate-spin text-blue-600' : ''}`} />
-                        <span className="hidden sm:inline">Làm mới</span>
-                    </button>
+                        title="Làm mới dữ liệu báo cáo"
+                    />
 
                     {/* Nút Xuất Báo Cáo */}
                     <div className="relative inline-block text-left">
@@ -423,10 +420,10 @@ export default function Analytics({ onNavigateToCustomer }) {
                             type="button"
                             onClick={() => setIsExportOpen(!isExportOpen)}
                             disabled={isLoading}
-                            className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+                            className="h-9 inline-flex items-center justify-center gap-1.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-blue-600/20 transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
                             title="Xuất báo cáo dưới dạng Excel / CSV hoặc In"
                         >
-                            <Download className="w-4 h-4" />
+                            <Download className="w-4 h-4 shrink-0" />
                             <span>Xuất báo cáo</span>
                             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExportOpen ? 'rotate-180' : ''}`} />
                         </button>

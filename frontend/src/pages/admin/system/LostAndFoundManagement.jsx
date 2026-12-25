@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import {
     Package,
     Archive,
@@ -321,23 +322,24 @@ export default function LostAndFoundManagement() {
             {/* Header Title */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <PackageSearch className="w-6 h-6 text-purple-600" />
-                        <span>Quản Lý Đồ Thất Lạc (Lost & Found)</span>
+                    <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Quản Lý Đồ Thất Lạc (Lost &amp; Found)
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 mt-1">
                         Tiếp nhận, lưu kho bảo quản và trao trả tài sản khách bỏ quên tại phòng hoặc khu vực khách sạn
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => setIsCreateModalOpen(true)}
-                    className="px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-purple-500/20 transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
-                >
-                    <Plus className="w-4 h-4" />
-                    <span>Báo Đồ Thất Lạc Mới</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <AdminRefreshButton
+                        onClick={() => loadData(false)}
+                        isLoading={isLoading}
+                        title="Làm mới danh sách đồ thất lạc"
+                    />
+                    <AdminPrimaryButton onClick={() => setIsCreateModalOpen(true)}>
+                        Báo Đồ Thất Lạc Mới
+                    </AdminPrimaryButton>
+                </div>
             </div>
 
             {/* Stats Cards */}

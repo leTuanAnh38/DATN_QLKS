@@ -300,9 +300,8 @@ export default function StaffProfile() {
             {/* Header Tiêu đề Trang */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 shadow-xs">
                 <div>
-                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <User className="w-5 h-5 text-blue-600 shrink-0" />
-                        Hồ sơ Nhân viên & Ban Quản trị
+                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Hồ sơ Nhân viên &amp; Ban Quản trị
                     </h1>
                     <p className="text-[11.5px] text-slate-500 mt-0.5">
                         Xem và cập nhật thông tin cá nhân của bạn trong hệ thống quản lý Khách sạn TA.

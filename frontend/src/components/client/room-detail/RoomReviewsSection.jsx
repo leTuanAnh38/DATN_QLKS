@@ -13,7 +13,7 @@ import {
 import UserAvatar from '../../common/UserAvatar';
 import { reviewService } from '../../../services/reviewService';
 import { useScrollAfterPageChange } from '../../../utils/scrollUtils';
-import { getBookingReviewMeta, formatReviewStayLabel, REVIEW_WINDOW_DAYS } from '../../../utils/reviewUtils';
+import { getBookingReviewMeta, REVIEW_WINDOW_DAYS } from '../../../utils/reviewUtils';
 
 const REVIEWS_PER_PAGE = 4;
 
@@ -731,7 +731,6 @@ export default function RoomReviewsSection({
                                   year: 'numeric'
                               })
                             : '';
-                        const stayLabel = formatReviewStayLabel(rev);
                         return (
                             <div
                                 key={rev.id}
@@ -754,11 +753,6 @@ export default function RoomReviewsSection({
                                                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-bold shrink-0">
                                                     ✓ Đã lưu trú
                                                 </span>
-                                                {stayLabel && (
-                                                    <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200/70 text-[10px] font-semibold shrink-0">
-                                                        {stayLabel}
-                                                    </span>
-                                                )}
                                             </div>
                                             <span className="block text-[10.5px] sm:text-[11px] text-slate-400 truncate mt-0.5">
                                                 {reviewDateStr

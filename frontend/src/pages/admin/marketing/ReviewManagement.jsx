@@ -19,6 +19,7 @@ import {
 import { reviewService } from '../../../services/reviewService';
 import UserAvatar from '../../../components/common/UserAvatar';
 import Pagination from '../../../components/common/Pagination';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 
 // Tiện ích format ngày giờ chi tiết
 const formatDateTimeDisplay = (isoStr) => {
@@ -329,15 +330,12 @@ export default function ReviewManagement() {
                     </p>
                 </div>
 
-                <button
-                    type="button"
+                <AdminRefreshButton
                     onClick={fetchReviews}
-                    disabled={isLoading}
-                    className="self-start sm:self-auto px-3 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-2xs transition flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-                >
-                    <RotateCw className={`w-3.5 h-3.5 text-slate-500 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
-                    <span>Tải lại</span>
-                </button>
+                    isLoading={isLoading}
+                    title="Làm mới danh sách đánh giá"
+                    className="self-start sm:self-auto"
+                />
             </div>
 
             {/* 4 THẺ CHỈ SỐ KPI COMPACT */}

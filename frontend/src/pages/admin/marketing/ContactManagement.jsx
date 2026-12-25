@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { contactService } from '../../../services/contactService';
 import Pagination from '../../../components/common/Pagination';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 
 const PAGE_SIZE = 10;
 
@@ -232,19 +233,15 @@ export default function ContactManagement() {
                     </p>
                 </div>
 
-                <button
-                    type="button"
+                <AdminRefreshButton
                     onClick={() => {
                         fetchContacts();
                         fetchStats();
                     }}
-                    disabled={isLoading}
-                    className="self-start sm:self-auto px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-200 shadow-xs transition flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
-                    title="Tải lại dữ liệu"
-                >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
-                    <span>Tải lại</span>
-                </button>
+                    isLoading={isLoading}
+                    title="Làm mới danh sách liên hệ"
+                    className="self-start sm:self-auto"
+                />
             </div>
 
             {/* 4 THẺ KPI THỐNG KÊ OVERVIEW */}

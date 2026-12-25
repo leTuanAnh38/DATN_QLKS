@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../../store/authStore';
 import { auditLogService } from '../../../services/auditLogService';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 import {
   ShieldAlert,
   Search,
@@ -216,17 +217,14 @@ export default function SystemLog() {
           </div>
         </div>
 
-        <button
+        <AdminRefreshButton
           onClick={() => {
             setPage(1);
             fetchLogs();
           }}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Làm mới
-        </button>
+          isLoading={loading}
+          title="Làm mới nhật ký hệ thống"
+        />
       </div>
 
       {/* Thông báo lỗi nếu có */}

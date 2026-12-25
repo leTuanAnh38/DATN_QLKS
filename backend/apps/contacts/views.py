@@ -91,7 +91,44 @@ class ContactMessageViewSet(
                 'errors': serializer.errors,
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        serializer.save()
+        contact = serializer.save()
+
+        # Gửi thông báo tức thì cho Lễ tân & Quản lý khi có liên hệ mới từ khách
+        try:
+            from django.contrib.auth import get_user_model
+            from ..notifications.models import Notification
+
+            UserModel = get_user_model()
+            recipients = UserModel.objects.filter(
+                is_active=True
+            ).filter(
+                Q(is_superuser=True) | Q(role__in=['admin', 'owner', 'manager', 'receptionist'])
+            ).distinct()
+
+            preview_text = (contact.message or '').strip().splitlines()[0][:140] if contact.message else ''
+            notif_title = f"[LIÊN HỆ MỚI] {contact.name} — {contact.subject[:60]}"
+            notif_msg = (
+                f"Khách hàng {contact.name} ({contact.email}) vừa gửi yêu cầu liên hệ mới.\n"
+                f"• Tiêu đề: {contact.subject}\n"
+                f"• Nội dung: \"{preview_text}\""
+            )
+
+            notifs = [
+                Notification(
+                    recipient=staff,
+                    title=notif_title[:255],
+                    message=notif_msg,
+                    notification_type='system',
+                    action_url='/admin?tab=contacts',
+                    priority='normal',
+                )
+                for staff in recipients
+            ]
+            if notifs:
+                Notification.objects.bulk_create(notifs)
+        except Exception:
+            pass
+
         # Không trả lại dữ liệu bản ghi cho client public
         return Response({
             'success': True,

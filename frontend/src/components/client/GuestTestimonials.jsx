@@ -3,7 +3,6 @@ import { Star } from 'lucide-react';
 import { reviewService } from '../../services/reviewService';
 import { useHotelSettings } from '../../store/hotelSettingStore';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
-import { formatReviewStayLabel } from '../../utils/reviewUtils';
 import Reveal from '../common/Reveal';
 import { useInViewOnce } from '../../hooks/useMotion';
 
@@ -157,15 +156,11 @@ export default function GuestTestimonials() {
                     >
                         {displayReviews.map((rev, idx) => {
                             const guestName = getGuestDisplayName(rev);
-                            const stayLabel = formatReviewStayLabel(rev);
-                            const roomLabel = rev.room_category_name || rev.room_name;
                             const subtitle =
                                 rev.guest_subtitle ||
-                                (roomLabel && stayLabel
-                                    ? `${roomLabel} • ${stayLabel}`
-                                    : roomLabel
-                                        ? `Khách lưu trú • ${roomLabel}`
-                                        : stayLabel || 'Khách lưu trú xác thực');
+                                (rev.room_category_name || rev.room_name
+                                    ? `Khách lưu trú • ${rev.room_category_name || rev.room_name}`
+                                    : 'Khách lưu trú xác thực');
                             const starCount = Math.round(Number(rev.overall_rating || 5));
                             const avatarUrl = resolveMediaUrl(rev.guest_avatar, null);
                             const avatarTone = AVATAR_STYLES[idx % AVATAR_STYLES.length];

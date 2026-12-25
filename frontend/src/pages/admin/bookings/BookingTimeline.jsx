@@ -33,6 +33,7 @@ import { bookingService } from '../../../services/bookingService';
 import roomService from '../../../services/roomService';
 import { useHasPermission } from '../../../utils/permission';
 import WalkInBookingModal from '../../../components/admin/modals/booking/WalkInBookingModal';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 
 // Format ngày tháng DD/MM/YYYY
 const formatDateDisplay = (dateStr) => {
@@ -437,9 +438,8 @@ export default function BookingTimeline({ onNavigateToBookings }) {
             <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200/90 shadow-2xs flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                     <div>
-                        <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            <CalendarDays className="w-5 h-5 text-blue-600 shrink-0" />
-                            <span>Lịch Đặt Phòng (Tape Chart)</span>
+                        <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                            Lịch Đặt Phòng (Tape Chart)
                         </h2>
                     </div>
 
@@ -497,22 +497,18 @@ export default function BookingTimeline({ onNavigateToBookings }) {
                     <button
                         type="button"
                         onClick={handleJumpToToday}
-                        className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200/80 transition flex items-center gap-1 cursor-pointer"
+                        className="h-9 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs rounded-xl border border-blue-200/80 transition inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                         title="Về tháng hiện tại"
                     >
                         <CalendarDays className="w-3.5 h-3.5 shrink-0 text-blue-600" />
                         <span>Hôm nay</span>
                     </button>
 
-                    <button
-                        type="button"
+                    <AdminRefreshButton
                         onClick={fetchTimelineData}
-                        disabled={isLoading}
-                        className="p-1.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200/90 transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                        title="Tải lại dữ liệu từ CSDL"
-                    >
-                        <RotateCw className={`w-3.5 h-3.5 shrink-0 ${isLoading ? 'animate-spin text-blue-600' : 'text-slate-500'}`} />
-                    </button>
+                        isLoading={isLoading}
+                        title="Làm mới dữ liệu lịch phòng"
+                    />
                 </div>
             </div>
 

@@ -18,6 +18,7 @@ import CancelBookingModal from '../../../components/admin/modals/booking/CancelB
 import GroupBookingSection from '../../../components/admin/groups/GroupBookingSection';
 import Pagination from '../../../components/common/Pagination';
 import { BookingStatsBar, BookingFilterToolbar } from '../../../components/admin/bookings';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import { useHasPermission } from '../../../utils/permission';
 import {
     Calendar,
@@ -842,9 +843,8 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white px-4 py-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0">
                     <div className="min-w-0">
-                        <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                            <CalendarCheck className="w-5 h-5 text-blue-600 shrink-0" />
-                            <span>Quản Lý Đặt Phòng</span>
+                        <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                            Quản Lý Đặt Phòng
                         </h2>
                         <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
                             Xác nhận đơn, kiểm tra CCCD, gán phòng & quản lý lưu trú
@@ -882,62 +882,8 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {/* NÚT XUẤT EXCEL / CSV DANH SÁCH ĐẶT PHÒNG ĐANG LỌC */}
-                    <button
-                        type="button"
-                        onClick={handleExportBookingsCSV}
-                        className="px-3 py-2 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 font-bold text-xs rounded-xl border border-slate-200 hover:border-emerald-300 shadow-2xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-                        title={
-                            bookingSegment === 'group'
-                                ? 'Xuất danh sách đoàn B2B đang lọc ra file Excel (CSV)'
-                                : 'Xuất danh sách đơn đặt phòng đang lọc ra file Excel (CSV)'
-                        }
-                    >
-                        <Download className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Xuất Excel</span>
-                    </button>
-
-                    {/* NÚT XUẤT DS KHAI BÁO LƯU TRÚ */}
-                    <button
-                        type="button"
-                        onClick={() => setIsStayingGuestsModalOpen(true)}
-                        className="px-3 py-2 bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-                        title="Xem và xuất danh sách toàn bộ khách đang lưu trú thực tế tại khách sạn để nộp Công an phường"
-                    >
-                        <FileSpreadsheet className="w-3.5 h-3.5" />
-                        <span>Khai báo lưu trú</span>
-                    </button>
-
-                    {/* NÚT TẠO ĐẶT PHÒNG */}
-                    {bookingSegment === 'group' ? (
-                        canCreateBookings && (
-                            <button
-                                type="button"
-                                onClick={() => groupBookingRef.current?.openCreateModal?.()}
-                                className="px-3.5 py-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-                                title="Tạo đơn đặt phòng theo đoàn hoặc hợp đồng doanh nghiệp B2B"
-                            >
-                                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                                <span>Tạo Đặt Đoàn</span>
-                            </button>
-                        )
-                    ) : (
-                        canCreateBookings && (
-                            <button
-                                type="button"
-                                onClick={() => handleOpenWalkInModal('walk_in')}
-                                className="px-3.5 py-2 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-                                title="Tiếp đón khách vãng lai nhận phòng ngay hoặc đặt phòng trước qua điện thoại/Zalo"
-                            >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Tiếp đón & Đặt phòng</span>
-                            </button>
-                        )
-                    )}
-
                     {/* NÚT LÀM MỚI */}
-                    <button
-                        type="button"
+                    <AdminRefreshButton
                         onClick={async () => {
                             if (bookingSegment === 'group') {
                                 if (groupBookingRef.current?.refresh) {
@@ -952,12 +898,56 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                                 fetchBookings();
                             }
                         }}
-                        disabled={bookingSegment === 'group' ? isGroupRefreshing : isLoading}
-                        className="p-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 transition flex items-center gap-1.5 cursor-pointer shadow-2xs active:scale-95 hover:border-slate-300 disabled:opacity-50"
-                        title="Tải lại danh sách mới nhất"
+                        isLoading={bookingSegment === 'group' ? isGroupRefreshing : isLoading}
+                        title="Làm mới danh sách mới nhất"
+                    />
+
+                    {/* NÚT XUẤT EXCEL / CSV DANH SÁCH ĐẶT PHÒNG ĐANG LỌC */}
+                    <button
+                        type="button"
+                        onClick={handleExportBookingsCSV}
+                        className="h-9 px-3.5 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 font-bold text-xs rounded-xl border border-slate-200 hover:border-emerald-300 shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        title={
+                            bookingSegment === 'group'
+                                ? 'Xuất danh sách đoàn B2B đang lọc ra file Excel (CSV)'
+                                : 'Xuất danh sách đơn đặt phòng đang lọc ra file Excel (CSV)'
+                        }
                     >
-                        <RotateCw className={`w-3.5 h-3.5 text-slate-600 ${(bookingSegment === 'group' ? isGroupRefreshing : isLoading) ? 'animate-spin text-indigo-600' : ''}`} />
+                        <Download className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>Xuất Excel</span>
                     </button>
+
+                    {/* NÚT XUẤT DS KHAI BÁO LƯU TRÚ */}
+                    <button
+                        type="button"
+                        onClick={() => setIsStayingGuestsModalOpen(true)}
+                        className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        title="Xem và xuất danh sách toàn bộ khách đang lưu trú thực tế tại khách sạn để nộp Công an phường"
+                    >
+                        <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                        <span>Khai báo lưu trú</span>
+                    </button>
+
+                    {/* NÚT TẠO ĐẶT PHÒNG */}
+                    {bookingSegment === 'group' ? (
+                        canCreateBookings && (
+                            <AdminPrimaryButton
+                                onClick={() => groupBookingRef.current?.openCreateModal?.()}
+                                title="Tạo đơn đặt phòng theo đoàn hoặc hợp đồng doanh nghiệp B2B"
+                            >
+                                Tạo Đặt Đoàn
+                            </AdminPrimaryButton>
+                        )
+                    ) : (
+                        canCreateBookings && (
+                            <AdminPrimaryButton
+                                onClick={() => handleOpenWalkInModal('walk_in')}
+                                title="Tiếp đón khách vãng lai nhận phòng ngay hoặc đặt phòng trước qua điện thoại/Zalo"
+                            >
+                                Tiếp đón &amp; Đặt phòng
+                            </AdminPrimaryButton>
+                        )
+                    )}
                 </div>
             </div>
 

@@ -377,6 +377,14 @@ export default function ContactPage() {
                                             </Link>
                                         </p>
                                     )}
+                                    {formData.department === 'transport' && (
+                                        <p className="text-[11px] text-sky-700 mt-1.5">
+                                            Đã có đơn đặt phòng?{' '}
+                                            <Link to="/services?category=transport" className="font-bold underline hover:text-sky-800">
+                                                Đặt xe trực tiếp tại Menu Dịch vụ →
+                                            </Link>
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -390,7 +398,11 @@ export default function ContactPage() {
                                     maxLength={255}
                                     value={formData.subject}
                                     onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                                    placeholder="Ví dụ: Đặt phòng Ocean Penthouse dịp kỷ niệm ngày cưới"
+                                    placeholder={
+                                        formData.department === 'transport'
+                                            ? 'Ví dụ: Đưa đón sân bay Đà Nẵng chuyến bay VN123 lúc 14:30'
+                                            : 'Ví dụ: Đặt phòng Ocean Penthouse dịp kỷ niệm ngày cưới'
+                                    }
                                     className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm text-slate-900 placeholder:text-xs sm:placeholder:text-sm placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10 focus:bg-white transition shadow-2xs"
                                 />
                             </div>
@@ -401,7 +413,9 @@ export default function ContactPage() {
                                         Nội dung tin nhắn & Yêu cầu đặc biệt <span className="text-rose-500">*</span>
                                     </label>
                                     <span className="text-[10.5px] sm:text-[11px] text-slate-400 font-normal">
-                                        (Gối nệm, ăn kiêng, giờ check-in...)
+                                        {formData.department === 'transport'
+                                            ? '(Mã chuyến bay, ngày/giờ đón, số khách...)'
+                                            : '(Gối nệm, ăn kiêng, giờ check-in...)'}
                                     </span>
                                 </div>
                                 <textarea
@@ -410,7 +424,11 @@ export default function ContactPage() {
                                     maxLength={4500}
                                     value={formData.message}
                                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                                    placeholder="Quý khách có thể cung cấp thêm thông tin về số lượng khách, chế độ ăn kiêng, sở thích gối nệm hoặc yêu cầu đón tiễn..."
+                                    placeholder={
+                                        formData.department === 'transport'
+                                            ? 'Vui lòng cung cấp ngày/giờ đón, mã chuyến bay (nếu đón sân bay), số lượng hành khách, hành lý hoặc lịch trình tham quan dự kiến...'
+                                            : 'Quý khách có thể cung cấp thêm thông tin về số lượng khách, chế độ ăn kiêng, sở thích gối nệm hoặc yêu cầu đón tiễn...'
+                                    }
                                     className="w-full px-3.5 py-2.5 sm:px-4 sm:py-3 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm text-slate-900 placeholder:text-xs sm:placeholder:text-sm placeholder:text-slate-400 focus:outline-none focus:border-sky-500 focus:ring-3 focus:ring-sky-500/10 focus:bg-white transition shadow-2xs leading-relaxed"
                                 />
                             </div>
@@ -825,14 +843,23 @@ export default function ContactPage() {
                                     <span>Hỗ trợ đặt tour Hội An, Bà Nà, Sơn Trà</span>
                                 </span>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => handleSelectDepartment('transport', 'Yêu cầu đặt xe đưa đón sân bay Đà Nẵng')}
-                                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-3 sm:py-2.5 bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 hover:from-sky-600 hover:via-blue-700 hover:to-cyan-700 text-white font-bold text-xs rounded-xl shadow-md shadow-sky-900/30 transition cursor-pointer active:scale-95"
-                            >
-                                <span>Gửi yêu cầu đặt xe đưa đón</span>
-                                <Send className="w-3.5 h-3.5" />
-                            </button>
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+                                <Link
+                                    to="/services?category=transport"
+                                    className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-3 sm:py-2.5 bg-gradient-to-r from-sky-500 via-blue-600 to-cyan-600 hover:from-sky-600 hover:via-blue-700 hover:to-cyan-700 text-white font-bold text-xs rounded-xl shadow-md shadow-sky-900/30 transition cursor-pointer active:scale-95"
+                                >
+                                    <Car className="w-4 h-4 shrink-0" />
+                                    <span>Xem bảng giá &amp; Đặt xe ngay</span>
+                                </Link>
+                                <button
+                                    type="button"
+                                    onClick={() => handleSelectDepartment('transport', 'Yêu cầu tư vấn đặt xe đưa đón / tham quan')}
+                                    className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-5 py-3 sm:py-2.5 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-bold text-xs rounded-xl transition cursor-pointer active:scale-95"
+                                >
+                                    <span>Tư vấn lịch trình riêng</span>
+                                    <Send className="w-3.5 h-3.5 shrink-0" />
+                                </button>
+                            </div>
                         </div>
                         <div className="w-full lg:w-96 h-40 sm:h-56 rounded-2xl overflow-hidden shadow-2xl shrink-0 border border-white/10">
                             <img

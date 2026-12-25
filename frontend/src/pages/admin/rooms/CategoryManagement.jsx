@@ -28,6 +28,7 @@ import {
 import roomService from '../../../services/roomService';
 import { useAuth } from '../../../store/authStore';
 import { useHasPermission } from '../../../utils/permission';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 
 // Cấu hình thanh công cụ (Toolbar) cho Rich Text Editor
 const quillModules = {
@@ -485,16 +486,16 @@ export default function CategoryManagement() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <AdminRefreshButton
+                        onClick={() => fetchCategories(false)}
+                        isLoading={loading}
+                        title="Làm mới danh sách hạng phòng"
+                    />
                     {canCreateCat && (
-                        <button
-                            type="button"
-                            onClick={handleOpenCreateModal}
-                            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/30 transition transform active:scale-95"
-                        >
-                            <Plus className="w-4 h-4" />
-                            <span>Thêm hạng phòng</span>
-                        </button>
+                        <AdminPrimaryButton onClick={handleOpenCreateModal}>
+                            Thêm hạng phòng
+                        </AdminPrimaryButton>
                     )}
                 </div>
             </div>

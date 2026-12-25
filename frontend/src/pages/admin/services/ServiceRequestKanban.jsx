@@ -4,6 +4,7 @@ import { useAuth } from '../../../store/authStore';
 import { formatTimeAgo } from '../../../utils/formatters';
 import { useScrollAfterPageChange } from '../../../utils/scrollUtils';
 import { CreateServiceOrderModal, ServiceOrderDetailModal } from '../../../components/admin/services';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import {
     Clock,
     ChefHat,
@@ -960,27 +961,19 @@ export default function ServiceRequestKanban() {
                     </div>
 
                     {/* Nút Làm mới */}
-                    <button
-                        type="button"
+                    <AdminRefreshButton
                         onClick={() => fetchKanbanData(false)}
-                        disabled={isLoading}
-                        className="p-2 sm:px-3 sm:py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-200/60 active:scale-95"
-                        title="Đồng bộ lại dữ liệu mới nhất"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-blue-600' : 'text-slate-600'}`} />
-                        <span className="hidden md:inline">Làm mới</span>
-                    </button>
+                        isLoading={isLoading}
+                        title="Làm mới yêu cầu dịch vụ"
+                    />
 
                     {/* Nút Tạo đơn / Đặt món cho khách */}
-                    <button
-                        type="button"
+                    <AdminPrimaryButton
                         onClick={() => setIsCreateModalOpen(true)}
-                        className="px-3.5 sm:px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-2xl text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-blue-600/25 cursor-pointer active:scale-95"
                         title="Đặt món ăn / đồ uống / dịch vụ cho phòng đang lưu trú"
                     >
-                        <Plus className="w-4 h-4 stroke-[2.5]" />
-                        <span className="whitespace-nowrap">Đặt món tại phòng</span>
-                    </button>
+                        Đặt món tại phòng
+                    </AdminPrimaryButton>
                 </div>
             </div>
 

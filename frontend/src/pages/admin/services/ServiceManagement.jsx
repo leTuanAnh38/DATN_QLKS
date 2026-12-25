@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import {
     ConciergeBell,
     RotateCw,
@@ -538,58 +539,47 @@ export default function ServiceManagement() {
             {/* BANNER HEADER & QUICK ACTIONS */}
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                 <div>
-                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <ConciergeBell className="w-6 h-6 text-blue-600" />
-                        <span>Quản Lý Danh Mục Dịch Vụ</span>
+                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Quản Lý Danh Mục Dịch Vụ
                     </h1>
                     <p className="text-xs text-slate-500 mt-1 max-w-xl">
                         Thêm mới, điều chỉnh bảng giá, bật/tắt trạng thái phục vụ và tải ảnh dịch vụ phòng. Các dịch vụ đang phục vụ sẽ tự động xuất hiện trên màn hình đặt món của khách hàng tại <strong>/services</strong>.
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                    <button
-                        type="button"
+                <div className="flex flex-wrap items-center gap-2">
+                    <AdminRefreshButton
                         onClick={loadAllData}
-                        disabled={isLoading}
-                        className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                        title="Tải lại dữ liệu"
-                    >
-                        <RotateCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-                        <span className="hidden sm:inline">Làm mới</span>
-                    </button>
+                        isLoading={isLoading}
+                        title="Làm mới danh sách dịch vụ"
+                    />
 
                     <a
                         href="/services"
                         target="_blank"
                         rel="noreferrer"
-                        className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-2xs"
+                        className="h-9 px-3.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl transition inline-flex items-center justify-center gap-1.5 shadow-2xs whitespace-nowrap shrink-0"
                     >
                         <span>Xem Menu Khách</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                        <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     </a>
 
                     {(canCreateService || canUpdateService || canDeleteService) && (
                         <button
                             type="button"
                             onClick={handleOpenCategoryManager}
-                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5 shadow-md shadow-slate-900/20 cursor-pointer"
+                            className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition inline-flex items-center justify-center gap-1.5 shadow-sm shadow-slate-900/20 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                             title="Thêm, chỉnh sửa hoặc xóa nhóm danh mục dịch vụ"
                         >
-                            <FolderPlus className="w-3.5 h-3.5" />
+                            <FolderPlus className="w-3.5 h-3.5 shrink-0" />
                             <span>Quản Lý Nhóm</span>
                         </button>
                     )}
 
                     {canCreateService && (
-                        <button
-                            type="button"
-                            onClick={handleOpenCreateModal}
-                            className="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs rounded-xl shadow-md shadow-blue-500/25 transition flex items-center gap-1.5 transform active:scale-95 cursor-pointer"
-                        >
-                            <Plus className="w-4 h-4" />
-                            <span>Thêm Dịch Vụ Mới</span>
-                        </button>
+                        <AdminPrimaryButton onClick={handleOpenCreateModal}>
+                            Thêm Dịch Vụ Mới
+                        </AdminPrimaryButton>
                     )}
                 </div>
             </div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import {
     Building2,
     DoorOpen,
@@ -981,46 +982,36 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
             {/* Header Banner & Quick Actions */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <Building2 className="w-6 h-6 text-blue-600" />
-                        <span>Quản Lý Danh Sách & Sơ Đồ Phòng</span>
+                    <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
+                        Quản Lý Danh Sách &amp; Sơ Đồ Phòng
                     </h1>
                     <p className="text-xs text-slate-500 mt-1">
                         Kiểm soát trạng thái phòng thời gian thực, hỗ trợ Lễ tân đổi nhanh tình trạng phòng và cập nhật phòng mới.
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2.5">
-                    <button
-                        type="button"
+                <div className="flex flex-wrap items-center gap-2">
+                    <AdminRefreshButton
                         onClick={() => fetchRooms(true)}
-                        className="px-3.5 py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer hover:border-slate-300"
-                        title="Tải lại sơ đồ phòng"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 text-slate-600 ${isLoading ? "animate-spin" : ""}`} />
-                        <span className="hidden sm:inline">Làm Mới</span>
-                    </button>
+                        isLoading={isLoading}
+                        title="Làm mới sơ đồ phòng"
+                    />
                     <button
                         type="button"
                         onClick={() => {
                             setHistoryModalRoom(null);
                             setIsHistoryModalOpen(true);
                         }}
-                        className="px-3.5 py-2.5 bg-amber-50/80 hover:bg-amber-100/80 border border-amber-300/80 text-amber-900 text-xs font-bold rounded-xl shadow-2xs transition flex items-center gap-2 cursor-pointer"
+                        className="h-9 px-3.5 bg-amber-50/80 hover:bg-amber-100/80 border border-amber-300/80 text-amber-900 text-xs font-bold rounded-xl shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                         title="Xem lịch sử hỏng hóc, sửa chữa thiết bị, vật tư thay thế & chi phí"
                     >
-                        <ClipboardList className="w-3.5 h-3.5 text-amber-700" />
+                        <ClipboardList className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                         <span className="hidden sm:inline">Nhật Ký Bảo Trì</span>
                     </button>
                     {canCreateRoom && (
-                        <button
-                            type="button"
-                            onClick={handleOpenCreate}
-                            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-blue-600/30 transition flex items-center gap-2 cursor-pointer active:scale-98"
-                        >
-                            <Plus className="w-4 h-4" />
-                            <span>Thêm Phòng Mới</span>
-                        </button>
+                        <AdminPrimaryButton onClick={handleOpenCreate}>
+                            Thêm Phòng Mới
+                        </AdminPrimaryButton>
                     )}
                 </div>
             </div>

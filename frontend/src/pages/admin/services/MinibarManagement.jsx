@@ -23,6 +23,7 @@ import {
     UtensilsCrossed
 } from 'lucide-react';
 import roomService from '../../../services/roomService';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import { useHasPermission } from '../../../utils/permission';
 import { useAuth } from '../../../store/authStore';
 
@@ -391,21 +392,23 @@ export default function MinibarManagement() {
                     </p>
                 </div>
 
-                {canCreate ? (
-                    <button
-                        type="button"
-                        onClick={handleOpenCreate}
-                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-md shadow-blue-500/20 transition flex items-center justify-center gap-2 cursor-pointer shrink-0 active:scale-95"
-                    >
-                        <Plus className="w-4 h-4" />
-                        <span>Thêm Món Minibar Mới</span>
-                    </button>
-                ) : (
-                    <div className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded-xl border border-slate-200 shrink-0">
-                        <Lock className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Chế độ xem bảng giá (Chỉ đọc)</span>
-                    </div>
-                )}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <AdminRefreshButton
+                        onClick={() => loadItems(true)}
+                        isLoading={isLoading}
+                        title="Làm mới danh mục minibar"
+                    />
+                    {canCreate ? (
+                        <AdminPrimaryButton onClick={handleOpenCreate}>
+                            Thêm Món Minibar Mới
+                        </AdminPrimaryButton>
+                    ) : (
+                        <div className="h-9 inline-flex items-center gap-1.5 px-3.5 bg-slate-100 text-slate-600 text-xs font-semibold rounded-xl border border-slate-200 whitespace-nowrap shrink-0">
+                            <Lock className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Chế độ xem bảng giá (Chỉ đọc)</span>
+                        </div>
+                    )}
+                </div>
             </div>
 
             {/* 4 Stat KPI Cards */}

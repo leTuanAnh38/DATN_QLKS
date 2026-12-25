@@ -181,8 +181,16 @@ export default function BookingHistory() {
     const [refundBankError, setRefundBankError] = useState('');
     const [isCancelling, setIsCancelling] = useState(false);
 
-    // 4. State sao chép mã
+    // 4. State sao chép mã & thu gọn/mở rộng danh sách dịch vụ phát sinh
     const [copiedCode, setCopiedCode] = useState(null);
+    const [expandedServicesMap, setExpandedServicesMap] = useState({});
+
+    const toggleServicesExpanded = (bookingKey) => {
+        setExpandedServicesMap((prev) => ({
+            ...prev,
+            [bookingKey]: !prev[bookingKey],
+        }));
+    };
 
     // 5. State Modal Đánh giá (Review)
     const [reviewModalBooking, setReviewModalBooking] = useState(null);
@@ -1576,23 +1584,11 @@ export default function BookingHistory() {
                                                                 </Link>
                                                             )}
 
-                                                            {/* ĐƠN HOÀN TẤT (CHƯA ĐÁNH GIÁ): Mở trong vòng 30 ngày sau check-out */}
+                                                            {/* ĐƠN HOÀN TẤT (CHƯA ĐÁNH GIÁ): Chỉ hiển thị nút trong vòng 30 ngày sau check-out, quá hạn thì ẩn hẳn */}
                                                             {booking.status === 'completed' && !booking.review && (() => {
                                                                 const reviewMeta = getBookingReviewMeta(booking);
-                                                                if (reviewMeta.isExpired) {
-                                                                    return (
-                                                                        <span
-                                                                            title={
-                                                                                reviewMeta.deadlineStr
-                                                                                    ? `Thời hạn đánh giá (${REVIEW_WINDOW_DAYS} ngày sau trả phòng) đã kết thúc vào ${reviewMeta.deadlineStr}`
-                                                                                    : `Đã quá thời hạn ${REVIEW_WINDOW_DAYS} ngày sau trả phòng để gửi đánh giá`
-                                                                            }
-                                                                            className="order-2 last:odd:col-span-2 sm:last:odd:col-span-1 sm:order-none min-h-[42px] sm:min-h-0 w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100/90 text-slate-500 font-semibold text-xs flex items-center justify-center gap-1.5 select-none"
-                                                                        >
-                                                                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                                                            <span>Hết hạn đánh giá</span>
-                                                                        </span>
-                                                                    );
+                                                                if (!reviewMeta.canReview) {
+                                                                    return null;
                                                                 }
 
                                                                 return (
@@ -1643,7 +1639,7 @@ export default function BookingHistory() {
                                                 </div>
                                             </div>
 
-                                            {/* CHI TIẾT CÁC DỊCH VỤ PHÁT SINH TẠI PHÒNG (NẾU CÓ) */}
+                                            {/* CHI TIẾT CÁC DỊCH VỤ PHÁT SINH TẠI PHÒNG (THU GỌN MẶC ĐỊNH KIỂU ACCORDION) */}
                                             {hasExtraServices && (() => {
                                                 const isGroupAllInclusive = Boolean(
                                                     booking.is_all_inclusive ||
@@ -1658,81 +1654,107 @@ export default function BookingHistory() {
                                                         : (booking.remaining_amount != null ? booking.remaining_amount : 0)
                                                 );
                                                 const isFullyCoveredByCompany = groupInfo.isGroup && groupInfo.isMasterBilled && (isGroupAllInclusive || guestRemainingBalance === 0);
+                                                const hasDamageItem = extraServices.some((s) => (s.service_name || '').toLowerCase().includes('bồi thường'));
+                                                const bookingServiceKey = String(booking.id ?? booking.booking_code ?? '');
+                                                const isServicesExpanded = Boolean(expandedServicesMap[bookingServiceKey]);
 
                                                 return (
-                                                    <div className="bg-white px-3.5 sm:px-7 py-3 sm:py-4 border-t border-slate-100">
-                                                        <div className="flex items-center justify-between gap-2 mb-2 sm:mb-2.5">
-                                                            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                                                    <div className="bg-white border-t border-slate-100">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => toggleServicesExpanded(bookingServiceKey)}
+                                                            aria-expanded={isServicesExpanded}
+                                                            className="w-full px-3.5 sm:px-7 py-2.5 sm:py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-50/90 transition-colors cursor-pointer group"
+                                                        >
+                                                            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-wrap">
                                                                 <span className={`px-2 sm:px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 whitespace-nowrap shrink-0 ${isFullyCoveredByCompany
                                                                         ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/70'
-                                                                        : (extraServices.some(s => (s.service_name || '').toLowerCase().includes('bồi thường')) ? 'bg-rose-50 text-rose-700 border border-rose-200/70' : 'bg-slate-100 text-slate-700 border border-slate-200/80')
+                                                                        : (hasDamageItem ? 'bg-rose-50 text-rose-700 border border-rose-200/70' : 'bg-slate-100 text-slate-700 border border-slate-200/80')
                                                                     }`}>
                                                                     <Receipt className="w-3 h-3 shrink-0" />
-                                                                    <span>{isFullyCoveredByCompany ? 'Dịch vụ đoàn' : (extraServices.some(s => (s.service_name || '').toLowerCase().includes('bồi thường')) ? 'Dịch vụ & Phụ phí' : 'Dịch vụ & Tiện ích')}</span>
+                                                                    <span>{isFullyCoveredByCompany ? 'Dịch vụ đoàn' : (hasDamageItem ? 'Dịch vụ & Phụ phí' : 'Dịch vụ & Tiện ích')}</span>
                                                                     <span className="sm:hidden">({extraServices.length})</span>
                                                                 </span>
                                                                 <span className="hidden sm:inline text-xs font-semibold text-slate-500 whitespace-nowrap">
-                                                                    Đã ghi nhận ({extraServices.length} mục)
+                                                                    {extraServices.length} mục
+                                                                </span>
+                                                                {hasDamageItem && (
+                                                                    <span className="hidden xs:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100/90 text-rose-700 border border-rose-200 whitespace-nowrap shrink-0">
+                                                                        <AlertCircle className="w-3 h-3 text-rose-600 shrink-0" />
+                                                                        <span>Có bồi thường</span>
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                                                                <span className={`text-[11px] sm:text-xs font-bold whitespace-nowrap ${isFullyCoveredByCompany ? 'text-indigo-700' : 'text-slate-800'}`}>
+                                                                    {isFullyCoveredByCompany
+                                                                        ? (extraServicesTotal > 0 ? <><span className="hidden sm:inline">Đoàn chi trả: </span>{extraServicesTotal.toLocaleString('vi-VN')} VND</> : 'Miễn phí')
+                                                                        : (extraServicesTotal > 0 ? <><span className="hidden sm:inline">Phụ thu: </span>+{extraServicesTotal.toLocaleString('vi-VN')} VND</> : 'Miễn phí')
+                                                                    }
+                                                                </span>
+                                                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 group-hover:bg-sky-50 text-slate-600 group-hover:text-sky-700 border border-slate-200/80 group-hover:border-sky-200 text-[11px] font-semibold transition-colors">
+                                                                    <span className="hidden sm:inline">{isServicesExpanded ? 'Thu gọn' : 'Xem chi tiết'}</span>
+                                                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isServicesExpanded ? 'rotate-180' : ''}`} />
                                                                 </span>
                                                             </div>
-                                                            <span className={`text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 ${isFullyCoveredByCompany ? 'text-indigo-700' : 'text-slate-800'}`}>
-                                                                {isFullyCoveredByCompany
-                                                                    ? (extraServicesTotal > 0 ? <><span className="hidden sm:inline">Đoàn chi trả: </span>{extraServicesTotal.toLocaleString('vi-VN')} VND</> : 'Miễn phí')
-                                                                    : (extraServicesTotal > 0 ? <><span className="hidden sm:inline">Phụ thu: </span>+{extraServicesTotal.toLocaleString('vi-VN')} VND</> : 'Miễn phí')
-                                                                }
-                                                            </span>
-                                                        </div>
-                                                        <div className="divide-y divide-slate-100 text-xs">
-                                                            {extraServices.map((srv, idx) => {
-                                                                const cleanName = (srv.service_name || '')
-                                                                    .replace(/\[Yêu cầu #\d+\]/gi, '')
-                                                                    .replace(/\(x\d+\)/gi, '')
-                                                                    .trim();
-                                                                const isDamage = cleanName.toLowerCase().includes('bồi thường');
-                                                                const srvTotal = Number(srv.total_price != null ? srv.total_price : (srv.price * (srv.quantity || 1)));
-                                                                const isSrvPaid = Boolean(srv.is_paid);
-                                                                const isGroupContractSrv = Boolean(
-                                                                    groupInfo.isGroup && (
-                                                                        srv.is_group_contract_item ||
-                                                                        String(srv.service_name || '').toLowerCase().includes('[đặt kèm đoàn]') ||
-                                                                        String(srv.note || '').toLowerCase().includes('đặt kèm đoàn') ||
-                                                                        String(srv.note || '').toLowerCase().includes('xe đưa đón sân bay cho đoàn')
-                                                                    )
-                                                                );
-                                                                const isCoveredByGroup = isFullyCoveredByCompany || isGroupContractSrv;
-                                                                return (
-                                                                    <div key={srv.id || idx} className={`py-1.5 flex items-start justify-between gap-2.5 ${isDamage ? 'text-rose-900 font-medium' : 'text-slate-700'}`}>
-                                                                        <div className="flex items-start gap-2 min-w-0 flex-1">
-                                                                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isDamage ? 'bg-rose-500' : (isCoveredByGroup ? 'bg-indigo-500' : (isSrvPaid ? 'bg-emerald-500' : 'bg-amber-500'))}`}></span>
-                                                                            <div className="min-w-0 flex-1 leading-snug">
-                                                                                {isDamage && (
-                                                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1 mr-1.5 align-middle">
-                                                                                        <AlertCircle className="w-3 h-3 text-rose-600" />
-                                                                                        <span>Bồi thường</span>
-                                                                                    </span>
-                                                                                )}
-                                                                                <span className={`font-semibold ${isDamage ? 'text-rose-900' : 'text-slate-900'}`}>{cleanName}</span>
-                                                                                <span className="text-slate-400 text-[11px] ml-1 whitespace-nowrap">(x{srv.quantity || 1})</span>
-                                                                                {isCoveredByGroup && srvTotal > 0 ? (
-                                                                                    <span className="text-[10px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 inline-flex items-center gap-1 ml-1.5 align-middle">
-                                                                                        <Check className="w-2.5 h-2.5 text-indigo-600" />
-                                                                                        <span>{isFullyCoveredByCompany ? 'Công ty chi trả' : 'Gộp HĐ đoàn'}</span>
-                                                                                    </span>
-                                                                                ) : !isCoveredByGroup && isSrvPaid && srvTotal > 0 && hasRemainingPayment ? (
-                                                                                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 inline-flex items-center gap-1 ml-1.5 align-middle">
-                                                                                        <Check className="w-2.5 h-2.5 text-emerald-600" />
-                                                                                        <span>Đã TT</span>
-                                                                                    </span>
-                                                                                ) : null}
+                                                        </button>
+
+                                                        {isServicesExpanded && (
+                                                            <div className="px-3.5 sm:px-7 pb-3 sm:pb-4 pt-1 border-t border-slate-100/90 bg-slate-50/40">
+                                                                <div className={`divide-y divide-slate-100 text-xs ${extraServices.length > 6 ? 'max-h-64 overflow-y-auto pr-1' : ''}`}>
+                                                                    {extraServices.map((srv, idx) => {
+                                                                        const cleanName = (srv.service_name || '')
+                                                                            .replace(/\[Yêu cầu #\d+\]/gi, '')
+                                                                            .replace(/\(x\d+\)/gi, '')
+                                                                            .trim();
+                                                                        const isDamage = cleanName.toLowerCase().includes('bồi thường');
+                                                                        const srvTotal = Number(srv.total_price != null ? srv.total_price : (srv.price * (srv.quantity || 1)));
+                                                                        const isSrvPaid = Boolean(srv.is_paid);
+                                                                        const isGroupContractSrv = Boolean(
+                                                                            groupInfo.isGroup && (
+                                                                                srv.is_group_contract_item ||
+                                                                                String(srv.service_name || '').toLowerCase().includes('[đặt kèm đoàn]') ||
+                                                                                String(srv.note || '').toLowerCase().includes('đặt kèm đoàn') ||
+                                                                                String(srv.note || '').toLowerCase().includes('xe đưa đón sân bay cho đoàn')
+                                                                            )
+                                                                        );
+                                                                        const isCoveredByGroup = isFullyCoveredByCompany || isGroupContractSrv;
+                                                                        return (
+                                                                            <div key={srv.id || idx} className={`py-2 flex items-start justify-between gap-2.5 ${isDamage ? 'text-rose-900 font-medium' : 'text-slate-700'}`}>
+                                                                                <div className="flex items-start gap-2 min-w-0 flex-1">
+                                                                                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 mt-1.5 ${isDamage ? 'bg-rose-500' : (isCoveredByGroup ? 'bg-indigo-500' : (isSrvPaid ? 'bg-emerald-500' : 'bg-amber-500'))}`}></span>
+                                                                                    <div className="min-w-0 flex-1 leading-snug">
+                                                                                        {isDamage && (
+                                                                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 inline-flex items-center gap-1 mr-1.5 align-middle">
+                                                                                                <AlertCircle className="w-3 h-3 text-rose-600" />
+                                                                                                <span>Bồi thường</span>
+                                                                                            </span>
+                                                                                        )}
+                                                                                        <span className={`font-semibold ${isDamage ? 'text-rose-900' : 'text-slate-900'}`}>{cleanName}</span>
+                                                                                        <span className="text-slate-400 text-[11px] ml-1 whitespace-nowrap">(x{srv.quantity || 1})</span>
+                                                                                        {isCoveredByGroup && srvTotal > 0 ? (
+                                                                                            <span className="text-[10px] font-medium text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200 inline-flex items-center gap-1 ml-1.5 align-middle">
+                                                                                                <Check className="w-2.5 h-2.5 text-indigo-600" />
+                                                                                                <span>{isFullyCoveredByCompany ? 'Công ty chi trả' : 'Gộp HĐ đoàn'}</span>
+                                                                                            </span>
+                                                                                        ) : !isCoveredByGroup && isSrvPaid && srvTotal > 0 && hasRemainingPayment ? (
+                                                                                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200/80 inline-flex items-center gap-1 ml-1.5 align-middle">
+                                                                                                <Check className="w-2.5 h-2.5 text-emerald-600" />
+                                                                                                <span>Đã TT</span>
+                                                                                            </span>
+                                                                                        ) : null}
+                                                                                    </div>
+                                                                                </div>
+                                                                                <span className={`font-bold whitespace-nowrap shrink-0 ${isDamage ? 'text-rose-700' : (srvTotal > 0 ? (isCoveredByGroup ? 'text-indigo-800' : 'text-slate-800') : 'text-emerald-700')}`}>
+                                                                                    {srvTotal > 0 ? `${srvTotal.toLocaleString('vi-VN')} VND` : 'Miễn phí'}
+                                                                                </span>
                                                                             </div>
-                                                                        </div>
-                                                                        <span className={`font-bold whitespace-nowrap shrink-0 ${isDamage ? 'text-rose-700' : (srvTotal > 0 ? (isCoveredByGroup ? 'text-indigo-800' : 'text-slate-800') : 'text-emerald-700')}`}>
-                                                                            {srvTotal > 0 ? `${srvTotal.toLocaleString('vi-VN')} VND` : 'Miễn phí'}
-                                                                        </span>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 );
                                             })()}

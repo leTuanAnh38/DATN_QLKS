@@ -33,6 +33,7 @@ import {
 import adminUserService from '../../../services/adminUserService';
 import UserAvatar from '../../../components/common/UserAvatar';
 import Pagination from '../../../components/common/Pagination';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 
 // Helper format ngày hiển thị DD/MM/YYYY
 const formatDateDisplay = (dateStr) => {
@@ -304,19 +305,15 @@ export default function CustomerDetail({ customerId: propCustomerId }) {
                     </nav>
                 </div>
 
-                <button
-                    type="button"
+                <AdminRefreshButton
                     onClick={() => {
                         fetchCustomerProfile();
                         if (activeTab === 'bookings') fetchBookings(bookingCurrentPage);
                         else fetchServiceRequests(serviceCurrentPage);
                     }}
-                    disabled={isLoadingProfile || isLoadingBookings || isLoadingServices}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs shrink-0"
-                >
-                    <RotateCw className={`w-3.5 h-3.5 text-slate-500 ${isLoadingProfile || isLoadingBookings || isLoadingServices ? 'animate-spin text-blue-600' : ''}`} />
-                    <span>Làm mới</span>
-                </button>
+                    isLoading={isLoadingProfile || isLoadingBookings || isLoadingServices}
+                    title="Làm mới hồ sơ khách hàng"
+                />
             </div>
 
             {/* Thông báo lỗi nếu không tải được hồ sơ */}

@@ -24,6 +24,7 @@ import {
 import { promotionService } from '../../../services/promotionService';
 import { useHasPermission } from '../../../utils/permission';
 import Pagination from '../../../components/common/Pagination';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 
 export default function PromotionManagement() {
     // 0. PHÂN QUYỀN
@@ -419,29 +420,20 @@ export default function PromotionManagement() {
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
-                    <button
-                        type="button"
+                    <AdminRefreshButton
                         onClick={fetchPromotions}
-                        disabled={isLoading}
-                        className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
-                        title="Tải lại danh sách"
-                    >
-                        <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin text-blue-600' : ''}`} />
-                    </button>
+                        isLoading={isLoading}
+                        title="Làm mới danh sách mã giảm giá"
+                    />
 
                     {canCreatePromo ? (
-                        <button
-                            type="button"
-                            onClick={handleOpenCreateModal}
-                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-bold text-xs shadow-sm shadow-blue-600/20 transition flex items-center gap-1.5 cursor-pointer"
-                        >
-                            <Plus className="w-4 h-4" />
-                            <span>Thêm Voucher</span>
-                        </button>
+                        <AdminPrimaryButton onClick={handleOpenCreateModal}>
+                            Thêm Voucher
+                        </AdminPrimaryButton>
                     ) : (
                         <div
                             title="Tài khoản của bạn chỉ có quyền xem"
-                            className="px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 font-semibold text-xs flex items-center gap-1.5 cursor-not-allowed select-none"
+                            className="h-9 px-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-400 font-semibold text-xs inline-flex items-center gap-1.5 cursor-not-allowed select-none whitespace-nowrap shrink-0"
                         >
                             <Plus className="w-3.5 h-3.5 text-slate-300" />
                             <span>Chỉ xem</span>

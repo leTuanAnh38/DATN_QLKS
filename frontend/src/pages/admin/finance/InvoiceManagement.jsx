@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
 import {
     Receipt,
     Search,
@@ -628,16 +629,22 @@ export default function InvoiceManagement() {
                     </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
-                    {/* Nút Thu tiền mặt tại quầy */}
+                <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                    <AdminRefreshButton
+                        onClick={handleRefreshActiveView}
+                        isLoading={isLoading || isLoadingShift}
+                        title="Làm mới dữ liệu tab hiện tại và trạng thái ca trực"
+                    />
+
+                    {/* Nút Xuất Báo Cáo Excel */}
                     <button
                         type="button"
-                        onClick={() => setIsCollectCashOpen(true)}
-                        className="px-3.5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs shadow-emerald-600/20 transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-                        title="Lập phiếu thu tiền mặt hoặc thu tiền trực tiếp tại quầy lễ tân"
+                        onClick={exportToExcel}
+                        className="h-9 px-3.5 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 text-xs font-bold rounded-xl border border-slate-200 hover:border-emerald-300 shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        title="Xuất danh sách giao dịch thanh toán ra file Excel (.CSV)"
                     >
-                        <Banknote className="w-4 h-4" />
-                        <span>Thu tiền tại quầy</span>
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>Xuất Excel</span>
                     </button>
 
                     {/* Nút Chi tiền / Hoàn cọc (Chỉ hiển thị cho Thu ngân, Quản lý, Chủ KS và Admin) */}
@@ -645,34 +652,23 @@ export default function InvoiceManagement() {
                         <button
                             type="button"
                             onClick={() => setIsCashOutOpen(true)}
-                            className="px-3.5 py-2 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs shadow-rose-600/20 transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                            className="h-9 px-3.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-rose-600/20 transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                             title="Lập phiếu chi tiền mặt từ két hoặc hoàn trả cọc cho khách (Dành cho Thu ngân & Quản lý)"
                         >
-                            <ArrowDownCircle className="w-4 h-4" />
+                            <ArrowDownCircle className="w-4 h-4 shrink-0" />
                             <span>Chi tiền / Hoàn cọc</span>
                         </button>
                     )}
 
-                    {/* Nút Xuất Báo Cáo Excel */}
+                    {/* Nút Thu tiền mặt tại quầy */}
                     <button
                         type="button"
-                        onClick={exportToExcel}
-                        className="px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs sm:text-sm font-semibold rounded-xl border border-emerald-200 transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-                        title="Xuất danh sách giao dịch thanh toán ra file Excel (.CSV)"
+                        onClick={() => setIsCollectCashOpen(true)}
+                        className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm shadow-emerald-600/20 transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        title="Lập phiếu thu tiền mặt hoặc thu tiền trực tiếp tại quầy lễ tân"
                     >
-                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Xuất Excel</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={handleRefreshActiveView}
-                        disabled={isLoading || isLoadingShift}
-                        className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold rounded-xl transition flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-                        title="Làm mới dữ liệu tab hiện tại và trạng thái ca trực"
-                    >
-                        <RefreshCw className={`w-3.5 h-3.5 ${(isLoading || isLoadingShift) ? 'animate-spin text-blue-600' : ''}`} />
-                        <span>Làm mới</span>
+                        <Banknote className="w-4 h-4 shrink-0" />
+                        <span>Thu tiền tại quầy</span>
                     </button>
                 </div>
             </div>

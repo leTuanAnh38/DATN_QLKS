@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import adminUserService from '../../../services/adminUserService';
 import RoleMatrixModal from '../../../components/admin/modals/shared/RoleMatrixModal';
+import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
 import { DEFAULT_ROLE_MATRIX } from '../../../data/roleMatrixData';
 import UserAvatar from '../../../components/common/UserAvatar';
 import {
@@ -792,26 +793,26 @@ export default function EmployeeManagement() {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <AdminRefreshButton
+                        onClick={() => fetchEmployees(null, false)}
+                        isLoading={isLoading}
+                        title="Làm mới danh sách nhân sự"
+                    />
                     {canManageRoleMatrix && (
                         <button
                             type="button"
                             onClick={() => setIsRoleMatrixOpen(true)}
-                            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer active:scale-95"
+                            className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                         >
-                            <ShieldCheck className="w-4 h-4 text-indigo-400" />
+                            <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
                             <span>Ma Trận Phân Quyền</span>
                         </button>
                     )}
                     {canCreateEmployee && (
-                        <button
-                            type="button"
-                            onClick={handleOpenCreate}
-                            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-600/30 transition flex items-center gap-2 cursor-pointer active:scale-95"
-                        >
-                            <Plus className="w-4 h-4" />
-                            <span>Thêm Nhân Viên Mới</span>
-                        </button>
+                        <AdminPrimaryButton onClick={handleOpenCreate}>
+                            Thêm Nhân Viên Mới
+                        </AdminPrimaryButton>
                     )}
                 </div>
             </div>
