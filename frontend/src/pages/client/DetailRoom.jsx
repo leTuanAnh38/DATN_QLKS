@@ -306,7 +306,7 @@ export default function DetailRoom() {
         if (!categoryId) return;
         try {
             setIsLoadingReviews(true);
-            const res = await reviewService.getReviews({ room_category: categoryId });
+            const res = await reviewService.getReviews({ room_category: categoryId, no_page: 'true' });
             if (res && res.success) {
                 setReviews(res.data || []);
             }
@@ -367,7 +367,7 @@ export default function DetailRoom() {
             }).catch((err) => {
                 console.error('Lỗi khi lấy thông tin đơn cần đánh giá:', err);
             });
-        } else if (location.hash === '#danh-gia') {
+        } else if (location.hash === '#danh-gia' && !searchParams.get('highlight_review')) {
             setTimeout(() => {
                 const el = document.getElementById('danh-gia');
                 if (el) {
@@ -554,8 +554,10 @@ export default function DetailRoom() {
         fetchRoomData();
         fetchSimilarRooms();
 
-        // Cuộn mượt lên đầu trang mỗi khi đổi ID phòng
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Cuộn mượt lên đầu trang mỗi khi đổi ID phòng (trừ khi đang điều hướng thẳng tới 1 đánh giá cụ thể)
+        if (!location.search.includes('highlight_review=')) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
 
         return () => {
             isMounted = false;

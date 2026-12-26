@@ -247,7 +247,7 @@ export default function HotelAdminDashboard({ initialTab }) {
         } else if (location.pathname === '/admin/minibar' || location.pathname === '/admin/minibar-items') {
             setActiveTab('minibar');
             setIsCategoryMenuOpen(true);
-        } else if (location.pathname === '/admin/audit-logs' || location.pathname === '/admin/logs') {
+        } else if (location.pathname === '/admin/audit-logs' || location.pathname === '/admin/logs' || location.pathname === '/admin/system-logs') {
             setActiveTab('audit-logs');
         } else if (location.pathname === '/admin/corporate-partners' || location.pathname === '/admin/b2b') {
             setActiveTab('corporate-partners');
@@ -255,8 +255,14 @@ export default function HotelAdminDashboard({ initialTab }) {
             setActiveTab('bookings');
         } else if (location.pathname === '/admin/services') {
             setActiveTab('services');
-        } else if (location.pathname === '/admin/rooms') {
+        } else if (location.pathname === '/admin/rooms' || location.pathname === '/admin/maintenance') {
             setActiveTab('rooms');
+        } else if (location.pathname === '/admin/contacts') {
+            setActiveTab('contacts');
+            setIsMarketingMenuOpen(true);
+        } else if (location.pathname === '/admin/reviews') {
+            setActiveTab('reviews');
+            setIsMarketingMenuOpen(true);
         } else if (location.pathname === '/admin/finance' || location.pathname === '/admin/invoices') {
             setActiveTab('invoices');
         } else {

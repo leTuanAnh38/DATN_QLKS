@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
     Star,
     CheckCircle2,
@@ -49,6 +50,13 @@ export default function RoomReviewsSection({
     const [isSubmittingReview, setIsSubmittingReview] = useState(false);
 
     // State phân trang, bộ lọc số sao & sắp xếp
+    const location = useLocation();
+    const highlightReviewId = useMemo(() => {
+        const params = new URLSearchParams(location.search || '');
+        const val = params.get('highlight_review');
+        return val ? String(val).trim() : '';
+    }, [location.search]);
+
     const [currentPage, setCurrentPage] = useState(1);
     const [selectedStarFilter, setSelectedStarFilter] = useState('all');
     const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'rating_desc' | 'rating_asc'
@@ -104,10 +112,41 @@ export default function RoomReviewsSection({
         });
     }, [reviews, selectedStarFilter, sortBy]);
 
-    // Reset về trang 1 khi danh sách, bộ lọc hoặc cách sắp xếp thay đổi
+    // Reset về trang 1 khi danh sách, bộ lọc hoặc cách sắp xếp thay đổi (trừ khi đang nhảy tới đánh giá highlight)
     useEffect(() => {
-        setCurrentPage(1);
-    }, [selectedStarFilter, sortBy, reviews.length]);
+        if (!highlightReviewId) {
+            setCurrentPage(1);
+        }
+    }, [selectedStarFilter, sortBy, reviews.length, highlightReviewId]);
+
+    // Tự động chuyển đúng trang và cuộn thẳng tới đánh giá / phản hồi từ thông báo (?highlight_review=ID)
+    useEffect(() => {
+        if (!highlightReviewId || isLoadingReviews || !reviews || reviews.length === 0) return;
+
+        if (selectedStarFilter !== 'all') {
+            setSelectedStarFilter('all');
+            return;
+        }
+
+        const idx = filteredReviews.findIndex((r) => String(r.id) === highlightReviewId);
+        if (idx === -1) return;
+
+        const targetPage = Math.floor(idx / REVIEWS_PER_PAGE) + 1;
+        if (currentPage !== targetPage) {
+            setCurrentPage(targetPage);
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            const cardEl = document.getElementById(`review-card-${highlightReviewId}`);
+            const targetEl = cardEl || document.getElementById('danh-gia');
+            if (targetEl) {
+                targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [highlightReviewId, isLoadingReviews, reviews, filteredReviews, currentPage, selectedStarFilter]);
 
     const totalPages = Math.ceil(filteredReviews.length / REVIEWS_PER_PAGE) || 1;
 
@@ -804,11 +843,23 @@ export default function RoomReviewsSection({
                                   year: 'numeric'
                               })
                             : '';
+                        const isHighlighted = highlightReviewId && String(rev.id) === highlightReviewId;
                         return (
                             <div
                                 key={rev.id}
-                                className="p-5 sm:p-6 bg-slate-50/80 hover:bg-slate-50 rounded-2xl border border-slate-200/80 transition space-y-3"
+                                id={`review-card-${rev.id}`}
+                                className={`p-5 sm:p-6 rounded-2xl border transition space-y-3 scroll-mt-28 ${
+                                    isHighlighted
+                                        ? 'bg-amber-50/60 border-amber-400 ring-2 ring-amber-300/80 shadow-md'
+                                        : 'bg-slate-50/80 hover:bg-slate-50 border-slate-200/80'
+                                }`}
                             >
+                                {isHighlighted && (
+                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">
+                                        <Sparkles className="w-3 h-3 text-amber-600" />
+                                        <span>{rev.admin_reply ? 'Phản hồi mới từ Khách sạn cho đánh giá của bạn' : 'Đánh giá của bạn'}</span>
+                                    </div>
+                                )}
                                 {/* Header đánh giá */}
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                     <div className="flex items-center gap-3">

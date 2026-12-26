@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../store/authStore';
 import notificationService from '../../services/notificationService';
+import { reviewService } from '../../services/reviewService';
 import { formatDateTime, formatTimeAgo } from '../../utils/formatters';
 
 // Helper loại bỏ các emoji Windows/Unicode thừa ở đầu tiêu đề thông báo, giữ giao diện thanh lịch chuẩn 5 sao
@@ -315,6 +316,12 @@ export default function NotificationBell({ theme = 'light' }) {
         }
 
         // Nếu là nhân sự / quản lý
+        if (titleLower.includes('liên hệ') || titleLower.includes('gặp lễ tân') || titleLower.includes('chuyển tiếp') || messageLower.includes('hộp thư liên hệ')) {
+            return '/admin/contacts';
+        }
+        if (titleLower.includes('đánh giá') || messageLower.includes('gửi đánh giá')) {
+            return '/admin/reviews';
+        }
         if (type === 'group_booking' || titleLower.includes('đoàn') || messageLower.includes('đoàn') || messageLower.includes('grp-')) {
             return '/admin/bookings';
         }
@@ -348,7 +355,40 @@ export default function NotificationBell({ theme = 'light' }) {
         }
 
         // Tự động đóng popover và điều hướng
-        const targetUrl = resolveTargetUrl(notif);
+        let targetUrl = resolveTargetUrl(notif);
+
+        // Hỗ trợ cả các thông báo "Khách sạn đã phản hồi đánh giá" cũ trong DB từng lưu '/booking-history'
+        const isStaff = user && ['admin', 'owner', 'manager', 'receptionist', 'cashier', 'housekeeper', 'service_staff', 'technician'].includes(user.role);
+        const titleLower = (notif?.title || '').toLowerCase();
+        const messageLower = (notif?.message || '').toLowerCase();
+        if (
+            !isStaff &&
+            (!notif?.action_url || notif.action_url === '/booking-history') &&
+            (titleLower.includes('phản hồi đánh giá') || messageLower.includes('gửi phản hồi cho đánh giá'))
+        ) {
+            try {
+                const res = await reviewService.getReviews({ page_size: 50 });
+                const allReviews = res?.data || res?.results || [];
+                const myReplied = allReviews.filter(
+                    (r) => String(r.guest) === String(user?.id) && r.admin_reply && r.admin_reply.trim()
+                );
+                if (myReplied.length > 0) {
+                    const snippetMatch = (notif?.message || '').match(/"([^"]{12,})"/);
+                    const previewClean = snippetMatch ? snippetMatch[1].replace(/\.\.\.$/, '').trim().toLowerCase() : '';
+                    const exactMatch = previewClean
+                        ? myReplied.find((r) => (r.admin_reply || '').toLowerCase().includes(previewClean.slice(0, 45)))
+                        : null;
+                    const chosen = exactMatch || myReplied[0];
+                    const catRef = chosen.room_category_slug || chosen.room_category;
+                    if (catRef) {
+                        targetUrl = `/rooms/${catRef}?highlight_review=${chosen.id}#danh-gia`;
+                    }
+                }
+            } catch {
+                // Giữ nguyên targetUrl mặc định nếu lỗi mạng
+            }
+        }
+
         if (targetUrl) {
             setIsOpen(false);
             navigate(targetUrl);

@@ -193,6 +193,14 @@ class ReviewViewSet(viewsets.ModelViewSet):
         try:
             if review.guest and review.admin_reply:
                 reply_preview = review.admin_reply[:100] + ('...' if len(review.admin_reply) > 100 else '')
+                room_cat_ref = ''
+                if review.room_category_id:
+                    room_cat_ref = getattr(review.room_category, 'slug', None) or str(review.room_category_id)
+                target_url = (
+                    f'/rooms/{room_cat_ref}?highlight_review={review.id}#danh-gia'
+                    if room_cat_ref
+                    else '/booking-history'
+                )
                 Notification.objects.create(
                     recipient=review.guest,
                     title="Khách sạn đã phản hồi đánh giá của bạn!",
@@ -201,7 +209,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
                         f"Cảm ơn quý khách đã đóng góp ý kiến để khách sạn nâng cao chất lượng dịch vụ!"
                     ),
                     notification_type='booking',
-                    action_url='/booking-history',
+                    action_url=target_url,
                     priority='normal'
                 )
         except Exception:

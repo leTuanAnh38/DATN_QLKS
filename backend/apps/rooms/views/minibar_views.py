@@ -458,7 +458,7 @@ class MinibarCheckViewSet(viewsets.ModelViewSet):
                     title=notif_title,
                     message=notif_message,
                     notification_type='room',
-                    action_url=target_action_url,
+                    action_url='/admin/rooms' if getattr(r, 'role', '') in ('technician', 'housekeeper') else target_action_url,
                     priority=target_priority
                 )
                 for r in recipients

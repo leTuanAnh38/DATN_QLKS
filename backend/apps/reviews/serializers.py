@@ -8,6 +8,7 @@ class ReviewSerializer(serializers.ModelSerializer):
     guest_email = serializers.CharField(source='guest.email', read_only=True)
     guest_avatar = serializers.SerializerMethodField()
     room_category_name = serializers.CharField(source='room_category.name', read_only=True)
+    room_category_slug = serializers.CharField(source='room_category.slug', read_only=True)
     booking_code = serializers.CharField(source='booking.booking_code', read_only=True)
     stay_check_in = serializers.DateField(source='booking.check_in_date', read_only=True)
     stay_check_out = serializers.DateField(source='booking.check_out_date', read_only=True)
@@ -28,6 +29,7 @@ class ReviewSerializer(serializers.ModelSerializer):
             'guest_avatar',
             'room_category',
             'room_category_name',
+            'room_category_slug',
             'cleanliness_score',
             'service_score',
             'location_score',

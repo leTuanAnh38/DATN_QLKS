@@ -493,40 +493,25 @@ export default function Analytics({ onNavigateToCustomer }) {
                     </p>
                 </div>
 
-                {/* Bộ lọc Dropdown + Nút Làm mới */}
-                <div className="flex flex-wrap items-center gap-3 print:hidden">
-                    {/* Dropdown Bộ lọc thời gian */}
+                {/* Bộ lọc thời gian + Làm mới + AI Cố vấn + Xuất báo cáo (đồng bộ chiều cao h-9) */}
+                <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    {/* Dropdown Bộ lọc thời gian (nền trắng, h-9 đồng bộ toàn hệ thống) */}
                     <div className="relative inline-flex items-center">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
                         <select
                             id="reports-time-filter"
                             value={timeFilter}
                             onChange={(e) => setTimeFilter(e.target.value)}
                             disabled={isLoading}
-                            className="appearance-none bg-slate-900 text-white font-semibold text-xs sm:text-sm pl-4 pr-10 py-2.5 rounded-xl border border-slate-800 shadow-md shadow-slate-900/10 hover:bg-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 cursor-pointer transition"
+                            className="h-9 appearance-none bg-white text-slate-700 font-semibold text-xs pl-8 pr-8 rounded-xl border border-slate-200 shadow-2xs hover:bg-slate-50 hover:border-slate-300 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer transition disabled:opacity-50"
                         >
                             <option value="day">Hôm nay</option>
                             <option value="week">Tuần này (7 ngày)</option>
                             <option value="month">Tháng này (30 ngày)</option>
                             <option value="year">Năm nay (12 tháng)</option>
                         </select>
-                        <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 pointer-events-none" />
                     </div>
-
-                    {/* Nút AI Cố vấn Điều hành */}
-                    <button
-                        type="button"
-                        onClick={handleRunAiInsights}
-                        disabled={isLoading || isLoadingAiInsights}
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-indigo-600/20 transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
-                        title="AI phân tích số liệu kinh doanh hiện tại & đề xuất chiến lược tăng doanh thu"
-                    >
-                        {isLoadingAiInsights ? (
-                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                        ) : (
-                            <Sparkles className="w-4 h-4 shrink-0" />
-                        )}
-                        <span>{isLoadingAiInsights ? 'AI đang phân tích...' : 'AI Cố vấn'}</span>
-                    </button>
 
                     {/* Nút Làm mới */}
                     <AdminRefreshButton
@@ -536,13 +521,29 @@ export default function Analytics({ onNavigateToCustomer }) {
                         title="Làm mới dữ liệu báo cáo"
                     />
 
-                    {/* Nút Xuất Báo Cáo */}
+                    {/* Nút AI Cố vấn Điều hành (nhấn phụ nền tím nhạt tinh tế, không chọi nút chính) */}
+                    <button
+                        type="button"
+                        onClick={handleRunAiInsights}
+                        disabled={isLoading || isLoadingAiInsights}
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 font-bold text-xs rounded-xl shadow-2xs transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
+                        title="AI phân tích số liệu kinh doanh hiện tại & đề xuất chiến lược tăng doanh thu"
+                    >
+                        {isLoadingAiInsights ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        ) : (
+                            <Sparkles className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                        )}
+                        <span>{isLoadingAiInsights ? 'AI đang phân tích...' : 'AI Cố vấn'}</span>
+                    </button>
+
+                    {/* Nút Xuất Báo Cáo (hành động chính bên phải ngoài cùng) */}
                     <div className="relative inline-block text-left">
                         <button
                             type="button"
                             onClick={() => setIsExportOpen(!isExportOpen)}
                             disabled={isLoading}
-                            className="h-9 inline-flex items-center justify-center gap-1.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-blue-600/20 transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
+                            className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-blue-600/20 transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
                             title="Xuất báo cáo dưới dạng Excel / CSV hoặc In"
                         >
                             <Download className="w-4 h-4 shrink-0" />

@@ -377,26 +377,26 @@ export default function ReviewManagement() {
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                    <button
-                        type="button"
-                        onClick={() => handleLoadAiSummary(Boolean(aiSummary))}
-                        disabled={isLoadingAiSummary || reviews.length === 0}
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-bold text-xs rounded-xl shadow-sm transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                        title="AI tổng hợp điểm khen & góp ý cần khắc phục từ tất cả đánh giá"
-                    >
-                        {isLoadingAiSummary ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                            <Sparkles className="w-3.5 h-3.5" />
-                        )}
-                        <span>{isLoadingAiSummary ? 'AI đang phân tích...' : 'AI Tổng hợp Đánh giá'}</span>
-                    </button>
-
                     <AdminRefreshButton
                         onClick={fetchReviews}
                         isLoading={isLoading}
                         title="Làm mới danh sách đánh giá"
                     />
+
+                    <button
+                        type="button"
+                        onClick={() => handleLoadAiSummary(Boolean(aiSummary))}
+                        disabled={isLoadingAiSummary || reviews.length === 0}
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 font-bold text-xs rounded-xl shadow-2xs transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
+                        title="AI tổng hợp điểm khen & góp ý cần khắc phục từ tất cả đánh giá"
+                    >
+                        {isLoadingAiSummary ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                            <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                        )}
+                        <span>{isLoadingAiSummary ? 'AI đang phân tích...' : 'AI Tổng hợp Đánh giá'}</span>
+                    </button>
                 </div>
             </div>
 
