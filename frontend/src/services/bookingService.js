@@ -1101,6 +1101,40 @@ export const bookingService = {
                 message: error.response?.data?.message || 'Không thể gửi lại email xác nhận đoàn.'
             };
         }
+    },
+
+    /**
+     * Tải file Excel (.xlsx, .csv), ảnh chụp, PDF hoặc văn bản để AI tự động trích xuất danh sách khách đoàn
+     * POST /api/bookings/groups/ai-parse-guest-list/
+     */
+    async aiParseGroupGuestList({ file = null, rawText = '' } = {}) {
+        try {
+            let response;
+            if (file) {
+                const formData = new FormData();
+                formData.append('file', file);
+                response = await api.post('/bookings/groups/ai-parse-guest-list/', formData, {
+                    headers: { 'Content-Type': 'multipart/form-data' },
+                    timeout: 45000,
+                });
+            } else {
+                response = await api.post(
+                    '/bookings/groups/ai-parse-guest-list/',
+                    { raw_text: rawText },
+                    { timeout: 45000 }
+                );
+            }
+            return response.data;
+        } catch (error) {
+            console.error('Lỗi khi AI phân tích danh sách khách đoàn:', error);
+            return {
+                success: false,
+                message:
+                    error.response?.data?.message ||
+                    error.response?.data?.detail ||
+                    'Không thể phân tích tệp danh sách. Vui lòng kiểm tra lại định dạng tệp và thử lại.'
+            };
+        }
     }
 };
 

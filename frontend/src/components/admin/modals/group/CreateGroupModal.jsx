@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { getLocalDateString, addDaysToLocalDate } from '../../../../utils/formatters';
+import GroupGuestImportModal from '../../../common/GroupGuestImportModal';
 import {
     formatLocalDateTimeInput,
     getDefaultTransportPickupTime,
@@ -439,11 +440,19 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
         return { guests: parsedGuests };
     };
 
-    const handleApplyFastPaste = () => {
+    const handleApplyFastPaste = (incomingGuests) => {
         setFastPasteError('');
-        const { error: parseErr, guests: parsedGuests } = parsePastedGuestLines(fastPasteText);
-        if (parseErr) {
-            setFastPasteError(parseErr);
+        let parsedGuests = Array.isArray(incomingGuests) ? incomingGuests : null;
+        if (!parsedGuests) {
+            const { error: parseErr, guests } = parsePastedGuestLines(fastPasteText);
+            if (parseErr) {
+                setFastPasteError(parseErr);
+                return;
+            }
+            parsedGuests = guests;
+        }
+        if (!parsedGuests || parsedGuests.length === 0) {
+            setFastPasteError('Không tìm thấy dữ liệu tên khách nào hợp lệ.');
             return;
         }
 
@@ -1336,10 +1345,10 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                                                 setShowFastPasteModal(true);
                                             }}
                                             className="px-3 py-1.5 rounded-xl font-bold text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-                                            title="Dán nhanh danh sách khách đoàn từ Excel và tự động xếp vào tất cả các phòng"
+                                            title="Tải file Excel/Ảnh/PDF cho AI tự đọc hoặc dán nhanh danh sách khách toàn đoàn"
                                         >
                                             <FileSpreadsheet className="w-3.5 h-3.5" />
-                                            <span>Dán nhanh từ Excel</span>
+                                            <span>Nhập Excel / AI</span>
                                         </button>
 
                                         <button
@@ -2522,105 +2531,41 @@ export default function CreateGroupModal({ isOpen, onClose, onSuccess }) {
                 </form>
             )}
 
-            {/* MODAL DÁN NHANH DANH SÁCH KHÁCH ĐOÀN TỪ EXCEL */}
-            {showFastPasteModal && (
-                <div className="fixed inset-0 z-[999999] bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full p-5 sm:p-6 space-y-4 animate-in zoom-in-95 duration-200">
-                        {/* HEADER */}
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200 flex items-center justify-center shrink-0">
-                                    <FileSpreadsheet className="w-5 h-5" />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-bold text-slate-900 tracking-tight">
-                                        {fastPasteTarget === 'all'
-                                            ? 'Dán nhanh danh sách khách TOÀN ĐOÀN từ Excel'
-                                            : (() => {
-                                                const targetRoom = roomingList.find(r => r.room_key === fastPasteTarget);
-                                                return `Dán nhanh khách vào Phòng #${targetRoom?.global_index || ''} (${targetRoom?.category_name || ''}) từ Excel`;
-                                            })()}
-                                    </h3>
-                                    <p className="text-[11px] text-slate-500">
-                                        {fastPasteTarget === 'all'
-                                            ? 'Hệ thống tự động phân bổ lần lượt từng khách vào các phòng theo đúng sức chứa tối đa.'
-                                            : (() => {
-                                                const targetRoom = roomingList.find(r => r.room_key === fastPasteTarget);
-                                                return `Nạp danh sách khách cho riêng phòng #${targetRoom?.global_index || ''} (${targetRoom?.category_name || ''}). Sức chứa: ${targetRoom?.capacity || 2} khách.`;
-                                            })()}
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowFastPasteModal(false);
-                                    setFastPasteError('');
-                                }}
-                                className="text-slate-400 hover:text-slate-600 transition p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
-                        </div>
-
-                        {/* HƯỚNG DẪN ĐỊNH DẠNG EXCEL */}
-                        <div className="p-3 bg-indigo-50/70 rounded-xl border border-indigo-200 text-indigo-900 text-xs space-y-1">
-                            <div className="font-bold flex items-center gap-1.5">
-                                <Info className="w-3.5 h-3.5 text-indigo-600" />
-                                <span>Định dạng hỗ trợ mỗi dòng (Copy từ bảng Excel hoặc Zalo):</span>
-                            </div>
-                            <code className="block bg-white p-2 rounded-lg font-mono text-[11px] text-indigo-950 border border-indigo-200/80">
-                                Họ và tên [Tab hoặc Phẩy] Số CCCD [Tab hoặc Phẩy] Giới tính [Tab hoặc Phẩy] Ngày sinh
-                            </code>
-                            <p className="text-[10px] text-indigo-700 italic">
-                                Ví dụ: "Trần Thị Lan &nbsp;&nbsp;&nbsp; 048198005678 &nbsp;&nbsp;&nbsp; Nữ &nbsp;&nbsp;&nbsp; 20/10/1995"
-                            </p>
-                        </div>
-
-                        {/* TEXTAREA NHẬP LIỆU */}
-                        <div>
-                            <textarea
-                                rows={8}
-                                value={fastPasteText}
-                                onChange={(e) => {
-                                    setFastPasteText(e.target.value);
-                                    if (fastPasteError) setFastPasteError('');
-                                }}
-                                placeholder="Dán nội dung từ bảng Excel vào đây...&#10;Trần Thị Lan	048198005678	Nữ	20/10/1995&#10;Lê Văn Hoàng	048092003456	Nam	12/02/1988&#10;Phạm Minh Tuấn	048095007890	Nam	18/06/1992"
-                                className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
-                            />
-                            {fastPasteError && (
-                                <p className="text-xs text-rose-600 font-semibold mt-1 flex items-center gap-1">
-                                    <AlertTriangle className="w-3.5 h-3.5" />
-                                    <span>{fastPasteError}</span>
-                                </p>
-                            )}
-                        </div>
-
-                        {/* NÚT THAO TÁC */}
-                        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setShowFastPasteModal(false);
-                                    setFastPasteError('');
-                                }}
-                                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition cursor-pointer"
-                            >
-                                Hủy bỏ
-                            </button>
-                            <button
-                                type="button"
-                                onClick={handleApplyFastPaste}
-                                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer active:scale-95 flex items-center gap-1.5"
-                            >
-                                <CheckCircle2 className="w-4 h-4" />
-                                <span>Phân tích & Nạp vào Rooming List</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* MODAL NHẬP / DÁN NHANH DANH SÁCH KHÁCH ĐOÀN BẰNG AI & EXCEL */}
+            <GroupGuestImportModal
+                isOpen={showFastPasteModal}
+                onClose={() => {
+                    setShowFastPasteModal(false);
+                    setFastPasteError('');
+                }}
+                onApply={handleApplyFastPaste}
+                accent="indigo"
+                title={
+                    fastPasteTarget === 'all'
+                        ? 'Nhập nhanh danh sách khách TOÀN ĐOÀN từ Excel / AI'
+                        : (() => {
+                            const targetRoom = roomingList.find((r) => r.room_key === fastPasteTarget);
+                            return `Nhập nhanh khách vào Phòng #${targetRoom?.global_index || ''} (${targetRoom?.category_name || ''})`;
+                        })()
+                }
+                subtitle={
+                    fastPasteTarget === 'all'
+                        ? 'Tải file Excel / Ảnh / PDF để AI tự phân tích hoặc dán danh sách — hệ thống tự phân bổ lần lượt vào các phòng theo sức chứa.'
+                        : (() => {
+                            const targetRoom = roomingList.find((r) => r.room_key === fastPasteTarget);
+                            return `Nạp danh sách khách cho riêng phòng #${targetRoom?.global_index || ''} (${targetRoom?.category_name || ''}). Sức chứa: ${targetRoom?.capacity || 2} khách.`;
+                        })()
+                }
+                maxCapacity={
+                    fastPasteTarget === 'all'
+                        ? roomingList.reduce((acc, r) => acc + Number(r.capacity || 2), 0)
+                        : Number(roomingList.find((r) => r.room_key === fastPasteTarget)?.capacity || 2)
+                }
+                text={fastPasteText}
+                onTextChange={setFastPasteText}
+                error={fastPasteError}
+                onErrorChange={setFastPasteError}
+            />
 
         </div>
     </div>

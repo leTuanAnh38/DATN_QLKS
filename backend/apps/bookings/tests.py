@@ -2273,6 +2273,197 @@ class ChatbotRegressionFixesTests(APITestCase):
         ticket.image_before.delete(save=False)
 
 
+from rest_framework.test import APISimpleTestCase
+
+
+class GroupGuestListAiParseTests(APISimpleTestCase):
+    """Kiểm thử API AI trích xuất danh sách khách đoàn từ Excel (.xlsx), CSV, ảnh và văn bản."""
+
+    def _build_sample_xlsx(self):
+        import io
+        import zipfile
+
+        shared_strings = [
+            'DANH SÁCH ĐOÀN CÔNG TY FPT',
+            'STT',
+            'Phòng ban',
+            'Ngày sinh',
+            'Giới tính',
+            'Số CCCD / Hộ chiếu',
+            'Họ và tên',
+            'Kỹ thuật',
+            'Nam',
+            '048095001234',
+            'Nguyễn Văn An',
+            'Kinh doanh',
+            'Nữ',
+            '048198005678',
+            'Trần Thị Bình',
+            'B9876543',
+            'John Smith',
+            'Tổng cộng: 3 khách',
+        ]
+        ss_items = ''.join(f'<si><t>{s}</t></si>' for s in shared_strings)
+        shared_strings_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">{ss_items}</sst>'
+        )
+        styles_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            '<cellXfs count="2">'
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+            '<xf numFmtId="14" fontId="0" fillId="0" borderId="0"/>'
+            '</cellXfs>'
+            '</styleSheet>'
+        )
+        # Excel serial 34839 -> 20/05/1995; 35996 -> 20/07/1998
+        sheet_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            '<row r="1"><c r="A1" t="s"><v>0</v></c></row>'
+            '<row r="2">'
+            '<c r="A2" t="s"><v>1</v></c>'
+            '<c r="B2" t="s"><v>2</v></c>'
+            '<c r="C2" t="s"><v>3</v></c>'
+            '<c r="D2" t="s"><v>4</v></c>'
+            '<c r="E2" t="s"><v>5</v></c>'
+            '<c r="F2" t="s"><v>6</v></c>'
+            '</row>'
+            '<row r="3">'
+            '<c r="A3"><v>1</v></c>'
+            '<c r="B3" t="s"><v>7</v></c>'
+            '<c r="C3" s="1"><v>34839</v></c>'
+            '<c r="D3" t="s"><v>8</v></c>'
+            '<c r="E3" t="s"><v>9</v></c>'
+            '<c r="F3" t="s"><v>10</v></c>'
+            '</row>'
+            '<row r="4">'
+            '<c r="A4"><v>2</v></c>'
+            '<c r="B4" t="s"><v>11</v></c>'
+            '<c r="C4" s="1"><v>35996</v></c>'
+            '<c r="D4" t="s"><v>12</v></c>'
+            '<c r="E4" t="s"><v>13</v></c>'
+            '<c r="F4" t="s"><v>14</v></c>'
+            '</row>'
+            '<row r="5">'
+            '<c r="A5"><v>3</v></c>'
+            '<c r="B5" t="s"><v>7</v></c>'
+            '<c r="C5" t="inlineStr"><is><t>15/08/1990</t></is></c>'
+            '<c r="D5" t="s"><v>8</v></c>'
+            '<c r="E5" t="s"><v>15</v></c>'
+            '<c r="F5" t="s"><v>16</v></c>'
+            '</row>'
+            '<row r="6"><c r="F6" t="s"><v>17</v></c></row>'
+            '</sheetData></worksheet>'
+        )
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('xl/sharedStrings.xml', shared_strings_xml)
+            zf.writestr('xl/styles.xml', styles_xml)
+            zf.writestr('xl/worksheets/sheet1.xml', sheet_xml)
+        return buf.getvalue()
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_parse_xlsx_with_swapped_columns_and_excel_serial_dates_fallback(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        xlsx_bytes = self._build_sample_xlsx()
+        upload = SimpleUploadedFile(
+            'danh_sach_doan.xlsx',
+            xlsx_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        resp = self.client.post('/api/bookings/groups/ai-parse-guest-list/', {'file': upload}, format='multipart')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertTrue(data['success'])
+        self.assertEqual(data['engine'], 'heuristic')
+        self.assertEqual(data['summary']['total_guests'], 3)
+        self.assertEqual(data['summary']['male_count'], 2)
+        self.assertEqual(data['summary']['female_count'], 1)
+
+        guests = data['guests']
+        self.assertEqual(guests[0]['full_name'], 'Nguyễn Văn An')
+        self.assertEqual(guests[0]['id_number'], '048095001234')
+        self.assertEqual(guests[0]['id_type'], 'CCCD')
+        self.assertEqual(guests[0]['date_of_birth'], '1995-05-20')
+
+        self.assertEqual(guests[1]['full_name'], 'Trần Thị Bình')
+        self.assertEqual(guests[1]['gender'], 'Nữ')
+        self.assertEqual(guests[1]['date_of_birth'], '1998-07-20')
+
+        self.assertEqual(guests[2]['full_name'], 'John Smith')
+        self.assertEqual(guests[2]['id_type'], 'PASSPORT')
+        self.assertEqual(guests[2]['id_number'], 'B9876543')
+
+    @override_settings(GEMINI_API_KEY='fake-gemini-key')
+    @patch('apps.bookings.group_views.ai_guest_parser.requests.post')
+    def test_parse_xlsx_with_mocked_gemini_and_duplicate_id_warning(self, mock_post):
+        import json
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            'candidates': [{
+                'content': {
+                    'parts': [{
+                        'text': json.dumps({
+                            'guests': [
+                                {
+                                    'full_name': 'Lê Văn Hùng',
+                                    'id_type': 'CCCD',
+                                    'id_number': '048091009999',
+                                    'gender': 'Nam',
+                                    'date_of_birth': '1991-03-14',
+                                    'nationality': 'Việt Nam',
+                                },
+                                {
+                                    'full_name': 'Phạm Thu Hà',
+                                    'id_type': 'CCCD',
+                                    'id_number': '048091009999',
+                                    'gender': 'Nữ',
+                                    'date_of_birth': '1993-11-02',
+                                    'nationality': 'Việt Nam',
+                                },
+                            ]
+                        })
+                    }]
+                }
+            }]
+        }
+        mock_post.return_value = mock_resp
+
+        csv_upload = SimpleUploadedFile(
+            'doan.csv',
+            'STT,Tên,CCCD\n1,Lê Văn Hùng,048091009999\n2,Phạm Thu Hà,048091009999\n'.encode('utf-8-sig'),
+            content_type='text/csv',
+        )
+        resp = self.client.post('/api/bookings/groups/ai-parse-guest-list/', {'file': csv_upload}, format='multipart')
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data['engine'], 'gemini')
+        self.assertEqual(data['summary']['total_guests'], 2)
+        self.assertEqual(data['summary']['duplicate_id_numbers'], ['048091009999'])
+        self.assertTrue(len(data['warnings']) >= 1)
+        self.assertIn('Lê Văn Hùng\t048091009999\tNam\t14/03/1991', data['formatted_text'])
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_reject_legacy_binary_xls_with_helpful_message(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        upload = SimpleUploadedFile(
+            'old.xls',
+            b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1dummy-ole2-content',
+            content_type='application/vnd.ms-excel',
+        )
+        resp = self.client.post('/api/bookings/groups/ai-parse-guest-list/', {'file': upload}, format='multipart')
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn('.xlsx', resp.json().get('message', ''))
+
+
+
 
 
 

@@ -297,6 +297,8 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'chatbot_anon': '25/minute',
         'chatbot_user': '60/minute',
+        'group_ai_anon': '15/minute',
+        'group_ai_user': '40/minute',
     },
 }
 
