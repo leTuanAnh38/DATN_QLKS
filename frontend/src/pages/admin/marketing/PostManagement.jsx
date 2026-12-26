@@ -20,7 +20,8 @@ import {
     Check,
     Loader2,
     TrendingUp,
-    Lightbulb
+    Lightbulb,
+    Sparkles
 } from 'lucide-react';
 import postService from '../../../services/postService';
 import Pagination from '../../../components/common/Pagination';
@@ -103,6 +104,48 @@ export default function PostManagement() {
     const fileInputRef = useRef(null);
     const quillRef = useRef(null);
     const [isUploadingImage, setIsUploadingImage] = useState(false);
+
+    // State Trợ lý AI viết bài chuẩn SEO
+    const [aiTopic, setAiTopic] = useState('');
+    const [aiTone, setAiTone] = useState('luxury');
+    const [aiLength, setAiLength] = useState('medium');
+    const [isGeneratingAiPost, setIsGeneratingAiPost] = useState(false);
+    const [aiSeoKeywords, setAiSeoKeywords] = useState([]);
+
+    const handleAiGeneratePost = async () => {
+        const cleanTopic = aiTopic.trim() || formData.title.trim();
+        if (cleanTopic.length < 4) {
+            showToast('error', 'Vui lòng nhập chủ đề hoặc vài ý chính (tối thiểu 4 ký tự) để AI viết bài.');
+            return;
+        }
+        setIsGeneratingAiPost(true);
+        try {
+            const res = await postService.aiGenerateArticle({
+                topic: cleanTopic,
+                category: formData.category,
+                tone: aiTone,
+                length: aiLength,
+            });
+            if (res?.success && res.title && res.content_html) {
+                setFormData((prev) => ({
+                    ...prev,
+                    title: res.title,
+                    slug: isAutoSlug || !prev.slug ? (res.slug || generateVietnameseSlug(res.title)) : prev.slug,
+                    summary: res.summary || prev.summary,
+                    content: res.content_html,
+                }));
+                setAiSeoKeywords(Array.isArray(res.seo_keywords) ? res.seo_keywords : []);
+                showToast(
+                    'success',
+                    `${res.engine === 'gemini' ? 'AI Gemini' : 'AI'} đã soạn xong bài viết chuẩn SEO — bạn có thể chỉnh sửa trực tiếp bên dưới!`
+                );
+            } else {
+                showToast('error', res?.message || 'Không thể tạo bài viết bằng AI.');
+            }
+        } finally {
+            setIsGeneratingAiPost(false);
+        }
+    };
 
     // =========================================================================
     // CUSTOM IMAGE HANDLER CHO REACT-QUILL (Tránh lưu ảnh Base64 vào Database)
@@ -223,6 +266,8 @@ export default function PostManagement() {
         });
         setThumbnailPreview(null);
         setIsAutoSlug(true);
+        setAiTopic('');
+        setAiSeoKeywords([]);
         setIsFormModalOpen(true);
     };
 
@@ -245,6 +290,8 @@ export default function PostManagement() {
         });
         setThumbnailPreview(detail.thumbnail_url || detail.thumbnail || null);
         setIsAutoSlug(false);
+        setAiTopic(detail.title || '');
+        setAiSeoKeywords([]);
         setIsFormModalOpen(true);
     };
 
@@ -860,6 +907,88 @@ export default function PostManagement() {
                         {/* Form */}
                         <form onSubmit={handleSubmitForm} className="flex flex-col flex-1 min-h-0">
                             <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                            {/* KHỐI TRỢ LÝ AI SOẠN BÀI VIẾT CHUẨN SEO */}
+                            <div className="rounded-2xl border border-indigo-200/90 bg-gradient-to-br from-indigo-50/70 via-white to-sky-50/60 p-3.5 sm:p-4 space-y-3">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                            <Sparkles className="w-4 h-4" />
+                                        </div>
+                                        <div>
+                                            <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                                                Trợ lý AI Soạn bài viết chuẩn SEO
+                                            </h4>
+                                            <p className="text-[11px] text-slate-500">
+                                                Nhập 1 dòng ý tưởng — AI tự sinh Tiêu đề, Slug SEO, Tóm tắt và Nội dung HTML đẹp đổ thẳng vào trình soạn thảo
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col sm:flex-row gap-2">
+                                    <input
+                                        type="text"
+                                        value={aiTopic}
+                                        disabled={isGeneratingAiPost}
+                                        onChange={(e) => setAiTopic(e.target.value)}
+                                        placeholder="VD: Ưu đãi lễ 30/4 giảm 20% phòng hướng biển, tặng đưa đón sân bay & bữa sáng..."
+                                        className="flex-1 px-3.5 py-2 bg-white border border-indigo-200 focus:border-indigo-500 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-100 transition disabled:opacity-60"
+                                    />
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                        <select
+                                            value={aiTone}
+                                            disabled={isGeneratingAiPost}
+                                            onChange={(e) => setAiTone(e.target.value)}
+                                            className="px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer focus:outline-none focus:border-indigo-500"
+                                            title="Chọn giọng văn"
+                                        >
+                                            <option value="luxury">Sang trọng</option>
+                                            <option value="promotional">Khuyến mãi</option>
+                                            <option value="friendly">Gần gũi</option>
+                                            <option value="editorial">Cẩm nang</option>
+                                        </select>
+                                        <select
+                                            value={aiLength}
+                                            disabled={isGeneratingAiPost}
+                                            onChange={(e) => setAiLength(e.target.value)}
+                                            className="px-2.5 py-2 bg-white border border-indigo-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer focus:outline-none focus:border-indigo-500"
+                                            title="Chọn độ dài bài viết"
+                                        >
+                                            <option value="short">Ngắn gọn</option>
+                                            <option value="medium">Vừa phải</option>
+                                            <option value="long">Chuyên sâu</option>
+                                        </select>
+                                        <button
+                                            type="button"
+                                            disabled={isGeneratingAiPost}
+                                            onClick={handleAiGeneratePost}
+                                            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white font-bold text-xs shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-60 whitespace-nowrap"
+                                        >
+                                            {isGeneratingAiPost ? (
+                                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            ) : (
+                                                <Sparkles className="w-3.5 h-3.5" />
+                                            )}
+                                            <span>{isGeneratingAiPost ? 'AI đang viết...' : 'AI viết bài'}</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {aiSeoKeywords.length > 0 && (
+                                    <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                                        <span className="text-[10.5px] font-bold text-indigo-800">Từ khóa SEO gợi ý:</span>
+                                        {aiSeoKeywords.map((kw, idx) => (
+                                            <span
+                                                key={idx}
+                                                className="px-2 py-0.5 rounded-full bg-white border border-indigo-200 text-indigo-700 text-[10.5px] font-semibold"
+                                            >
+                                                #{kw}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
                             {/* HÀNG 1: TIÊU ĐỀ VÀ SLUG */}
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>

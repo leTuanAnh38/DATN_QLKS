@@ -640,6 +640,41 @@ export const roomService = {
                 message: error.response?.data?.message || 'Xóa phiếu đồ thất lạc thất bại.'
             };
         }
+    },
+
+    /**
+     * AI Đối chiếu đồ thất lạc với lịch sử lưu trú, Chatbot AI và Hộp thư Liên hệ
+     * POST /api/rooms/lost-and-found/{id}/ai-match-owner/
+     */
+    async aiMatchLostAndFoundOwner(id) {
+        try {
+            const response = await api.post(`/rooms/lost-and-found/${id}/ai-match-owner/`, {}, { timeout: 35000 });
+            return response.data;
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || error.response?.data?.detail || 'Không thể chạy AI đối chiếu chủ nhân.'
+            };
+        }
+    },
+
+    /**
+     * Cập nhật thông tin khách hàng / trạng thái cho phiếu đồ thất lạc
+     * PATCH /api/rooms/lost-and-found/{id}/
+     */
+    async updateLostAndFoundItem(id, payload = {}) {
+        try {
+            const response = await api.patch(`/rooms/lost-and-found/${id}/`, payload);
+            return {
+                success: true,
+                item: response.data
+            };
+        } catch (error) {
+            return {
+                success: false,
+                message: error.response?.data?.message || error.response?.data?.detail || 'Không thể cập nhật phiếu đồ thất lạc.'
+            };
+        }
     }
 };
 

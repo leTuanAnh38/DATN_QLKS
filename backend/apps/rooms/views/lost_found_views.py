@@ -12,6 +12,7 @@ from ...notifications.models import Notification
 from ..models import Room, LostAndFoundItem
 from ..serializers import LostAndFoundItemSerializer
 from .permissions import IsHotelStaffOrAdmin
+from .lost_found_ai import run_ai_lost_found_match
 
 
 # =========================================================================
@@ -236,6 +237,13 @@ class LostAndFoundViewSet(viewsets.ModelViewSet):
             'message': f"Đã hoàn tất bàn giao trao trả món đồ #{item.tracking_code} cho {returned_to}!",
             'item': LostAndFoundItemSerializer(item, context={'request': request}).data
         }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='ai-match-owner')
+    def ai_match_owner(self, request, pk=None):
+        """POST /api/rooms/lost-and-found/{id}/ai-match-owner/ - AI đối chiếu chủ nhân đồ thất lạc."""
+        item = self.get_object()
+        result = run_ai_lost_found_match(item)
+        return Response(result, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='stats')
     def get_stats(self, request):

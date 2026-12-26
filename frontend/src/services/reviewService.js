@@ -129,5 +129,43 @@ export const reviewService = {
                 message: error.response?.data?.message || error.response?.data?.detail || 'Không thể xóa đánh giá.'
             };
         }
+    },
+
+    /**
+     * Admin nhờ AI soạn sẵn phản hồi đánh giá (tự nhận diện đúng ngôn ngữ khách)
+     * POST /api/reviews/{id}/ai-suggest-reply/
+     */
+    async aiSuggestReply(reviewId, tone = 'professional') {
+        try {
+            const response = await api.post(
+                `/reviews/${reviewId}/ai-suggest-reply/`,
+                { tone },
+                { timeout: 30000 }
+            );
+            return response.data;
+        } catch (error) {
+            console.error('Lỗi khi AI soạn phản hồi đánh giá:', error);
+            return {
+                success: false,
+                message: error.response?.data?.message || error.response?.data?.detail || 'Không thể tạo gợi ý phản hồi bằng AI.'
+            };
+        }
+    },
+
+    /**
+     * AI tóm tắt điểm khen / điểm cần cải thiện từ danh sách đánh giá (Admin hoặc theo hạng phòng cho khách)
+     * GET /api/reviews/ai-summary/
+     */
+    async getAiSummary(params = {}) {
+        try {
+            const response = await api.get('/reviews/ai-summary/', { params, timeout: 30000 });
+            return response.data;
+        } catch (error) {
+            console.error('Lỗi khi tải AI tóm tắt đánh giá:', error);
+            return {
+                success: false,
+                message: error.response?.data?.message || 'Không thể tải tóm tắt đánh giá AI.'
+            };
+        }
     }
 };

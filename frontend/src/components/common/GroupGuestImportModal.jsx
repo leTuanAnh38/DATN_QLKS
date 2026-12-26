@@ -31,12 +31,12 @@ function parseGuestLines(rawText) {
 
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i].trim();
-        let parts = line.includes('\t')
-            ? line.split('\t')
-            : line.includes(',')
-                ? line.split(',')
-                : line.includes('|')
-                    ? line.split('|')
+        let parts = line.includes('|')
+            ? line.split('|')
+            : line.includes('\t')
+                ? line.split('\t')
+                : line.includes(',')
+                    ? line.split(',')
                     : line.split(/\s{2,}/);
 
         parts = parts.map((p) => p.trim());
@@ -86,15 +86,41 @@ function parseGuestLines(rawText) {
 }
 
 function formatGuestsToText(guests) {
-    return (guests || [])
-        .map((g) => {
-            const iso = (g.date_of_birth || '').trim();
-            const dmy = /^\d{4}-\d{2}-\d{2}$/.test(iso)
-                ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
-                : iso;
-            const nat = (g.nationality || '').trim();
-            const base = `${g.full_name || ''}\t${g.id_number || ''}\t${g.gender || 'Nam'}\t${dmy}`;
-            return nat && nat.toLowerCase() !== 'việt nam' ? `${base}\t${nat}` : base;
+    const rows = (guests || []).map((g) => {
+        const iso = (g.date_of_birth || '').trim();
+        const dmy = /^\d{4}-\d{2}-\d{2}$/.test(iso)
+            ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`
+            : iso;
+        const nat = (g.nationality || '').trim();
+        return {
+            name: (g.full_name || '').trim(),
+            id: (g.id_number || '').trim(),
+            gender: (g.gender || 'Nam').trim(),
+            dob: dmy,
+            nat: nat && nat.toLowerCase() !== 'việt nam' ? nat : '',
+        };
+    });
+
+    if (rows.length === 0) return '';
+
+    const hasForeignNat = rows.some((r) => Boolean(r.nat));
+    const maxName = Math.max(...rows.map((r) => r.name.length), 10);
+    const maxId = Math.max(...rows.map((r) => r.id.length), 12);
+    const maxGender = Math.max(...rows.map((r) => r.gender.length), 4);
+    const maxDob = Math.max(...rows.map((r) => r.dob.length), 10);
+
+    return rows
+        .map((r) => {
+            const cols = [
+                r.name.padEnd(maxName, ' '),
+                r.id.padEnd(maxId, ' '),
+                r.gender.padEnd(maxGender, ' '),
+                hasForeignNat ? r.dob.padEnd(maxDob, ' ') : r.dob,
+            ];
+            if (hasForeignNat) {
+                cols.push(r.nat || 'Việt Nam');
+            }
+            return cols.join(' | ').trimEnd();
         })
         .join('\n');
 }
@@ -204,6 +230,9 @@ export default function GroupGuestImportModal({
                 warnings: Array.isArray(res.warnings) ? res.warnings : [],
                 totalExtracted: res.summary?.total_guests ?? (res.guests?.length || 0),
             });
+            if (file && formatted) {
+                setViewMode('table');
+            }
         } finally {
             setIsAnalyzing(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -525,7 +554,7 @@ export default function GroupGuestImportModal({
                         <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <span className="text-[11px] font-semibold text-slate-600">
-                                    Định dạng mỗi dòng: <code className="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">Họ tên [Tab/Phẩy] CCCD [Tab/Phẩy] Giới tính [Tab/Phẩy] Ngày sinh</code>
+                                    Định dạng mỗi dòng: <code className="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">Họ tên | CCCD | Giới tính | Ngày sinh</code> (hoặc dán Tab/Phẩy từ Excel)
                                 </span>
                                 <div className="flex items-center gap-1.5">
                                     {text?.trim() && (
@@ -571,11 +600,12 @@ export default function GroupGuestImportModal({
                                 }}
                                 placeholder={
                                     'Dán nội dung từ Excel / Zalo vào đây hoặc chọn tệp Excel ở phía trên...\n' +
-                                    'Trần Thị Lan\t048198005678\tNữ\t20/10/1995\n' +
-                                    'Lê Văn Hoàng\t048092003456\tNam\t12/02/1988\n' +
-                                    'Phạm Minh Tuấn\t048095007890\tNam\t18/06/1992'
+                                    'Trần Thị Lan      | 048198005678 | Nữ  | 20/10/1995\n' +
+                                    'Lê Văn Hoàng      | 048092003456 | Nam | 12/02/1988\n' +
+                                    'Phạm Minh Tuấn    | 048095007890 | Nam | 18/06/1992'
                                 }
-                                className={`w-full min-h-[160px] p-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm sm:text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-2 transition placeholder:text-slate-400 disabled:opacity-60 ${
+                                wrap="off"
+                                className={`w-full min-h-[160px] p-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm sm:text-xs font-mono leading-relaxed whitespace-pre overflow-x-auto text-slate-900 focus:bg-white focus:outline-none focus:ring-2 transition placeholder:text-slate-400 disabled:opacity-60 ${
                                     isEmerald
                                         ? 'focus:ring-emerald-500/20 focus:border-emerald-500'
                                         : 'focus:ring-indigo-500/20 focus:border-indigo-500'

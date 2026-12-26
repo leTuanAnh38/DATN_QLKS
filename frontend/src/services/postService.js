@@ -159,6 +159,27 @@ export const postService = {
                 message: error.response?.data?.message || 'Không thể tải ảnh lên máy chủ.'
             };
         }
+    },
+
+    /**
+     * AI soạn bài viết Tin tức / Ưu đãi chuẩn SEO đổ trực tiếp vào trình soạn thảo Quill
+     * POST /api/posts/ai-generate/
+     */
+    async aiGenerateArticle({ topic, category = 'du_lich', tone = 'luxury', length = 'medium' }) {
+        try {
+            const response = await api.post(
+                '/posts/ai-generate/',
+                { topic, category, tone, length },
+                { timeout: 40000 }
+            );
+            return response.data;
+        } catch (error) {
+            console.error('Lỗi khi AI viết bài:', error);
+            return {
+                success: false,
+                message: error.response?.data?.message || error.response?.data?.detail || 'Không thể tạo nội dung bài viết bằng AI.'
+            };
+        }
     }
 };
 

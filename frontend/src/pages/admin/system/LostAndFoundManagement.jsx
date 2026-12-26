@@ -26,7 +26,10 @@ import {
     Clock,
     FileCheck,
     PackageSearch,
-    ArrowUpDown
+    ArrowUpDown,
+    Copy,
+    Mail,
+    Check
 } from 'lucide-react';
 import roomService from '../../../services/roomService';
 import ReportLostItemModal from '../../../components/admin/modals/shared/ReportLostItemModal';
@@ -72,6 +75,72 @@ export default function LostAndFoundManagement() {
     // Delete Modal
     const [deletingItem, setDeletingItem] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
+
+    // AI Match Owner Modal
+    const [aiMatchItem, setAiMatchItem] = useState(null);
+    const [aiMatchResult, setAiMatchResult] = useState(null);
+    const [isMatchingOwner, setIsMatchingOwner] = useState(false);
+    const [aiMatchError, setAiMatchError] = useState('');
+    const [applyingMatchIdx, setApplyingMatchIdx] = useState(null);
+    const [copiedDraftIdx, setCopiedDraftIdx] = useState(null);
+
+    const handleOpenAiMatch = async (item) => {
+        setAiMatchItem(item);
+        setAiMatchResult(null);
+        setAiMatchError('');
+        setCopiedDraftIdx(null);
+        setIsMatchingOwner(true);
+        try {
+            const res = await roomService.aiMatchLostAndFoundOwner(item.id);
+            if (res?.success) {
+                setAiMatchResult(res);
+            } else {
+                setAiMatchError(res?.message || 'Không thể chạy AI đối chiếu chủ nhân.');
+            }
+        } finally {
+            setIsMatchingOwner(false);
+        }
+    };
+
+    const handleCopyDraftMessage = async (msg, idx) => {
+        try {
+            await navigator.clipboard.writeText(msg);
+            setCopiedDraftIdx(idx);
+            setTimeout(() => setCopiedDraftIdx(null), 2200);
+        } catch {
+            // ignore clipboard permission issues
+        }
+    };
+
+    const handleAssignMatchedOwner = async (match, idx) => {
+        if (!aiMatchItem) return;
+        setApplyingMatchIdx(idx);
+        try {
+            const payload = {
+                guest_name: match.guest_name || aiMatchItem.guest_name || '',
+                guest_phone: match.guest_phone || aiMatchItem.guest_phone || '',
+                status: 'contacted',
+            };
+            if (match.booking_id) {
+                payload.booking = match.booking_id;
+            }
+            const res = await roomService.updateLostAndFoundItem(aiMatchItem.id, payload);
+            if (res?.success) {
+                setAlertMessage({
+                    type: 'success',
+                    text: `Đã gán khách "${match.guest_name}" cho phiếu #${aiMatchItem.tracking_code} và chuyển trạng thái Đã liên hệ.`
+                });
+                setTimeout(() => setAlertMessage(null), 4000);
+                setAiMatchItem(null);
+                setAiMatchResult(null);
+                loadData(true);
+            } else {
+                setAiMatchError(res?.message || 'Không thể cập nhật chủ nhân cho phiếu đồ thất lạc.');
+            }
+        } finally {
+            setApplyingMatchIdx(null);
+        }
+    };
 
     const loadData = useCallback(async (silent = false) => {
         if (!silent) setIsLoading(true);
@@ -649,14 +718,25 @@ export default function LostAndFoundManagement() {
                                 {/* Card Footer Actions */}
                                 <div className="p-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2">
                                     {!isReturned ? (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleOpenReturnModal(item)}
-                                            className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
-                                        >
-                                            <Handshake className="w-3.5 h-3.5" />
-                                            <span>Bàn Giao Trả Khách</span>
-                                        </button>
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenAiMatch(item)}
+                                                className="py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                                                title="AI đối chiếu lịch sử phòng, Chatbot và Liên hệ để tìm chủ nhân món đồ"
+                                            >
+                                                <Sparkles className="w-3.5 h-3.5" />
+                                                <span>AI Tìm chủ</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleOpenReturnModal(item)}
+                                                className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                                            >
+                                                <Handshake className="w-3.5 h-3.5" />
+                                                <span>Bàn Giao Trả Khách</span>
+                                            </button>
+                                        </>
                                     ) : (
                                         <div className="flex-1 py-1.5 px-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl border border-emerald-200/60 flex items-center justify-center gap-1.5">
                                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -924,6 +1004,228 @@ export default function LostAndFoundManagement() {
                                     <span>Xác Nhận Xóa</span>
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal 4: AI Đối chiếu chủ nhân đồ thất lạc */}
+            {aiMatchItem && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget && !isMatchingOwner && applyingMatchIdx === null) {
+                            setAiMatchItem(null);
+                        }
+                    }}
+                >
+                    <div className="bg-white w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+                        {/* Header */}
+                        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-indigo-50/80 via-white to-purple-50/60 shrink-0">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                    <Sparkles className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                                        AI Đối chiếu Chủ nhân — #{aiMatchItem.tracking_code}
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500 truncate">
+                                        {aiMatchItem.item_name} • Nhặt tại: {aiMatchItem.location_found}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                disabled={isMatchingOwner || applyingMatchIdx !== null}
+                                onClick={() => setAiMatchItem(null)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer disabled:opacity-50"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        {/* Body */}
+                        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+                            {isMatchingOwner ? (
+                                <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
+                                    <Loader2 className="w-7 h-7 text-indigo-600 animate-spin" />
+                                    <div className="text-xs font-bold text-slate-800">
+                                        AI đang đối chiếu lịch sử phòng, Chatbot AI &amp; Hộp thư Liên hệ...
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 max-w-md">
+                                        Hệ thống tự động quét khách đang ở, khách vừa check-out và các tin nhắn báo mất đồ gần đây.
+                                    </p>
+                                </div>
+                            ) : aiMatchError ? (
+                                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>{aiMatchError}</span>
+                                </div>
+                            ) : aiMatchResult ? (
+                                <>
+                                    {/* Tóm tắt & Số liệu quét */}
+                                    <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 space-y-2">
+                                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                                            <span className="text-[11px] font-bold text-indigo-900">
+                                                {aiMatchResult.engine === 'gemini' ? 'Kết quả phân tích từ Gemini AI' : 'Kết quả đối chiếu tự động'}
+                                            </span>
+                                            {aiMatchResult.stats && (
+                                                <span className="text-[10.5px] font-semibold text-indigo-700 bg-white px-2 py-0.5 rounded-full border border-indigo-200">
+                                                    Quét {aiMatchResult.stats.bookings_scanned} lượt phòng • {aiMatchResult.stats.chatbot_scanned} Chatbot • {aiMatchResult.stats.contacts_scanned} Liên hệ
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-slate-700 leading-relaxed">
+                                            {aiMatchResult.summary}
+                                        </p>
+                                    </div>
+
+                                    {/* Danh sách ứng viên khớp */}
+                                    {aiMatchResult.matches?.length > 0 ? (
+                                        <div className="space-y-3">
+                                            {aiMatchResult.matches.map((m, idx) => {
+                                                const sourceLabels = {
+                                                    room_history: 'Lịch sử phòng',
+                                                    chatbot_inquiry: 'Tin nhắn Chatbot',
+                                                    contact_message: 'Hộp thư Liên hệ',
+                                                    combined: 'Khớp đa nguồn',
+                                                };
+                                                const badgeCls =
+                                                    m.match_level === 'high'
+                                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                                        : m.match_level === 'medium'
+                                                            ? 'bg-amber-100 text-amber-800 border-amber-200'
+                                                            : 'bg-slate-100 text-slate-700 border-slate-200';
+                                                return (
+                                                    <div
+                                                        key={`${m.guest_name}-${idx}`}
+                                                        className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3 shadow-2xs"
+                                                    >
+                                                        <div className="flex items-start justify-between gap-2 flex-wrap">
+                                                            <div className="min-w-0">
+                                                                <div className="flex items-center gap-2 flex-wrap">
+                                                                    <span className="font-bold text-sm text-slate-900">
+                                                                        {m.guest_name}
+                                                                    </span>
+                                                                    <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-extrabold border ${badgeCls}`}>
+                                                                        Khớp {m.confidence}%
+                                                                    </span>
+                                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                                        {sourceLabels[m.source] || 'Lịch sử phòng'}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-500 mt-1">
+                                                                    {m.room_number && (
+                                                                        <span className="font-semibold text-slate-700">
+                                                                            Phòng {m.room_number}
+                                                                        </span>
+                                                                    )}
+                                                                    {m.booking_code && (
+                                                                        <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">
+                                                                            #{m.booking_code}
+                                                                        </span>
+                                                                    )}
+                                                                    {m.guest_phone && (
+                                                                        <a
+                                                                            href={`tel:${m.guest_phone}`}
+                                                                            className="inline-flex items-center gap-1 text-blue-600 hover:underline font-semibold"
+                                                                        >
+                                                                            <Phone className="w-3 h-3" />
+                                                                            <span>{m.guest_phone}</span>
+                                                                        </a>
+                                                                    )}
+                                                                    {m.guest_email && (
+                                                                        <span className="inline-flex items-center gap-1 text-slate-500">
+                                                                            <Mail className="w-3 h-3" />
+                                                                            <span>{m.guest_email}</span>
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        <div className="text-xs text-slate-700 bg-slate-50 border border-slate-100 rounded-xl px-3 py-2">
+                                                            <strong className="text-slate-900">Cơ sở đối chiếu:</strong> {m.reason}
+                                                        </div>
+
+                                                        {m.draft_message && (
+                                                            <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-3 space-y-1.5">
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                    <span className="text-[11px] font-bold text-amber-900">
+                                                                        Tin nhắn thông báo mẫu (Zalo / SMS / Email):
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleCopyDraftMessage(m.draft_message, idx)}
+                                                                        className="px-2 py-0.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                                                                    >
+                                                                        {copiedDraftIdx === idx ? (
+                                                                            <>
+                                                                                <Check className="w-3 h-3 text-emerald-600" />
+                                                                                <span>Đã sao chép</span>
+                                                                            </>
+                                                                        ) : (
+                                                                            <>
+                                                                                <Copy className="w-3 h-3" />
+                                                                                <span>Sao chép</span>
+                                                                            </>
+                                                                        )}
+                                                                    </button>
+                                                                </div>
+                                                                <p className="text-xs text-slate-800 leading-relaxed">
+                                                                    {m.draft_message}
+                                                                </p>
+                                                            </div>
+                                                        )}
+
+                                                        <div className="flex items-center justify-end gap-2 pt-1">
+                                                            <button
+                                                                type="button"
+                                                                disabled={applyingMatchIdx !== null}
+                                                                onClick={() => handleAssignMatchedOwner(m, idx)}
+                                                                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                                            >
+                                                                {applyingMatchIdx === idx ? (
+                                                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                                                ) : (
+                                                                    <PhoneCall className="w-3.5 h-3.5" />
+                                                                )}
+                                                                <span>Gán chủ nhân &amp; Đánh dấu Đã liên hệ</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <div className="p-6 text-center rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                                            Chưa tìm thấy hồ sơ lưu trú hoặc tin nhắn tìm đồ nào khớp trực tiếp. Bạn có thể bấm <strong>Đối chiếu lại</strong> sau khi có thêm thông tin.
+                                        </div>
+                                    )}
+                                </>
+                            ) : null}
+                        </div>
+
+                        {/* Footer */}
+                        <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-2 shrink-0">
+                            <button
+                                type="button"
+                                disabled={isMatchingOwner}
+                                onClick={() => handleOpenAiMatch(aiMatchItem)}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                            >
+                                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                                <span>Đối chiếu lại</span>
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isMatchingOwner || applyingMatchIdx !== null}
+                                onClick={() => setAiMatchItem(null)}
+                                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                            >
+                                Đóng
+                            </button>
                         </div>
                     </div>
                 </div>

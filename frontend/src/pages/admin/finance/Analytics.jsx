@@ -54,7 +54,10 @@ import {
     Sparkles,
     Headphones,
     ThumbsUp,
-    ThumbsDown
+    ThumbsDown,
+    Loader2,
+    Target,
+    X
 } from 'lucide-react';
 import { reportService } from '../../../services/reportService';
 import UserAvatar from '../../../components/common/UserAvatar';
@@ -202,6 +205,28 @@ export default function Analytics({ onNavigateToCustomer }) {
     const [chatbotLogFilter, setChatbotLogFilter] = useState('all'); // 'all' | 'handoff' | 'fallback'
     const [promoTableFilter, setPromoTableFilter] = useState('all'); // 'all' | 'active' | 'used_in_period' | 'expired'
     const [selectedPartnerForHistory, setSelectedPartnerForHistory] = useState(null);
+
+    // State AI Cố vấn Điều hành
+    const [aiInsights, setAiInsights] = useState(null);
+    const [isLoadingAiInsights, setIsLoadingAiInsights] = useState(false);
+    const [aiInsightsError, setAiInsightsError] = useState('');
+    const [showAiInsightsPanel, setShowAiInsightsPanel] = useState(false);
+
+    const handleRunAiInsights = async () => {
+        setShowAiInsightsPanel(true);
+        setAiInsightsError('');
+        setIsLoadingAiInsights(true);
+        try {
+            const res = await reportService.getAiExecutiveInsights(timeFilter);
+            if (res?.success) {
+                setAiInsights(res);
+            } else {
+                setAiInsightsError(res?.message || 'Không thể chạy phân tích AI cho báo cáo.');
+            }
+        } finally {
+            setIsLoadingAiInsights(false);
+        }
+    };
 
     useEffect(() => {
         const params = new URLSearchParams(location.search || '');
@@ -487,6 +512,22 @@ export default function Analytics({ onNavigateToCustomer }) {
                         <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 pointer-events-none" />
                     </div>
 
+                    {/* Nút AI Cố vấn Điều hành */}
+                    <button
+                        type="button"
+                        onClick={handleRunAiInsights}
+                        disabled={isLoading || isLoadingAiInsights}
+                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white font-bold text-xs rounded-xl shadow-sm shadow-indigo-600/20 transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
+                        title="AI phân tích số liệu kinh doanh hiện tại & đề xuất chiến lược tăng doanh thu"
+                    >
+                        {isLoadingAiInsights ? (
+                            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        ) : (
+                            <Sparkles className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>{isLoadingAiInsights ? 'AI đang phân tích...' : 'AI Cố vấn'}</span>
+                    </button>
+
                     {/* Nút Làm mới */}
                     <AdminRefreshButton
                         onClick={() => loadReportData(true)}
@@ -546,6 +587,189 @@ export default function Analytics({ onNavigateToCustomer }) {
                     >
                         Thử lại
                     </button>
+                </div>
+            )}
+
+            {/* PANEL AI CỐ VẤN ĐIỀU HÀNH & ĐỀ XUẤT CHIẾN LƯỢC */}
+            {showAiInsightsPanel && (
+                <div className="bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 rounded-2xl border border-indigo-200/90 p-4 sm:p-5 shadow-sm space-y-4 print:hidden animate-in fade-in duration-200">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                                <Sparkles className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                                        AI Cố vấn Doanh thu &amp; Điều hành
+                                    </h2>
+                                    {aiInsights?.filter_label && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                            {aiInsights.filter_label}
+                                        </span>
+                                    )}
+                                    {aiInsights?.engine && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-violet-700 border border-violet-200">
+                                            {aiInsights.engine === 'gemini' ? 'Gemini AI' : 'Phân tích thông minh'}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Đọc trực tiếp số liệu doanh thu, công suất, hạng phòng &amp; khuyến mãi để gợi ý hành động thực chiến
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                            {aiInsights && !isLoadingAiInsights && (
+                                <div
+                                    className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 ${
+                                        aiInsights.health_score >= 80
+                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                            : aiInsights.health_score >= 60
+                                                ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                >
+                                    <span>Sức khỏe KD: {aiInsights.health_score}/100</span>
+                                    <span className="font-semibold opacity-80">• {aiInsights.health_label}</span>
+                                </div>
+                            )}
+                            <button
+                                type="button"
+                                onClick={handleRunAiInsights}
+                                disabled={isLoadingAiInsights}
+                                className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Chạy lại phân tích theo kỳ đang chọn"
+                            >
+                                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAiInsights ? 'animate-spin' : ''}`} />
+                                <span>Phân tích lại</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowAiInsightsPanel(false)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/80 cursor-pointer"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+
+                    {isLoadingAiInsights ? (
+                        <div className="py-6 flex items-center justify-center gap-2.5 text-xs font-semibold text-indigo-700">
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>AI đang tổng hợp số liệu kỳ "{reportData?.filter_label || timeFilter}" và xây dựng đề xuất điều hành...</span>
+                        </div>
+                    ) : aiInsightsError ? (
+                        <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold flex items-center gap-2">
+                            <AlertTriangle className="w-4 h-4 shrink-0" />
+                            <span>{aiInsightsError}</span>
+                        </div>
+                    ) : aiInsights ? (
+                        <div className="space-y-4">
+                            {aiInsights.filter && aiInsights.filter !== timeFilter && (
+                                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-center justify-between gap-2">
+                                    <span>
+                                        Bản phân tích hiện tại đang của kỳ <strong>{aiInsights.filter_label}</strong>. Bấm <strong>Phân tích lại</strong> để cập nhật theo kỳ mới chọn.
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleRunAiInsights}
+                                        className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                                    >
+                                        Cập nhật ngay
+                                    </button>
+                                </div>
+                            )}
+
+                            <p className="text-xs sm:text-[13px] text-slate-800 leading-relaxed bg-white p-3.5 rounded-xl border border-indigo-100 shadow-2xs">
+                                {aiInsights.executive_summary}
+                            </p>
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                <div className="bg-white/95 rounded-xl border border-emerald-200/80 p-3.5 space-y-2">
+                                    <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                        <span>Phát hiện nổi bật từ số liệu</span>
+                                    </div>
+                                    <ul className="space-y-1.5 text-xs text-slate-700">
+                                        {(aiInsights.key_findings || []).map((f, idx) => (
+                                            <li key={idx} className="flex items-start gap-2">
+                                                <span className="text-emerald-600 font-black mt-0.5">•</span>
+                                                <span>{f}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+
+                                <div className="bg-white/95 rounded-xl border border-amber-200/80 p-3.5 space-y-2">
+                                    <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                                        <AlertTriangle className="w-4 h-4 text-amber-600" />
+                                        <span>Điểm cần lưu ý / Rủi ro</span>
+                                    </div>
+                                    <ul className="space-y-1.5 text-xs text-slate-700">
+                                        {(aiInsights.risks || []).map((r, idx) => (
+                                            <li key={idx} className="flex items-start gap-2">
+                                                <span className="text-amber-600 font-black mt-0.5">•</span>
+                                                <span>{r}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </div>
+
+                            {aiInsights.action_recommendations?.length > 0 && (
+                                <div className="space-y-2">
+                                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Target className="w-4 h-4 text-indigo-600" />
+                                        <span>Đề xuất hành động ưu tiên</span>
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                        {aiInsights.action_recommendations.map((rec, idx) => {
+                                            const prioBadge =
+                                                rec.priority === 'high'
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    : rec.priority === 'low'
+                                                        ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                                        : 'bg-amber-50 text-amber-700 border-amber-200';
+                                            const prioLabel =
+                                                rec.priority === 'high'
+                                                    ? 'Ưu tiên cao'
+                                                    : rec.priority === 'low'
+                                                        ? 'Nên làm'
+                                                        : 'Trung bình';
+                                            return (
+                                                <div
+                                                    key={idx}
+                                                    className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex flex-col justify-between gap-2 shadow-2xs"
+                                                >
+                                                    <div className="space-y-1.5">
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${prioBadge}`}>
+                                                                {prioLabel}
+                                                            </span>
+                                                        </div>
+                                                        <h4 className="text-xs font-bold text-slate-900 leading-snug">
+                                                            {rec.title}
+                                                        </h4>
+                                                        <p className="text-[11.5px] text-slate-600 leading-relaxed">
+                                                            {rec.detail}
+                                                        </p>
+                                                    </div>
+                                                    {rec.expected_impact && (
+                                                        <div className="pt-2 border-t border-slate-100 text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
+                                                            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                                                            <span>{rec.expected_impact}</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    ) : null}
                 </div>
             )}
 
