@@ -87,8 +87,15 @@ export const BOOKING_STATUSES = {
         key: 'checked_out',
         label: 'Đã trả phòng',
         shortLabel: 'Đã trả phòng',
-        badgeClass: 'bg-purple-50 text-purple-800 border-purple-300 font-semibold',
-        indicatorColor: 'bg-purple-500',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold',
+        indicatorColor: 'bg-emerald-500',
+    },
+    completed: {
+        key: 'completed',
+        label: 'Hoàn tất',
+        shortLabel: 'Hoàn tất',
+        badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold',
+        indicatorColor: 'bg-emerald-500',
     },
     cancelled: {
         key: 'cancelled',

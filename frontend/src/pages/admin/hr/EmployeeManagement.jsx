@@ -6,10 +6,8 @@ import {
     Crown,
     Briefcase,
     ShieldCheck,
-    Plus,
     Search,
     RotateCcw,
-    Filter,
     Pencil,
     Lock,
     Unlock,
@@ -20,10 +18,8 @@ import {
     Loader2,
     Mail,
     Phone,
-    Shield,
-    User,
-    KeyRound,
-    Sparkles
+    Eye,
+    EyeOff
 } from 'lucide-react';
 import adminUserService from '../../../services/adminUserService';
 import RoleMatrixModal from '../../../components/admin/modals/shared/RoleMatrixModal';
@@ -98,6 +94,8 @@ export default function EmployeeManagement() {
     const [shiftFilter, setShiftFilter] = useState('all');
     const [statusFilter, setStatusFilter] = useState('all');
     const [sortBy, setSortBy] = useState('hierarchy'); // 'hierarchy' | 'newest' | 'name' | 'salary_desc'
+    const [showSalary, setShowSalary] = useState(true);
+    const hasMountedSearchRef = useRef(false);
 
     // Modals
     const [isRoleMatrixOpen, setIsRoleMatrixOpen] = useState(false);
@@ -186,6 +184,19 @@ export default function EmployeeManagement() {
         setCurrentPage(1);
         fetchEmployees(1);
     }, [roleFilter, departmentFilter, shiftFilter, statusFilter, sortBy]);
+
+    // Tự động tìm kiếm sau 300ms khi gõ (tránh gọi trùng khi mới mount)
+    useEffect(() => {
+        if (!hasMountedSearchRef.current) {
+            hasMountedSearchRef.current = true;
+            return;
+        }
+        const timer = setTimeout(() => {
+            setCurrentPage(1);
+            fetchEmployees(1);
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
 
     // Xử lý chuyển trang
     const handlePageChange = (newPage) => {
@@ -747,16 +758,23 @@ export default function EmployeeManagement() {
         }
     };
 
-    // Helper format tiền tệ
+    // Helper format tiền tệ thống nhất đơn vị "đ"
     const formatCurrency = (amount) => {
         if (!amount && amount !== 0) return '—';
-        return Number(amount).toLocaleString('vi-VN') + ' ₫';
+        return Number(amount).toLocaleString('vi-VN') + ' đ';
     };
 
-    // Helper badge vai trò
+    // Lược bỏ phần chú thích tiếng Anh thừa trong ngoặc đơn ở cuối (vd: "(System Admin)", "(Owner)")
+    const stripEnglishParenthetical = (text) => {
+        if (!text) return '';
+        return text.replace(/\s*\([A-Za-z0-9\s/&.-]+\)\s*$/, '').trim() || text;
+    };
+
+    // Helper badge vai trò (thuần Việt gọn gàng, kèm tooltip tên đầy đủ)
     const getRoleBadge = (roleCode) => {
         const roleObj = roles.find((r) => r.code === roleCode || r.role === roleCode);
-        const name = roleObj ? (roleObj.name || roleObj.title || roleCode) : roleCode;
+        const fullName = roleObj ? (roleObj.name || roleObj.title || roleCode) : roleCode;
+        const shortName = stripEnglishParenthetical(fullName);
         const color = roleObj ? (roleObj.color || roleObj.badge_color || 'slate') : 'slate';
 
         const styleMap = {
@@ -771,9 +789,12 @@ export default function EmployeeManagement() {
         };
 
         return (
-            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${styleMap[color] || styleMap.slate}`}>
+            <span
+                title={fullName}
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${styleMap[color] || styleMap.slate}`}
+            >
                 <span className="w-1.5 h-1.5 rounded-full bg-current shrink-0"></span>
-                <span>{name}</span>
+                <span>{shortName}</span>
             </span>
         );
     };
@@ -800,10 +821,10 @@ export default function EmployeeManagement() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
-                        Quản Lý Nhân Sự & Phân Quyền Vai Trò
+                        Quản Lý Nhân Sự &amp; Phân Quyền Vai Trò
                     </h1>
                     <p className="text-xs text-slate-500 mt-0.5">
-                        Quản lý đầy đủ chức năng thêm, sửa, xóa, phân quyền chi tiết, chọn phòng ban, chức danh và ca làm việc tại Khách Sạn TA Đà Nẵng.
+                        Quản lý hồ sơ nhân sự, cơ cấu phòng ban, lịch ca làm việc và phân quyền truy cập hệ thống.
                     </p>
                 </div>
 
@@ -817,9 +838,9 @@ export default function EmployeeManagement() {
                         <button
                             type="button"
                             onClick={() => setIsRoleMatrixOpen(true)}
-                            className="h-9 px-3.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                            className="h-9 px-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 text-xs font-bold rounded-xl shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                         >
-                            <ShieldCheck className="w-4 h-4 text-indigo-400 shrink-0" />
+                            <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
                             <span>Ma Trận Phân Quyền</span>
                         </button>
                     )}
@@ -912,119 +933,105 @@ export default function EmployeeManagement() {
                 </div>
             </div>
 
-            {/* Bộ Lọc & Tìm Kiếm Đa Tiêu Chí */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-                <form onSubmit={handleSearchSubmit} className="space-y-3">
-                    <div className="flex flex-col lg:flex-row items-center gap-3">
-                        {/* Search Input */}
-                        <div className="relative flex-1 w-full min-w-[240px]">
-                            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                            <input
-                                type="text"
-                                placeholder="Tìm kiếm theo Tên, Mã NV, Email, SĐT, Chức danh..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-10 pr-9 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-                            />
-                            {searchTerm && (
-                                <button
-                                    type="button"
-                                    onClick={() => setSearchTerm('')}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                                >
-                                    <X className="w-3.5 h-3.5" />
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Lọc theo Vai trò */}
-                        <div className="w-full lg:w-48">
-                            <select
-                                value={roleFilter}
-                                onChange={(e) => setRoleFilter(e.target.value)}
-                                className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-blue-600 transition"
+            {/* Bộ Lọc & Tìm Kiếm Đa Tiêu Chí (1 hàng gọn gàng, tự động lọc tức thì) */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+                <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
+                    {/* Search Input */}
+                    <div className="relative flex-1 min-w-[240px]">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            type="text"
+                            placeholder="Tìm kiếm theo Tên, Mã NV, Email..."
+                            value={searchTerm}
+                            onChange={(e) => setSearchTerm(e.target.value)}
+                            className="w-full h-9 pl-8 pr-8 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 focus:bg-white transition"
+                        />
+                        {searchTerm && (
+                            <button
+                                type="button"
+                                onClick={() => setSearchTerm('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                                title="Xóa từ khóa tìm kiếm"
                             >
-                                <option value="all">Tất cả vai trò ({roles.length})</option>
-                                {roles.map((r) => {
-                                    const roleCode = r.code || r.role;
-                                    const roleName = r.name || r.title || roleCode;
-                                    return (
-                                        <option key={roleCode} value={roleCode}>
-                                            {roleName}
-                                        </option>
-                                    );
-                                })}
-                            </select>
-                        </div>
-
-                        {/* Lọc theo Phòng ban */}
-                        <div className="w-full lg:w-56">
-                            <select
-                                value={departmentFilter}
-                                onChange={(e) => setDepartmentFilter(e.target.value)}
-                                className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-blue-600 transition"
-                            >
-                                <option value="all">Tất cả phòng ban ({HOTEL_DEPARTMENTS.length})</option>
-                                {HOTEL_DEPARTMENTS.map((dept) => (
-                                    <option key={dept.name} value={dept.name}>
-                                        {dept.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Lọc theo Ca làm việc */}
-                        <div className="w-full lg:w-48">
-                            <select
-                                value={shiftFilter}
-                                onChange={(e) => setShiftFilter(e.target.value)}
-                                className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-blue-600 transition"
-                            >
-                                <option value="all">Mọi ca làm việc</option>
-                                {HOTEL_SHIFTS.map((s) => (
-                                    <option key={s} value={s}>
-                                        {s.split('(')[0].trim()}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-
-                        {/* Lọc theo Trạng thái */}
-                        <div className="w-full lg:w-36">
-                            <select
-                                value={statusFilter}
-                                onChange={(e) => setStatusFilter(e.target.value)}
-                                className="w-full py-2.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-blue-600 transition"
-                            >
-                                <option value="all">Mọi trạng thái</option>
-                                <option value="true">Đang hoạt động</option>
-                                <option value="false">Tạm khóa</option>
-                            </select>
-                        </div>
-
-                        <button
-                            type="submit"
-                            className="w-full lg:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-xs transition shrink-0 cursor-pointer flex items-center justify-center gap-1.5 active:scale-95"
-                        >
-                            <Filter className="w-3.5 h-3.5" />
-                            <span>Lọc dữ liệu</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSearchTerm('');
-                                setRoleFilter('all');
-                                setDepartmentFilter('all');
-                                setShiftFilter('all');
-                                setStatusFilter('all');
-                                setCurrentPage(1);
-                            }}
-                            className="w-full lg:w-auto px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition shrink-0 cursor-pointer flex items-center justify-center"
-                            title="Đặt lại bộ lọc"
-                        >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                        </button>
+                                <X className="w-3.5 h-3.5" />
+                            </button>
+                        )}
                     </div>
+
+                    {/* Lọc theo Vai trò */}
+                    <select
+                        value={roleFilter}
+                        onChange={(e) => setRoleFilter(e.target.value)}
+                        className="h-9 w-full sm:w-auto lg:w-[155px] px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 transition cursor-pointer"
+                    >
+                        <option value="all">Tất cả vai trò ({roles.length})</option>
+                        {roles.map((r) => {
+                            const roleCode = r.code || r.role;
+                            const roleName = stripEnglishParenthetical(r.name || r.title || roleCode);
+                            return (
+                                <option key={roleCode} value={roleCode}>
+                                    {roleName}
+                                </option>
+                            );
+                        })}
+                    </select>
+
+                    {/* Lọc theo Phòng ban */}
+                    <select
+                        value={departmentFilter}
+                        onChange={(e) => setDepartmentFilter(e.target.value)}
+                        className="h-9 w-full sm:w-auto lg:w-[175px] px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 transition cursor-pointer"
+                    >
+                        <option value="all">Tất cả phòng ban ({HOTEL_DEPARTMENTS.length})</option>
+                        {HOTEL_DEPARTMENTS.map((dept) => (
+                            <option key={dept.name} value={dept.name}>
+                                {dept.name}
+                            </option>
+                        ))}
+                    </select>
+
+                    {/* Lọc theo Ca làm việc */}
+                    <select
+                        value={shiftFilter}
+                        onChange={(e) => setShiftFilter(e.target.value)}
+                        className="h-9 w-full sm:w-auto lg:w-[140px] px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 transition cursor-pointer"
+                    >
+                        <option value="all">Mọi ca làm việc</option>
+                        {HOTEL_SHIFTS.map((s) => (
+                            <option key={s} value={s}>
+                                {s.split('(')[0].trim()}
+                            </option>
+                        ))}
+                    </select>
+
+                    {/* Lọc theo Trạng thái */}
+                    <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value)}
+                        className="h-9 w-full sm:w-auto lg:w-[130px] px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:border-blue-500 transition cursor-pointer"
+                    >
+                        <option value="all">Mọi trạng thái</option>
+                        <option value="true">Đang hoạt động</option>
+                        <option value="false">Tạm khóa</option>
+                    </select>
+
+                    {/* Đặt lại bộ lọc */}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSearchTerm('');
+                            setRoleFilter('all');
+                            setDepartmentFilter('all');
+                            setShiftFilter('all');
+                            setStatusFilter('all');
+                            setCurrentPage(1);
+                        }}
+                        className="h-9 w-9 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg transition shrink-0 cursor-pointer inline-flex items-center justify-center"
+                        title="Đặt lại bộ lọc"
+                        aria-label="Đặt lại bộ lọc"
+                    >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
                 </form>
             </div>
 
@@ -1061,10 +1068,27 @@ export default function EmployeeManagement() {
                     <table className="w-full text-left border-collapse text-xs">
                         <thead>
                             <tr className="bg-slate-50 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                                <th className="py-2.5 px-3">NHÂN VIÊN & MÃ NV</th>
-                                <th className="py-2.5 px-3">VAI TRÒ (RBAC)</th>
-                                <th className="py-2.5 px-3">PHÒNG BAN & CHỨC DANH</th>
-                                <th className="py-2.5 px-3">CA LÀM VIỆC & LƯƠNG</th>
+                                <th className="py-2.5 px-3">NHÂN VIÊN &amp; MÃ NV</th>
+                                <th className="py-2.5 px-3 whitespace-nowrap">VAI TRÒ (RBAC)</th>
+                                <th className="py-2.5 px-3 min-w-[205px]">PHÒNG BAN &amp; CHỨC DANH</th>
+                                <th className="py-2.5 px-3 whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1.5">
+                                        <span>CA LÀM VIỆC &amp; LƯƠNG</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowSalary((prev) => !prev)}
+                                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                                            title={showSalary ? 'Ẩn mức lương' : 'Hiện mức lương'}
+                                            aria-label="Ẩn / Hiện mức lương"
+                                        >
+                                            {showSalary ? (
+                                                <Eye className="w-3.5 h-3.5" />
+                                            ) : (
+                                                <EyeOff className="w-3.5 h-3.5" />
+                                            )}
+                                        </button>
+                                    </div>
+                                </th>
                                 <th className="py-2.5 px-3 whitespace-nowrap">TRẠNG THÁI</th>
                                 <th className="py-2.5 px-3 text-right whitespace-nowrap">THAO TÁC</th>
                             </tr>
@@ -1125,17 +1149,23 @@ export default function EmployeeManagement() {
                                         </td>
 
                                         {/* Department & Position */}
-                                        <td className="py-2 px-3 max-w-[200px]">
-                                            <div className="font-semibold text-slate-800 truncate" title={emp.employee_profile?.position}>
-                                                {emp.employee_profile?.position || 'Nhân viên'}
+                                        <td className="py-2.5 px-3 min-w-[205px] max-w-[250px]">
+                                            <div
+                                                className="font-semibold text-slate-800 truncate"
+                                                title={emp.employee_profile?.position || 'Nhân viên'}
+                                            >
+                                                {stripEnglishParenthetical(emp.employee_profile?.position || 'Nhân viên')}
                                             </div>
-                                            <div className="text-[10.5px] text-slate-500 truncate">
+                                            <div
+                                                className="text-[11px] text-slate-500 truncate mt-0.5"
+                                                title={emp.employee_profile?.department || 'Chưa xếp phòng ban'}
+                                            >
                                                 {emp.employee_profile?.department || 'Chưa xếp phòng ban'}
                                             </div>
                                         </td>
 
                                         {/* Shift & Salary */}
-                                        <td className="py-2 px-3 whitespace-nowrap">
+                                        <td className="py-2.5 px-3 whitespace-nowrap">
                                             <div className="text-slate-700 font-medium text-[11.5px]">
                                                 {(emp.employee_profile?.shift || 'Chưa xếp ca').split('(')[0].trim()}
                                             </div>
@@ -1144,15 +1174,19 @@ export default function EmployeeManagement() {
                                                     <Lock className="w-2.5 h-2.5 shrink-0" />
                                                     <span>Bảo mật</span>
                                                 </span>
-                                            ) : (
-                                                <div className="text-[11px] font-bold text-emerald-600 tabular-nums">
+                                            ) : showSalary ? (
+                                                <div className="text-[11.5px] font-semibold text-slate-900 tabular-nums mt-0.5">
                                                     {formatCurrency(emp.employee_profile?.base_salary || emp.employee_profile?.salary_base)}
+                                                </div>
+                                            ) : (
+                                                <div className="text-[11.5px] font-semibold text-slate-400 tracking-wider tabular-nums select-none mt-0.5">
+                                                    •••••••• đ
                                                 </div>
                                             )}
                                         </td>
 
                                         {/* Status */}
-                                        <td className="py-2 px-3 whitespace-nowrap">
+                                        <td className="py-2.5 px-3 whitespace-nowrap">
                                             {emp.is_active ? (
                                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0"></span>
@@ -1166,8 +1200,8 @@ export default function EmployeeManagement() {
                                             )}
                                         </td>
 
-                                        {/* Actions Compact */}
-                                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                                        {/* Actions Compact (Neutral Gray + Semantic Hover) */}
+                                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
                                             <div className="flex items-center justify-end gap-1">
                                                 {isSelfRow(emp) ? (
                                                     <>
@@ -1179,54 +1213,78 @@ export default function EmployeeManagement() {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOpenEdit(emp)}
-                                                                className="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center transition cursor-pointer"
+                                                                className="w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 flex items-center justify-center transition cursor-pointer"
                                                                 title="Chỉnh sửa hồ sơ cá nhân"
+                                                                aria-label="Chỉnh sửa hồ sơ cá nhân"
                                                             >
                                                                 <Pencil className="w-3.5 h-3.5" />
                                                             </button>
                                                         )}
                                                     </>
                                                 ) : isRestrictedForManager(emp) ? (
-                                                    emp.role === 'admin' ? (
-                                                        <span className="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 text-[10px] font-bold border border-purple-200 inline-flex items-center gap-1">
-                                                            <ShieldCheck className="w-3 h-3" />
-                                                            <span>Admin</span>
-                                                        </span>
-                                                    ) : (
-                                                        <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-200 inline-flex items-center gap-1">
-                                                            <Lock className="w-3 h-3" />
-                                                            <span>Chỉ xem</span>
-                                                        </span>
-                                                    )
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenDetail(emp)}
+                                                            className="w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 flex items-center justify-center transition cursor-pointer"
+                                                            title="Xem chi tiết hồ sơ"
+                                                            aria-label="Xem chi tiết hồ sơ"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        {emp.role === 'admin' ? (
+                                                            <span className="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 text-[10px] font-bold border border-purple-200 inline-flex items-center gap-1">
+                                                                <ShieldCheck className="w-3 h-3" />
+                                                                <span>Admin</span>
+                                                            </span>
+                                                        ) : (
+                                                            <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-200 inline-flex items-center gap-1">
+                                                                <Lock className="w-3 h-3" />
+                                                                <span>Chỉ xem</span>
+                                                            </span>
+                                                        )}
+                                                    </>
                                                 ) : (
                                                     <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenDetail(emp)}
+                                                            className="w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 flex items-center justify-center transition cursor-pointer"
+                                                            title="Xem chi tiết"
+                                                            aria-label="Xem chi tiết hồ sơ"
+                                                        >
+                                                            <Eye className="w-3.5 h-3.5" />
+                                                        </button>
                                                         {canUpdateEmployee && (
                                                             <>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleOpenAssignRole(emp)}
-                                                                    className="w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center justify-center transition cursor-pointer"
+                                                                    className="w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-indigo-600 hover:bg-indigo-50 hover:border-indigo-200 flex items-center justify-center transition cursor-pointer"
                                                                     title="Phân quyền vai trò (RBAC)"
+                                                                    aria-label="Phân quyền vai trò"
                                                                 >
                                                                     <ShieldCheck className="w-3.5 h-3.5" />
                                                                 </button>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleOpenEdit(emp)}
-                                                                    className="w-7 h-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 flex items-center justify-center transition cursor-pointer"
-                                                                    title="Chỉnh sửa hồ sơ"
+                                                                    className="w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 flex items-center justify-center transition cursor-pointer"
+                                                                    title="Chỉnh sửa"
+                                                                    aria-label="Chỉnh sửa hồ sơ"
                                                                 >
                                                                     <Pencil className="w-3.5 h-3.5" />
                                                                 </button>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => handleToggleStatus(emp)}
-                                                                    className={`w-7 h-7 rounded-lg flex items-center justify-center transition cursor-pointer ${
+                                                                    className={`w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 flex items-center justify-center transition cursor-pointer ${
                                                                         emp.is_active
-                                                                            ? 'bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-700'
-                                                                            : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                                                                            ? 'hover:text-amber-600 hover:bg-amber-50 hover:border-amber-200'
+                                                                            : 'hover:text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200'
                                                                     }`}
                                                                     title={emp.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
+                                                                    aria-label={emp.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}
                                                                 >
                                                                     {emp.is_active ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                                                                 </button>
@@ -1236,8 +1294,9 @@ export default function EmployeeManagement() {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOpenDelete(emp)}
-                                                                className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 flex items-center justify-center transition cursor-pointer"
-                                                                title="Xóa tài khoản nhân viên"
+                                                                className="w-7 h-7 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 flex items-center justify-center transition cursor-pointer"
+                                                                title="Xóa tài khoản"
+                                                                aria-label="Xóa tài khoản nhân viên"
                                                             >
                                                                 <Trash2 className="w-3.5 h-3.5" />
                                                             </button>
@@ -1314,15 +1373,25 @@ export default function EmployeeManagement() {
                                 <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                                     <div>
                                         <span className="text-slate-400 text-[10px] block uppercase font-semibold">Chức danh / Khối</span>
-                                        <strong className="text-slate-800 text-xs block truncate">
-                                            {emp.employee_profile?.position || 'Nhân viên'}
+                                        <strong className="text-slate-800 text-xs block truncate" title={emp.employee_profile?.position || 'Nhân viên'}>
+                                            {stripEnglishParenthetical(emp.employee_profile?.position || 'Nhân viên')}
                                         </strong>
                                         <span className="text-slate-500 text-[11px] block truncate">
                                             {emp.employee_profile?.department || 'Chưa xếp phòng'}
                                         </span>
                                     </div>
                                     <div>
-                                        <span className="text-slate-400 text-[10px] block uppercase font-semibold">Ca trực & Lương</span>
+                                        <div className="flex items-center justify-between gap-1">
+                                            <span className="text-slate-400 text-[10px] uppercase font-semibold">Ca trực &amp; Lương</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowSalary((prev) => !prev)}
+                                                className="text-slate-400 hover:text-blue-600 p-0.5 cursor-pointer"
+                                                title={showSalary ? 'Ẩn mức lương' : 'Hiện mức lương'}
+                                            >
+                                                {showSalary ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                                            </button>
+                                        </div>
                                         <span className="text-slate-800 font-medium text-xs block truncate">
                                             {emp.employee_profile?.shift || 'Chưa xếp ca'}
                                         </span>
@@ -1331,9 +1400,13 @@ export default function EmployeeManagement() {
                                                 <Lock className="w-2.5 h-2.5 shrink-0" />
                                                 <span>Bảo mật</span>
                                             </span>
+                                        ) : showSalary ? (
+                                            <span className="font-semibold text-slate-900 text-[11.5px] block tabular-nums">
+                                                {formatCurrency(emp.employee_profile?.base_salary || emp.employee_profile?.salary_base)}
+                                            </span>
                                         ) : (
-                                            <span className="font-mono font-bold text-emerald-600 text-[11px] block">
-                                                {formatCurrency(emp.employee_profile?.base_salary)}
+                                            <span className="font-semibold text-slate-400 text-[11.5px] tracking-wider block select-none">
+                                                •••••••• đ
                                             </span>
                                         )}
                                     </div>

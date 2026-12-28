@@ -318,7 +318,7 @@ def write_audit_log_to_jsonl(log_obj):
         if user:
             first = getattr(user, 'first_name', '') or ''
             last = getattr(user, 'last_name', '') or ''
-            full_name = f"{last} {first}".strip() or user.username
+            full_name = f"{first} {last}".strip() or user.username
             role = (getattr(user, 'role', '') or 'STAFF').upper()
 
         if getattr(log_obj, 'created_at', None):

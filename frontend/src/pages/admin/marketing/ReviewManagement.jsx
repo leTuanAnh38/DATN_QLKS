@@ -240,6 +240,34 @@ export default function ReviewManagement() {
         }
     };
 
+    // Bật/tắt khung AI tổng hợp đánh giá từ nút trên Header
+    const handleToggleAiSummary = () => {
+        if (showAiSummaryPanel) {
+            setShowAiSummaryPanel(false);
+            return;
+        }
+        if (aiSummary) {
+            setShowAiSummaryPanel(true);
+        } else {
+            handleLoadAiSummary(false);
+        }
+    };
+
+    // Nhãn mức độ hài lòng thuần nghĩa theo điểm trung bình
+    const avgRatingMeta = useMemo(() => {
+        if (stats.total === 0) {
+            return { label: 'Chưa có đánh giá', className: 'text-slate-400 font-medium' };
+        }
+        const score = Number(stats.avgRating) || 0;
+        if (score >= 4.5) {
+            return { label: 'Đánh giá xuất sắc', className: 'text-emerald-600 font-semibold' };
+        }
+        if (score >= 4.0) {
+            return { label: 'Đánh giá tốt', className: 'text-blue-600 font-semibold' };
+        }
+        return { label: 'Cần cải thiện', className: 'text-amber-600 font-semibold' };
+    }, [stats.total, stats.avgRating]);
+
     // Lưu phản hồi (PATCH /api/reviews/{id}/reply/)
     const handleSaveReply = async (reviewId) => {
         if (!replyDraft.trim()) {
@@ -385,129 +413,41 @@ export default function ReviewManagement() {
 
                     <button
                         type="button"
-                        onClick={() => handleLoadAiSummary(Boolean(aiSummary))}
+                        onClick={handleToggleAiSummary}
                         disabled={isLoadingAiSummary || reviews.length === 0}
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 font-bold text-xs rounded-xl shadow-2xs transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
-                        title="AI tổng hợp điểm khen & góp ý cần khắc phục từ tất cả đánh giá"
+                        aria-pressed={showAiSummaryPanel}
+                        className={`h-9 inline-flex items-center justify-center gap-1.5 px-3.5 font-bold text-xs rounded-xl shadow-2xs transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap border ${
+                            showAiSummaryPanel
+                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
+                                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200/90'
+                        }`}
+                        title={
+                            showAiSummaryPanel
+                                ? 'Ẩn khung phân tích cảm xúc AI'
+                                : 'AI tổng hợp điểm khen & góp ý cần khắc phục từ tất cả đánh giá'
+                        }
                     >
                         {isLoadingAiSummary ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
-                            <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                            <Sparkles
+                                className={`w-3.5 h-3.5 ${
+                                    showAiSummaryPanel ? 'text-white' : 'text-indigo-600'
+                                }`}
+                            />
                         )}
-                        <span>{isLoadingAiSummary ? 'AI đang phân tích...' : 'AI Tổng hợp Đánh giá'}</span>
+                        <span>
+                            {isLoadingAiSummary
+                                ? 'AI đang phân tích...'
+                                : showAiSummaryPanel
+                                    ? 'Ẩn phân tích AI'
+                                    : 'AI Tổng hợp Đánh giá'}
+                        </span>
                     </button>
                 </div>
             </div>
 
-            {/* PANEL AI TỔNG HỢP ĐIỂM KHEN / ĐIỂM CẦN CẢI THIỆN */}
-            {showAiSummaryPanel && (
-                <div className="bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/70 rounded-2xl border border-indigo-200/80 p-4 shadow-xs space-y-3 animate-in fade-in duration-200">
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                                <Sparkles className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <h3 className="text-sm font-bold text-slate-900">
-                                        AI Phân tích Cảm xúc &amp; Trải nghiệm Khách hàng
-                                    </h3>
-                                    {aiSummary?.sentiment_label && (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                            {aiSummary.sentiment_label} • {aiSummary.average_rating}/5
-                                        </span>
-                                    )}
-                                    {aiSummary?.engine && (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-indigo-700 border border-indigo-200">
-                                            {aiSummary.engine === 'gemini' ? 'Gemini AI' : 'Phân tích nhanh'}
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-xs text-slate-600 mt-0.5">
-                                    {aiSummary?.headline || 'Đang tổng hợp dữ liệu từ toàn bộ đánh giá thực tế...'}
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => handleLoadAiSummary(true)}
-                                disabled={isLoadingAiSummary}
-                                className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                title="Chạy lại phân tích AI mới nhất"
-                            >
-                                <RotateCw className={`w-3 h-3 ${isLoadingAiSummary ? 'animate-spin' : ''}`} />
-                                <span>Cập nhật</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowAiSummaryPanel(false)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/80 cursor-pointer"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
-                        </div>
-                    </div>
-
-                    {isLoadingAiSummary ? (
-                        <div className="py-5 flex items-center justify-center gap-2 text-xs font-semibold text-indigo-700">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>AI đang đọc và tổng hợp điểm mạnh / điểm cần cải thiện...</span>
-                        </div>
-                    ) : aiSummary ? (
-                        <div className="space-y-3">
-                            <p className="text-xs text-slate-700 leading-relaxed bg-white/90 p-3 rounded-xl border border-slate-200/70">
-                                {aiSummary.summary}
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3 space-y-1.5">
-                                    <div className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
-                                        <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>Điểm khách khen nổi bật</span>
-                                    </div>
-                                    {aiSummary.highlights?.length > 0 ? (
-                                        <ul className="space-y-1 text-xs text-emerald-950">
-                                            {aiSummary.highlights.map((item, idx) => (
-                                                <li key={idx} className="flex items-start gap-1.5">
-                                                    <span className="text-emerald-600 font-bold">•</span>
-                                                    <span>{item}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="text-xs text-slate-500 italic">Chưa đủ dữ liệu nhận xét.</p>
-                                    )}
-                                </div>
-
-                                <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-3 space-y-1.5">
-                                    <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
-                                        <Wrench className="w-3.5 h-3.5 text-amber-600" />
-                                        <span>Điểm cần cải thiện / Lưu ý</span>
-                                    </div>
-                                    {aiSummary.improvements?.length > 0 ? (
-                                        <ul className="space-y-1 text-xs text-amber-950">
-                                            {aiSummary.improvements.map((item, idx) => (
-                                                <li key={idx} className="flex items-start gap-1.5">
-                                                    <span className="text-amber-600 font-bold">•</span>
-                                                    <span>{item}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="text-xs text-emerald-700 font-medium">
-                                            Chưa ghi nhận điểm phàn nàn nổi bật nào — tiếp tục duy trì phong độ!
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    ) : null}
-                </div>
-            )}
-
-            {/* 4 THẺ CHỈ SỐ KPI COMPACT */}
+            {/* 4 THẺ CHỈ SỐ KPI COMPACT (CỐ ĐỊNH NGAY DƯỚI HEADER) */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-2xs flex items-center justify-between">
                     <div>
@@ -527,7 +467,9 @@ export default function ReviewManagement() {
                             <span>{stats.avgRating}</span>
                             <span className="text-xs text-slate-400 font-normal">/ 5.0</span>
                         </div>
-                        <span className="text-[11px] text-emerald-600 font-semibold">Chất lượng 5 sao</span>
+                        <span className={`text-[11px] ${avgRatingMeta.className}`}>
+                            {avgRatingMeta.label}
+                        </span>
                     </div>
                     <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
                         <Star className="w-4 h-4 fill-amber-500 text-amber-500" />
@@ -563,10 +505,139 @@ export default function ReviewManagement() {
                 </div>
             </div>
 
-            {/* BỘ LỌC & TÌM KIẾM */}
-            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            {/* PANEL AI TỔNG HỢP ĐIỂM KHEN / ĐIỂM CẦN CẢI THIỆN (NẰM DƯỚI HÀNG KPI) */}
+            {showAiSummaryPanel && (
+                <div className="bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/70 rounded-2xl border border-indigo-200/80 p-4 shadow-xs space-y-2.5 animate-in fade-in duration-200">
+                    <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                <Sparkles className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                    <h3 className="text-sm font-bold text-slate-900">
+                                        AI Phân tích Cảm xúc &amp; Trải nghiệm Khách hàng
+                                    </h3>
+                                    {aiSummary?.sentiment_label && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                            {aiSummary.sentiment_label} • {aiSummary.average_rating}/5
+                                        </span>
+                                    )}
+                                    {aiSummary?.engine && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-indigo-700 border border-indigo-200">
+                                            {aiSummary.engine === 'gemini' ? 'Gemini AI' : 'Phân tích nhanh'}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-xs text-slate-600 mt-0.5">
+                                    {aiSummary?.headline || 'Đang tổng hợp dữ liệu từ toàn bộ đánh giá thực tế...'}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => handleLoadAiSummary(true)}
+                                disabled={isLoadingAiSummary}
+                                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                                title="Chạy lại phân tích AI mới nhất"
+                            >
+                                <RotateCw className={`w-3 h-3 ${isLoadingAiSummary ? 'animate-spin' : ''}`} />
+                                <span>Cập nhật</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setShowAiSummaryPanel(false)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/80 cursor-pointer"
+                                title="Đóng khung phân tích AI"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                    </div>
+
+                    {isLoadingAiSummary ? (
+                        <div className="py-4 flex items-center justify-center gap-2 text-xs font-semibold text-indigo-700">
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>AI đang đọc và tổng hợp điểm mạnh / điểm cần cải thiện...</span>
+                        </div>
+                    ) : aiSummary ? (
+                        <div className="space-y-2.5">
+                            <p className="text-xs text-slate-700 leading-relaxed bg-white/90 px-3 py-2.5 rounded-xl border border-slate-200/70">
+                                {aiSummary.summary}
+                            </p>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5 space-y-1">
+                                    <div className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
+                                        <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
+                                        <span>Điểm khách khen nổi bật</span>
+                                    </div>
+                                    {aiSummary.highlights?.length > 0 ? (
+                                        <ul className="space-y-1 text-xs text-emerald-950 leading-snug">
+                                            {aiSummary.highlights.map((item, idx) => (
+                                                <li key={idx} className="flex items-start gap-1.5">
+                                                    <span className="text-emerald-600 font-bold">•</span>
+                                                    <span>{item}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        <p className="text-xs text-slate-500 italic">Chưa đủ dữ liệu nhận xét.</p>
+                                    )}
+                                </div>
+
+                                <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-2.5 space-y-1">
+                                    <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
+                                        <Wrench className="w-3.5 h-3.5 text-amber-600" />
+                                        <span>Điểm cần cải thiện / Lưu ý</span>
+                                    </div>
+                                    {aiSummary.improvements?.length > 0 ? (
+                                        <ul className="space-y-1 text-xs text-amber-950 leading-snug">
+                                            {aiSummary.improvements.map((item, idx) => (
+                                                <li key={idx} className="flex items-start gap-1.5">
+                                                    <span className="text-amber-600 font-bold">•</span>
+                                                    <span>{item}</span>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    ) : (
+                                        <p className="text-xs text-emerald-700 font-medium">
+                                            Chưa ghi nhận điểm phàn nàn nổi bật nào — tiếp tục duy trì phong độ!
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    ) : null}
+                </div>
+            )}
+
+            {/* BỘ LỌC & TÌM KIẾM (Ô TÌM KIẾM BÊN TRÁI — BỘ LỌC BÊN PHẢI) */}
+            <div className="bg-white p-3 rounded-xl border border-slate-200 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+                <div className="relative flex-1 min-w-[230px] max-w-[320px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                        type="text"
+                        placeholder="Tìm khách, email, nội dung..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="w-full h-9 pl-8 pr-7 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition"
+                    />
+                    {searchTerm && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchTerm('')}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
+                            title="Xóa từ khóa tìm kiếm"
+                        >
+                            <X className="w-3.5 h-3.5" />
+                        </button>
+                    )}
+                </div>
+
                 <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs overflow-x-auto max-w-full scrollbar-none">
+                    <div className="h-9 flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs overflow-x-auto max-w-full scrollbar-none">
                         {[
                             { key: 'all', label: 'Tất cả' },
                             { key: 'visible', label: 'Hiển thị' },
@@ -576,7 +647,7 @@ export default function ReviewManagement() {
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setStatusFilter(tab.key)}
-                                className={`px-2.5 py-1 rounded-md font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                                className={`h-full px-2.5 rounded-md font-bold transition cursor-pointer whitespace-nowrap shrink-0 ${
                                     statusFilter === tab.key
                                         ? 'bg-white text-blue-600 shadow-xs'
                                         : 'text-slate-600 hover:text-slate-900'
@@ -590,7 +661,7 @@ export default function ReviewManagement() {
                     <select
                         value={ratingFilter}
                         onChange={(e) => setRatingFilter(e.target.value)}
-                        className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                        className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20 cursor-pointer"
                     >
                         <option value="all">Tất cả số sao</option>
                         <option value="5">5 sao (Xuất sắc)</option>
@@ -603,7 +674,7 @@ export default function ReviewManagement() {
                         <select
                             value={roomCategoryFilter}
                             onChange={(e) => setRoomCategoryFilter(e.target.value)}
-                            className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20 max-w-[180px]"
+                            className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-600/20 max-w-[175px] cursor-pointer"
                         >
                             <option value="all">Tất cả hạng phòng</option>
                             {roomCategoriesList.map((catName) => (
@@ -614,7 +685,7 @@ export default function ReviewManagement() {
                         </select>
                     )}
 
-                    <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5">
+                    <div className="h-9 flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5">
                         <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <select
                             value={sortBy}
@@ -629,26 +700,6 @@ export default function ReviewManagement() {
                         </select>
                     </div>
                 </div>
-
-                <div className="relative w-full md:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                        type="text"
-                        placeholder="Tìm khách, email, nội dung..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-                    />
-                    {searchTerm && (
-                        <button
-                            type="button"
-                            onClick={() => setSearchTerm('')}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs cursor-pointer"
-                        >
-                            <X className="w-3.5 h-3.5" />
-                        </button>
-                    )}
-                </div>
             </div>
 
             {/* BẢNG DỮ LIỆU COMPACT 6 CỘT (KHÔNG TRÀN NGANG) */}
@@ -657,12 +708,12 @@ export default function ReviewManagement() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                <th className="py-2.5 px-3">Khách hàng & Phòng</th>
-                                <th className="py-2.5 px-3">Điểm số</th>
-                                <th className="py-2.5 px-3">Nội dung & Phản hồi</th>
-                                <th className="py-2.5 px-3 whitespace-nowrap">Ngày gửi</th>
-                                <th className="py-2.5 px-3 whitespace-nowrap">Trạng thái</th>
-                                <th className="py-2.5 px-3 text-right whitespace-nowrap">Hành động</th>
+                                <th className="py-2.5 px-3 w-[23%] min-w-[230px]">Khách hàng & Phòng</th>
+                                <th className="py-2.5 px-3 w-[14%] whitespace-nowrap">Điểm số</th>
+                                <th className="py-2.5 px-3 w-[39%] min-w-[360px]">Nội dung & Phản hồi</th>
+                                <th className="py-2.5 px-3 w-[11%] whitespace-nowrap">Ngày gửi</th>
+                                <th className="py-2.5 px-3 w-[8%] whitespace-nowrap">Trạng thái</th>
+                                <th className="py-2.5 px-3 w-[5%] text-right whitespace-nowrap">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-xs">
@@ -700,39 +751,52 @@ export default function ReviewManagement() {
                                             key={review.id}
                                             className="group hover:bg-slate-50/60 transition-colors duration-150 align-top"
                                         >
-                                            {/* CỘT 1: KHÁCH HÀNG + LOẠI PHÒNG */}
-                                            <td className="py-2.5 px-3 max-w-[220px]">
-                                                <div className="flex items-start gap-2.5">
+                                            {/* CỘT 1: KHÁCH HÀNG + LOẠI PHÒNG (CỐ ĐỊNH 3 DÒNG ĐỒNG ĐỀU) */}
+                                            <td className="py-3 px-3 w-[23%] min-w-[230px] max-w-[260px]">
+                                                <div className="flex items-start gap-2.5 min-w-0">
                                                     <UserAvatar
                                                         avatar={review.guest_avatar}
                                                         name={review.guest_name}
                                                         size="sm"
                                                     />
-                                                    <div className="min-w-0">
-                                                        <strong className="block font-bold text-slate-900 text-[13px] leading-tight truncate">
+                                                    <div className="min-w-0 flex-1">
+                                                        <strong
+                                                            className="block font-semibold text-slate-900 text-[13px] leading-snug truncate"
+                                                            title={review.guest_name}
+                                                        >
                                                             {review.guest_name}
                                                         </strong>
-                                                        <span className="block text-blue-700 text-[11px] font-semibold mt-0.5 truncate">
+                                                        <span
+                                                            className="block text-xs text-slate-600 font-medium leading-snug truncate mt-0.5"
+                                                            title={review.room_category_name || 'Hạng phòng tiêu chuẩn'}
+                                                        >
                                                             {review.room_category_name || 'Hạng phòng tiêu chuẩn'}
                                                         </span>
-                                                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                                        <div className="flex items-center gap-1.5 min-w-0 mt-1 flex-nowrap">
                                                             {review.booking_code && (
-                                                                <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-mono font-semibold">
+                                                                <span className="shrink-0 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono font-semibold leading-none">
                                                                     #{review.booking_code}
                                                                 </span>
                                                             )}
-                                                            {review.guest_email && (
-                                                                <span className="text-slate-400 text-[10.5px] font-mono truncate max-w-[140px]" title={review.guest_email}>
+                                                            {review.guest_email ? (
+                                                                <span
+                                                                    className="min-w-0 flex-1 text-slate-400 text-[11px] font-mono truncate"
+                                                                    title={review.guest_email}
+                                                                >
                                                                     {review.guest_email}
                                                                 </span>
-                                                            )}
+                                                            ) : !review.booking_code ? (
+                                                                <span className="text-slate-400 text-[11px] italic truncate">
+                                                                    Chưa có email
+                                                                </span>
+                                                            ) : null}
                                                         </div>
                                                     </div>
                                                 </div>
                                             </td>
 
                                             {/* CỘT 2: ĐIỂM SỐ COMPACT */}
-                                            <td className="py-2.5 px-3 whitespace-nowrap">
+                                            <td className="py-3 px-3 whitespace-nowrap">
                                                 <div className="space-y-1">
                                                     <div>{renderStarIcons(review.overall_rating)}</div>
                                                     <div className="text-[10.5px] text-slate-500 bg-slate-50 px-2 py-1 rounded-lg border border-slate-100 leading-tight tabular-nums">
@@ -743,7 +807,7 @@ export default function ReviewManagement() {
                                             </td>
 
                                             {/* CỘT 3: NỘI DUNG & PHẢN HỒI */}
-                                            <td className="py-2.5 px-3 max-w-[360px]">
+                                            <td className="py-3 px-3 w-[39%] min-w-[360px]">
                                                 <div className="space-y-1.5">
                                                     <p className="text-[12.5px] text-slate-800 leading-relaxed font-normal">
                                                         {review.comment && review.comment.trim() ? (
@@ -883,12 +947,12 @@ export default function ReviewManagement() {
                                             </td>
 
                                             {/* CỘT 4: NGÀY GỬI */}
-                                            <td className="py-2.5 px-3 whitespace-nowrap text-slate-500 font-mono text-[11px] tabular-nums">
+                                            <td className="py-3 px-3 whitespace-nowrap text-slate-500 font-mono text-[11px] tabular-nums">
                                                 {formatDateTimeDisplay(review.created_at)}
                                             </td>
 
                                             {/* CỘT 5: TRẠNG THÁI */}
-                                            <td className="py-2.5 px-3 whitespace-nowrap">
+                                            <td className="py-3 px-3 whitespace-nowrap">
                                                 {review.is_visible ? (
                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -902,16 +966,16 @@ export default function ReviewManagement() {
                                                 )}
                                             </td>
 
-                                            {/* CỘT 6: HÀNH ĐỘNG */}
-                                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                                <div className="flex items-center justify-end gap-1">
+                                            {/* CỘT 6: THAO TÁC */}
+                                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                <div className="flex items-center justify-end gap-1.5">
                                                     <button
                                                         type="button"
                                                         onClick={() => handleToggleVisibility(review)}
-                                                        className={`w-7 h-7 rounded-lg border transition inline-flex items-center justify-center cursor-pointer ${
+                                                        className={`w-8 h-8 rounded-lg bg-white text-slate-400 border border-slate-200 transition inline-flex items-center justify-center cursor-pointer ${
                                                             review.is_visible
-                                                                ? 'text-amber-700 bg-amber-50 border-amber-200 hover:bg-amber-100'
-                                                                : 'text-emerald-700 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                                                                ? 'hover:text-amber-600 hover:bg-amber-50 hover:border-amber-200'
+                                                                : 'hover:text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200'
                                                         }`}
                                                         title={review.is_visible ? 'Ẩn đánh giá khỏi trang khách' : 'Hiển thị công khai'}
                                                     >
@@ -925,7 +989,7 @@ export default function ReviewManagement() {
                                                     <button
                                                         type="button"
                                                         onClick={() => setDeleteConfirmReview(review)}
-                                                        className="w-7 h-7 rounded-lg text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 transition inline-flex items-center justify-center cursor-pointer"
+                                                        className="w-8 h-8 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition inline-flex items-center justify-center cursor-pointer"
                                                         title="Xóa đánh giá này"
                                                     >
                                                         <Trash2 className="w-3.5 h-3.5" />
@@ -1148,10 +1212,10 @@ export default function ReviewManagement() {
                                         <button
                                             type="button"
                                             onClick={() => handleToggleVisibility(review)}
-                                            className={`flex-1 py-2 px-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs ${
+                                            className={`flex-1 py-2 px-3 rounded-xl bg-white text-slate-600 border border-slate-200 text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs ${
                                                 review.is_visible
-                                                    ? 'text-amber-800 bg-amber-50 border-amber-200 hover:bg-amber-100'
-                                                    : 'text-emerald-800 bg-emerald-50 border-emerald-200 hover:bg-emerald-100'
+                                                    ? 'hover:text-amber-700 hover:bg-amber-50 hover:border-amber-200'
+                                                    : 'hover:text-emerald-700 hover:bg-emerald-50 hover:border-emerald-200'
                                             }`}
                                         >
                                             {review.is_visible ? (
@@ -1170,7 +1234,7 @@ export default function ReviewManagement() {
                                         <button
                                             type="button"
                                             onClick={() => setDeleteConfirmReview(review)}
-                                            className="py-2 px-3.5 rounded-xl text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 hover:border-rose-300 transition text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                                            className="py-2 px-3.5 rounded-xl bg-white text-slate-500 border border-slate-200 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-2xs"
                                         >
                                             <Trash2 className="w-3.5 h-3.5" />
                                             <span>Xóa</span>

@@ -19,7 +19,6 @@ import {
 import {
     TrendingUp,
     TrendingDown,
-    DollarSign,
     Calendar,
     BedDouble,
     Users,
@@ -63,10 +62,10 @@ import { reportService } from '../../../services/reportService';
 import UserAvatar from '../../../components/common/UserAvatar';
 import CorporatePartnerHistoryModal from '../../../components/admin/modals/shared/CorporatePartnerHistoryModal';
 
-// Format tiền tệ VNĐ (ví dụ: 15.000.000 ₫)
+// Format tiền tệ thống nhất đơn vị "đ" có khoảng trắng (ví dụ: 15.000.000 đ)
 const formatVND = (value) => {
-    if (value === undefined || value === null || isNaN(value)) return '0 ₫';
-    return `${Number(value).toLocaleString('vi-VN')} ₫`;
+    if (value === undefined || value === null || isNaN(value)) return '0 đ';
+    return `${Number(value).toLocaleString('vi-VN')} đ`;
 };
 
 // Format số tiền rút gọn cho trục Y biểu đồ (ví dụ: 5 tr, 10 tr, 500 k)
@@ -167,7 +166,7 @@ const CustomPromoBarTooltip = ({ active, payload }) => {
                     {item.roi_ratio > 0 && (
                         <div className="flex items-center justify-between gap-4 pt-1 border-t border-slate-800">
                             <span className="text-slate-400">Hiệu suất (ROI):</span>
-                            <span className="font-bold text-sky-300">{item.roi_ratio}x doanh thu / 1đ giảm</span>
+                            <span className="font-bold text-sky-300">{item.roi_ratio}x doanh thu / 1 đ giảm</span>
                         </div>
                     )}
                 </div>
@@ -227,6 +226,28 @@ export default function Analytics({ onNavigateToCustomer }) {
             setIsLoadingAiInsights(false);
         }
     };
+
+    const handleToggleAiInsightsDrawer = () => {
+        if (showAiInsightsPanel) {
+            setShowAiInsightsPanel(false);
+            return;
+        }
+        if (aiInsights && aiInsights.filter === timeFilter) {
+            setShowAiInsightsPanel(true);
+        } else {
+            handleRunAiInsights();
+        }
+    };
+
+    // Đóng Drawer AI Cố vấn khi nhấn phím Escape
+    useEffect(() => {
+        if (!showAiInsightsPanel) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowAiInsightsPanel(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showAiInsightsPanel]);
 
     useEffect(() => {
         const params = new URLSearchParams(location.search || '');
@@ -384,6 +405,26 @@ export default function Analytics({ onNavigateToCustomer }) {
     };
 
     const summary = reportData?.summary || {};
+
+    // Tổng đêm phòng khả dụng trong kỳ báo cáo (ưu tiên số chính xác từ API, fallback theo kỳ lọc)
+    const totalRoomNights = useMemo(() => {
+        if (summary.available_room_nights !== undefined && summary.available_room_nights !== null) {
+            return Number(summary.available_room_nights);
+        }
+        const sellableRooms = Math.max(0, (summary.total_rooms || 0) - (summary.maintenance_rooms || 0));
+        if (sellableRooms === 0) return 0;
+        const now = new Date();
+        let days = 30;
+        if (timeFilter === 'day') days = 1;
+        else if (timeFilter === 'week') days = 7;
+        else if (timeFilter === 'year') {
+            const y = now.getFullYear();
+            days = (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 366 : 365;
+        } else {
+            days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        }
+        return sellableRooms * days;
+    }, [summary.available_room_nights, summary.total_rooms, summary.maintenance_rooms, timeFilter]);
     const revenueChart = reportData?.revenue_chart || [];
     const roomStatus = reportData?.room_status || [];
     const revenueByCategory = reportData?.revenue_by_category || [];
@@ -521,20 +562,39 @@ export default function Analytics({ onNavigateToCustomer }) {
                         title="Làm mới dữ liệu báo cáo"
                     />
 
-                    {/* Nút AI Cố vấn Điều hành (nhấn phụ nền tím nhạt tinh tế, không chọi nút chính) */}
+                    {/* Nút AI Cố vấn Điều hành (mở Drawer trượt từ cạnh phải, không đẩy tụt KPI) */}
                     <button
                         type="button"
-                        onClick={handleRunAiInsights}
+                        onClick={handleToggleAiInsightsDrawer}
                         disabled={isLoading || isLoadingAiInsights}
-                        className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/90 font-bold text-xs rounded-xl shadow-2xs transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0"
-                        title="AI phân tích số liệu kinh doanh hiện tại & đề xuất chiến lược tăng doanh thu"
+                        aria-pressed={showAiInsightsPanel}
+                        className={`h-9 inline-flex items-center justify-center gap-1.5 px-3.5 font-bold text-xs rounded-xl shadow-2xs transition cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap shrink-0 border ${
+                            showAiInsightsPanel
+                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-600'
+                                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200/90'
+                        }`}
+                        title={
+                            showAiInsightsPanel
+                                ? 'Đóng ngăn phân tích AI Cố vấn'
+                                : 'AI phân tích số liệu kinh doanh hiện tại & đề xuất chiến lược tăng doanh thu'
+                        }
                     >
                         {isLoadingAiInsights ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                         ) : (
-                            <Sparkles className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
+                            <Sparkles
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                    showAiInsightsPanel ? 'text-white' : 'text-indigo-600'
+                                }`}
+                            />
                         )}
-                        <span>{isLoadingAiInsights ? 'AI đang phân tích...' : 'AI Cố vấn'}</span>
+                        <span>
+                            {isLoadingAiInsights
+                                ? 'AI đang phân tích...'
+                                : showAiInsightsPanel
+                                    ? 'Ẩn AI Cố vấn'
+                                    : 'AI Cố vấn'}
+                        </span>
                     </button>
 
                     {/* Nút Xuất Báo Cáo (hành động chính bên phải ngoài cùng) */}
@@ -591,186 +651,200 @@ export default function Analytics({ onNavigateToCustomer }) {
                 </div>
             )}
 
-            {/* PANEL AI CỐ VẤN ĐIỀU HÀNH & ĐỀ XUẤT CHIẾN LƯỢC */}
+            {/* DRAWER AI CỐ VẤN ĐIỀU HÀNH TRƯỢT TỪ CẠNH PHẢI (KHÔNG ĐẨY TỤT KPI & BIỂU ĐỒ) */}
             {showAiInsightsPanel && (
-                <div className="bg-gradient-to-br from-indigo-50/80 via-white to-violet-50/60 rounded-2xl border border-indigo-200/90 p-4 sm:p-5 shadow-sm space-y-4 print:hidden animate-in fade-in duration-200">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-                                <Sparkles className="w-5 h-5" />
-                            </div>
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                                        AI Cố vấn Doanh thu &amp; Điều hành
-                                    </h2>
-                                    {aiInsights?.filter_label && (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
-                                            {aiInsights.filter_label}
-                                        </span>
-                                    )}
-                                    {aiInsights?.engine && (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-violet-700 border border-violet-200">
-                                            {aiInsights.engine === 'gemini' ? 'Gemini AI' : 'Phân tích thông minh'}
-                                        </span>
-                                    )}
+                <div
+                    className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[1px] flex justify-end print:hidden animate-in fade-in duration-150"
+                    onClick={() => setShowAiInsightsPanel(false)}
+                >
+                    <div
+                        className="w-full max-w-[760px] sm:w-[92vw] h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Drawer Header cố định */}
+                        <div className="px-5 py-4 border-b border-slate-200 bg-gradient-to-r from-indigo-50/70 via-white to-violet-50/50 flex items-start justify-between gap-3 shrink-0">
+                            <div className="flex items-start gap-3 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                                    <Sparkles className="w-4 h-4" />
                                 </div>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Đọc trực tiếp số liệu doanh thu, công suất, hạng phòng &amp; khuyến mãi để gợi ý hành động thực chiến
-                                </p>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                                            AI Cố vấn Doanh thu &amp; Điều hành
+                                        </h2>
+                                        {aiInsights?.filter_label && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                                {aiInsights.filter_label}
+                                            </span>
+                                        )}
+                                        {aiInsights?.engine && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-violet-700 border border-violet-200">
+                                                {aiInsights.engine === 'gemini' ? 'Gemini AI' : 'Phân tích thông minh'}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Đọc trực tiếp số liệu doanh thu, công suất, hạng phòng &amp; khuyến mãi để gợi ý hành động thực chiến
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={handleRunAiInsights}
+                                    disabled={isLoadingAiInsights}
+                                    className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                    title="Chạy lại phân tích theo kỳ đang chọn"
+                                >
+                                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAiInsights ? 'animate-spin' : ''}`} />
+                                    <span>Phân tích lại</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAiInsightsPanel(false)}
+                                    className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition"
+                                    title="Đóng"
+                                    aria-label="Đóng AI Cố vấn"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                            {aiInsights && !isLoadingAiInsights && (
-                                <div
-                                    className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 ${
-                                        aiInsights.health_score >= 80
-                                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                            : aiInsights.health_score >= 60
-                                                ? 'bg-blue-50 text-blue-800 border-blue-200'
-                                                : 'bg-amber-50 text-amber-800 border-amber-200'
-                                    }`}
-                                >
-                                    <span>Sức khỏe KD: {aiInsights.health_score}/100</span>
-                                    <span className="font-semibold opacity-80">• {aiInsights.health_label}</span>
+                        {/* Drawer Body cuộn độc lập */}
+                        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                            {isLoadingAiInsights ? (
+                                <div className="py-16 flex flex-col items-center justify-center gap-3 text-xs font-semibold text-indigo-700 text-center">
+                                    <Loader2 className="w-6 h-6 animate-spin" />
+                                    <span>AI đang tổng hợp số liệu kỳ &quot;{reportData?.filter_label || timeFilter}&quot; và xây dựng đề xuất điều hành...</span>
                                 </div>
-                            )}
-                            <button
-                                type="button"
-                                onClick={handleRunAiInsights}
-                                disabled={isLoadingAiInsights}
-                                className="px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                title="Chạy lại phân tích theo kỳ đang chọn"
-                            >
-                                <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAiInsights ? 'animate-spin' : ''}`} />
-                                <span>Phân tích lại</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowAiInsightsPanel(false)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/80 cursor-pointer"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
+                            ) : aiInsightsError ? (
+                                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold flex items-center gap-2">
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>{aiInsightsError}</span>
+                                </div>
+                            ) : aiInsights ? (
+                                <>
+                                    {/* Điểm sức khỏe kinh doanh & cảnh báo đổi kỳ */}
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div
+                                            className={`px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 ${
+                                                aiInsights.health_score >= 80
+                                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                    : aiInsights.health_score >= 60
+                                                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                            }`}
+                                        >
+                                            <span>Sức khỏe KD: {aiInsights.health_score}/100</span>
+                                            <span className="font-semibold opacity-80">• {aiInsights.health_label}</span>
+                                        </div>
+                                    </div>
+
+                                    {aiInsights.filter && aiInsights.filter !== timeFilter && (
+                                        <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-center justify-between gap-2">
+                                            <span>
+                                                Bản phân tích hiện tại đang của kỳ <strong>{aiInsights.filter_label}</strong>. Bấm <strong>Phân tích lại</strong> để cập nhật theo kỳ mới chọn.
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={handleRunAiInsights}
+                                                className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] cursor-pointer shrink-0"
+                                            >
+                                                Cập nhật ngay
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    <p className="text-xs sm:text-[13px] text-slate-800 leading-relaxed bg-indigo-50/40 p-3.5 rounded-xl border border-indigo-100">
+                                        {aiInsights.executive_summary}
+                                    </p>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div className="bg-emerald-50/40 rounded-xl border border-emerald-200/80 p-3.5 space-y-2">
+                                            <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <span>Phát hiện nổi bật từ số liệu</span>
+                                            </div>
+                                            <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                                                {(aiInsights.key_findings || []).map((f, idx) => (
+                                                    <li key={idx} className="flex items-start gap-2">
+                                                        <span className="text-emerald-600 font-black mt-0.5">•</span>
+                                                        <span>{f}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+
+                                        <div className="bg-amber-50/40 rounded-xl border border-amber-200/80 p-3.5 space-y-2">
+                                            <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                                                <span>Điểm cần lưu ý / Rủi ro</span>
+                                            </div>
+                                            <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                                                {(aiInsights.risks || []).map((r, idx) => (
+                                                    <li key={idx} className="flex items-start gap-2">
+                                                        <span className="text-amber-600 font-black mt-0.5">•</span>
+                                                        <span>{r}</span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    </div>
+
+                                    {aiInsights.action_recommendations?.length > 0 && (
+                                        <div className="space-y-2.5">
+                                            <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                                <Target className="w-4 h-4 text-indigo-600" />
+                                                <span>Đề xuất hành động ưu tiên</span>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                                {aiInsights.action_recommendations.map((rec, idx) => {
+                                                    const prioBadge =
+                                                        rec.priority === 'high'
+                                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                            : rec.priority === 'low'
+                                                                ? 'bg-slate-100 text-slate-600 border-slate-200'
+                                                                : 'bg-amber-50 text-amber-700 border-amber-200';
+                                                    const prioLabel =
+                                                        rec.priority === 'high'
+                                                            ? 'Ưu tiên cao'
+                                                            : rec.priority === 'low'
+                                                                ? 'Nên làm'
+                                                                : 'Trung bình';
+                                                    return (
+                                                        <div
+                                                            key={idx}
+                                                            className="h-full bg-white rounded-xl border border-slate-200/90 p-3.5 flex flex-col justify-between gap-2.5 shadow-2xs"
+                                                        >
+                                                            <div className="space-y-1.5">
+                                                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${prioBadge}`}>
+                                                                    {prioLabel}
+                                                                </span>
+                                                                <h4 className="text-xs font-bold text-slate-900 leading-snug">
+                                                                    {rec.title}
+                                                                </h4>
+                                                                <p className="text-[11.5px] text-slate-600 leading-relaxed">
+                                                                    {rec.detail}
+                                                                </p>
+                                                            </div>
+                                                            {rec.expected_impact && (
+                                                                <div className="mt-auto pt-2.5 border-t border-slate-100 text-[11px] font-semibold text-indigo-700 flex items-start gap-1.5 leading-snug">
+                                                                    <TrendingUp className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                                                                    <span>{rec.expected_impact}</span>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+                                </>
+                            ) : null}
                         </div>
                     </div>
-
-                    {isLoadingAiInsights ? (
-                        <div className="py-6 flex items-center justify-center gap-2.5 text-xs font-semibold text-indigo-700">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>AI đang tổng hợp số liệu kỳ "{reportData?.filter_label || timeFilter}" và xây dựng đề xuất điều hành...</span>
-                        </div>
-                    ) : aiInsightsError ? (
-                        <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold flex items-center gap-2">
-                            <AlertTriangle className="w-4 h-4 shrink-0" />
-                            <span>{aiInsightsError}</span>
-                        </div>
-                    ) : aiInsights ? (
-                        <div className="space-y-4">
-                            {aiInsights.filter && aiInsights.filter !== timeFilter && (
-                                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] flex items-center justify-between gap-2">
-                                    <span>
-                                        Bản phân tích hiện tại đang của kỳ <strong>{aiInsights.filter_label}</strong>. Bấm <strong>Phân tích lại</strong> để cập nhật theo kỳ mới chọn.
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={handleRunAiInsights}
-                                        className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] cursor-pointer shrink-0"
-                                    >
-                                        Cập nhật ngay
-                                    </button>
-                                </div>
-                            )}
-
-                            <p className="text-xs sm:text-[13px] text-slate-800 leading-relaxed bg-white p-3.5 rounded-xl border border-indigo-100 shadow-2xs">
-                                {aiInsights.executive_summary}
-                            </p>
-
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                                <div className="bg-white/95 rounded-xl border border-emerald-200/80 p-3.5 space-y-2">
-                                    <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-                                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                                        <span>Phát hiện nổi bật từ số liệu</span>
-                                    </div>
-                                    <ul className="space-y-1.5 text-xs text-slate-700">
-                                        {(aiInsights.key_findings || []).map((f, idx) => (
-                                            <li key={idx} className="flex items-start gap-2">
-                                                <span className="text-emerald-600 font-black mt-0.5">•</span>
-                                                <span>{f}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-
-                                <div className="bg-white/95 rounded-xl border border-amber-200/80 p-3.5 space-y-2">
-                                    <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                                        <AlertTriangle className="w-4 h-4 text-amber-600" />
-                                        <span>Điểm cần lưu ý / Rủi ro</span>
-                                    </div>
-                                    <ul className="space-y-1.5 text-xs text-slate-700">
-                                        {(aiInsights.risks || []).map((r, idx) => (
-                                            <li key={idx} className="flex items-start gap-2">
-                                                <span className="text-amber-600 font-black mt-0.5">•</span>
-                                                <span>{r}</span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            </div>
-
-                            {aiInsights.action_recommendations?.length > 0 && (
-                                <div className="space-y-2">
-                                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Target className="w-4 h-4 text-indigo-600" />
-                                        <span>Đề xuất hành động ưu tiên</span>
-                                    </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                                        {aiInsights.action_recommendations.map((rec, idx) => {
-                                            const prioBadge =
-                                                rec.priority === 'high'
-                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                    : rec.priority === 'low'
-                                                        ? 'bg-slate-100 text-slate-600 border-slate-200'
-                                                        : 'bg-amber-50 text-amber-700 border-amber-200';
-                                            const prioLabel =
-                                                rec.priority === 'high'
-                                                    ? 'Ưu tiên cao'
-                                                    : rec.priority === 'low'
-                                                        ? 'Nên làm'
-                                                        : 'Trung bình';
-                                            return (
-                                                <div
-                                                    key={idx}
-                                                    className="bg-white rounded-xl border border-slate-200/90 p-3.5 flex flex-col justify-between gap-2 shadow-2xs"
-                                                >
-                                                    <div className="space-y-1.5">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${prioBadge}`}>
-                                                                {prioLabel}
-                                                            </span>
-                                                        </div>
-                                                        <h4 className="text-xs font-bold text-slate-900 leading-snug">
-                                                            {rec.title}
-                                                        </h4>
-                                                        <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                                                            {rec.detail}
-                                                        </p>
-                                                    </div>
-                                                    {rec.expected_impact && (
-                                                        <div className="pt-2 border-t border-slate-100 text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
-                                                            <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                                                            <span>{rec.expected_impact}</span>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                    ) : null}
                 </div>
             )}
 
@@ -806,25 +880,25 @@ export default function Analytics({ onNavigateToCustomer }) {
             {/* PHẦN 2: THẺ KPI CHUYÊN SÂU (6 CHỈ SỐ VÀNG HOTEL BUSINESS INTELLIGENCE)      */}
             {/* ========================================================================= */}
             <div className={`${activeSection === 'business' ? 'space-y-4' : 'hidden print:block print:space-y-4'}`}>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {/* KPI 1: TỔNG DOANH THU TRONG KỲ */}
-                <div 
-                    className="bg-white rounded-2xl sm:rounded-2xl border border-slate-200/80 p-5 shadow-xs relative overflow-hidden group hover:border-blue-400/60 hover:shadow-md transition"
+                <div
+                    className="h-full flex flex-col justify-between bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs relative overflow-hidden group hover:border-blue-400/60 hover:shadow-md transition"
                     title="Doanh thu kế toán ghi nhận từ các hóa đơn đã thanh toán & hoàn tất trả phòng trong kỳ chọn"
                 >
                     <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-blue-500/10 to-indigo-500/5 rounded-bl-full pointer-events-none -mr-4 -mt-4 transition group-hover:scale-110"></div>
-                    <div className="flex items-center justify-between mb-3">
-                        <div>
-                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                                Doanh Thu Trong Kỳ
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-normal">Hóa đơn đã quyết toán</span>
+                    <div>
+                        <div className="flex items-start justify-between gap-2 mb-2.5">
+                            <div>
+                                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                                    Doanh Thu Trong Kỳ
+                                </span>
+                                <span className="text-[10.5px] text-slate-400 font-normal">Hóa đơn đã quyết toán</span>
+                            </div>
+                            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600 shrink-0">
+                                <Wallet className="w-4.5 h-4.5" />
+                            </div>
                         </div>
-                        <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600">
-                            <DollarSign className="w-5 h-5" />
-                        </div>
-                    </div>
-                    <div className="space-y-1">
                         <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums">
                             {isLoading ? (
                                 <div className="h-7 w-32 bg-slate-200 animate-pulse rounded"></div>
@@ -832,14 +906,14 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 formatVND(summary.total_revenue)
                             )}
                         </div>
-                        <div className="flex items-center gap-2 pt-1 text-xs">
+                        <div className="flex items-center gap-2 mt-1.5 text-xs">
                             {summary.growth_rate >= 0 ? (
-                                <span className="inline-flex items-center gap-1 font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 text-[11px]">
+                                <span className="inline-flex items-center gap-1 font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 text-[11px] tabular-nums">
                                     <TrendingUp className="w-3 h-3" />
                                     +{summary.growth_rate}%
                                 </span>
                             ) : (
-                                <span className="inline-flex items-center gap-1 font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200 text-[11px]">
+                                <span className="inline-flex items-center gap-1 font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200 text-[11px] tabular-nums">
                                     <TrendingDown className="w-3 h-3" />
                                     {summary.growth_rate}%
                                 </span>
@@ -848,35 +922,35 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 {summary.prev_label || 'so với kỳ trước'}
                             </span>
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span>Lũy kế toàn thời gian:</span>
-                            <strong className="text-slate-700 font-semibold font-sans tabular-nums">
-                                {formatVND(summary.all_time_revenue)}
-                            </strong>
-                        </div>
+                    </div>
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Lũy kế toàn thời gian:</span>
+                        <strong className="text-slate-700 font-semibold font-sans tabular-nums">
+                            {formatVND(summary.all_time_revenue)}
+                        </strong>
                     </div>
                 </div>
 
                 {/* KPI 2: GIÁ BÁN PHÒNG BÌNH QUÂN (ADR - AVERAGE DAILY RATE) */}
-                <div 
-                    className="bg-white rounded-2xl sm:rounded-2xl border border-slate-200/80 p-5 shadow-xs relative overflow-hidden group hover:border-cyan-400/60 hover:shadow-md transition"
+                <div
+                    className="h-full flex flex-col justify-between bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs relative overflow-hidden group hover:border-cyan-400/60 hover:shadow-md transition"
                     title="Giá bán phòng bình quân mỗi ngày (ADR = Tổng tiền phòng / Số đêm phòng đã bán)"
                 >
                     <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-cyan-500/10 to-blue-500/5 rounded-bl-full pointer-events-none -mr-4 -mt-4 transition group-hover:scale-110"></div>
-                    <div className="flex items-center justify-between mb-3">
-                        <div>
-                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                                Giá Bán TB (ADR)
-                            </span>
-                            <span className="text-[10px] text-cyan-700 bg-cyan-50 font-bold px-1.5 py-0.5 rounded border border-cyan-200/60">
-                                Average Daily Rate
-                            </span>
+                    <div>
+                        <div className="flex items-start justify-between gap-2 mb-2.5">
+                            <div>
+                                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                                    Giá Bán TB (ADR)
+                                </span>
+                                <span className="inline-block mt-0.5 text-[10px] text-cyan-700 bg-cyan-50 font-bold px-1.5 py-0.5 rounded border border-cyan-200/60">
+                                    Average Daily Rate
+                                </span>
+                            </div>
+                            <div className="w-9 h-9 rounded-xl bg-cyan-50 border border-cyan-200/60 flex items-center justify-center text-cyan-600 shrink-0">
+                                <Banknote className="w-4.5 h-4.5" />
+                            </div>
                         </div>
-                        <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200/60 flex items-center justify-center text-cyan-600">
-                            <Banknote className="w-5 h-5" />
-                        </div>
-                    </div>
-                    <div className="space-y-1">
                         <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums">
                             {isLoading ? (
                                 <div className="h-7 w-32 bg-slate-200 animate-pulse rounded"></div>
@@ -884,38 +958,38 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 formatVND(summary.adr)
                             )}
                         </div>
-                        <div className="flex items-center gap-1.5 pt-1 text-xs text-slate-500">
-                            <span className="text-[11px]">Bình quân giá bán trên mỗi đêm</span>
+                        <div className="mt-1.5 text-[11px] text-slate-500">
+                            Bình quân giá bán trên mỗi đêm
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span>Đêm phòng đã bán:</span>
-                            <strong className="text-cyan-700 font-bold font-sans tabular-nums">
-                                {summary.sold_room_nights ?? 0} đêm
-                            </strong>
-                        </div>
+                    </div>
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Đêm phòng đã bán:</span>
+                        <strong className="text-cyan-700 font-bold font-sans tabular-nums">
+                            {summary.sold_room_nights ?? 0} đêm
+                        </strong>
                     </div>
                 </div>
 
                 {/* KPI 3: DOANH THU TRÊN MỖI PHÒNG SẴN CÓ (RevPAR) */}
-                <div 
-                    className="bg-white rounded-2xl sm:rounded-2xl border border-slate-200/80 p-5 shadow-xs relative overflow-hidden group hover:border-indigo-400/60 hover:shadow-md transition"
-                    title="Doanh thu trên mỗi phòng sẵn có (RevPAR = Doanh thu phòng / Tổng số phòng khả dụng)"
+                <div
+                    className="h-full flex flex-col justify-between bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs relative overflow-hidden group hover:border-indigo-400/60 hover:shadow-md transition"
+                    title="Doanh thu trên mỗi phòng sẵn có (RevPAR = Doanh thu phòng / Tổng số đêm phòng khả dụng)"
                 >
                     <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-indigo-500/10 to-purple-500/5 rounded-bl-full pointer-events-none -mr-4 -mt-4 transition group-hover:scale-110"></div>
-                    <div className="flex items-center justify-between mb-3">
-                        <div>
-                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                                Doanh Thu / Phòng (RevPAR)
-                            </span>
-                            <span className="text-[10px] text-indigo-700 bg-indigo-50 font-bold px-1.5 py-0.5 rounded border border-indigo-200/60">
-                                Rev. Per Avail. Room
-                            </span>
+                    <div>
+                        <div className="flex items-start justify-between gap-2 mb-2.5">
+                            <div>
+                                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
+                                    Doanh Thu / Phòng (RevPAR)
+                                </span>
+                                <span className="inline-block mt-0.5 text-[10px] text-indigo-700 bg-indigo-50 font-bold px-1.5 py-0.5 rounded border border-indigo-200/60">
+                                    Rev. Per Avail. Room
+                                </span>
+                            </div>
+                            <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600 shrink-0">
+                                <TrendingUp className="w-4.5 h-4.5" />
+                            </div>
                         </div>
-                        <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600">
-                            <TrendingUp className="w-5 h-5" />
-                        </div>
-                    </div>
-                    <div className="space-y-1">
                         <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums">
                             {isLoading ? (
                                 <div className="h-7 w-32 bg-slate-200 animate-pulse rounded"></div>
@@ -923,30 +997,30 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 formatVND(summary.revpar)
                             )}
                         </div>
-                        <div className="flex items-center gap-1.5 pt-1 text-xs text-slate-500">
-                            <span className="text-[11px]">Chỉ số hiệu quả buồng phòng</span>
+                        <div className="mt-1.5 text-[11px] text-slate-500">
+                            Chỉ số hiệu quả khai thác buồng phòng
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span>Lưu trú TB (ALOS):</span>
-                            <strong className="text-indigo-700 font-bold font-sans tabular-nums">
-                                {summary.alos ?? 1.0} đêm/khách
-                            </strong>
-                        </div>
+                    </div>
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Lưu trú TB (ALOS):</span>
+                        <strong className="text-indigo-700 font-bold font-sans tabular-nums">
+                            {summary.alos ?? 1.0} đêm/khách
+                        </strong>
                     </div>
                 </div>
 
                 {/* KPI 4: TỔNG SỐ LƯỢT ĐẶT PHÒNG (BOOKINGS) */}
-                <div className="bg-white rounded-2xl sm:rounded-2xl border border-slate-200/80 p-5 shadow-xs relative overflow-hidden group hover:border-amber-400/60 hover:shadow-md transition">
+                <div className="h-full flex flex-col justify-between bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs relative overflow-hidden group hover:border-amber-400/60 hover:shadow-md transition">
                     <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-amber-500/10 to-orange-500/5 rounded-bl-full pointer-events-none -mr-4 -mt-4 transition group-hover:scale-110"></div>
-                    <div className="flex items-center justify-between mb-3">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                            Số Lượng Booking
-                        </span>
-                        <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200/60 flex items-center justify-center text-amber-600">
-                            <Calendar className="w-5 h-5" />
+                    <div>
+                        <div className="flex items-start justify-between gap-2 mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Số Lượng Booking
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/60 flex items-center justify-center text-amber-600 shrink-0">
+                                <Calendar className="w-4.5 h-4.5" />
+                            </div>
                         </div>
-                    </div>
-                    <div className="space-y-1">
                         <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums">
                             {isLoading ? (
                                 <div className="h-7 w-24 bg-slate-200 animate-pulse rounded"></div>
@@ -954,71 +1028,84 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 `${summary.total_bookings ?? 0} đơn`
                             )}
                         </div>
-                        <div className="flex items-center gap-1.5 pt-1 text-xs text-slate-500">
+                        <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-500">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                            <span className="text-[11px]">Đã ghi nhận trong kỳ lọc</span>
+                            <span>Đã ghi nhận trong kỳ lọc</span>
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span>Tổng đơn toàn hệ thống:</span>
-                            <strong className="text-slate-700 font-semibold font-sans tabular-nums">
-                                {summary.all_time_bookings ?? 0} đơn
-                            </strong>
-                        </div>
+                    </div>
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Tổng đơn toàn hệ thống:</span>
+                        <strong className="text-slate-700 font-semibold font-sans tabular-nums">
+                            {summary.all_time_bookings ?? 0} đơn
+                        </strong>
                     </div>
                 </div>
 
-                {/* KPI 5: CÔNG SUẤT PHÒNG HIỆN TẠI (OCCUPANCY RATE) */}
-                <div className="bg-white rounded-2xl sm:rounded-2xl border border-slate-200/80 p-5 shadow-xs relative overflow-hidden group hover:border-emerald-400/60 hover:shadow-md transition">
+                {/* KPI 5: CÔNG SUẤT PHÒNG TRONG KỲ (OCCUPANCY RATE) */}
+                <div
+                    className="h-full flex flex-col justify-between bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs relative overflow-hidden group hover:border-emerald-400/60 hover:shadow-md transition"
+                    title="Công suất bán phòng trong kỳ = Đêm phòng đã bán / Tổng đêm phòng khả dụng"
+                >
                     <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-emerald-500/10 to-teal-500/5 rounded-bl-full pointer-events-none -mr-4 -mt-4 transition group-hover:scale-110"></div>
-                    <div className="flex items-center justify-between mb-3">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                            Công Suất Phòng
-                        </span>
-                        <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600">
-                            <BedDouble className="w-5 h-5" />
+                    <div>
+                        <div className="flex items-start justify-between gap-2 mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Công Suất Phòng
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600 shrink-0">
+                                <BedDouble className="w-4.5 h-4.5" />
+                            </div>
                         </div>
-                    </div>
-                    <div className="space-y-1">
-                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums flex items-baseline gap-2">
+                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums flex items-baseline gap-2 flex-wrap">
                             {isLoading ? (
-                                <div className="h-7 w-20 bg-slate-200 animate-pulse rounded"></div>
+                                <div className="h-7 w-28 bg-slate-200 animate-pulse rounded"></div>
                             ) : (
                                 <>
-                                    <span>{summary.occupancy_rate ?? 0}%</span>
+                                    <span>{Number(summary.occupancy_rate ?? 0).toFixed(1)}%</span>
                                     <span className="text-xs font-normal text-slate-400">
-                                        ({summary.occupied_rooms ?? 0}/{summary.total_rooms ?? 0} phòng)
+                                        ({summary.sold_room_nights ?? 0}/{totalRoomNights} đêm phòng)
                                     </span>
                                 </>
                             )}
                         </div>
                         {/* Progress bar */}
-                        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mt-2">
+                        <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden mt-2.5">
                             <div
                                 className="bg-gradient-to-r from-emerald-500 to-teal-500 h-full rounded-full transition-all duration-700"
                                 style={{ width: `${Math.min(summary.occupancy_rate || 0, 100)}%` }}
                             ></div>
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span>Phòng trống sẵn sàng:</span>
-                            <strong className="text-emerald-600 font-bold font-sans tabular-nums">
-                                {summary.available_rooms ?? 0} phòng
-                            </strong>
-                        </div>
+                    </div>
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500 tabular-nums flex-wrap">
+                        <span>
+                            Đang ở: <strong className="text-blue-600">{summary.occupied_rooms ?? 0}</strong>
+                        </span>
+                        <span className="text-slate-300">·</span>
+                        <span>
+                            Trống: <strong className="text-emerald-600">{summary.available_rooms ?? 0}</strong>
+                        </span>
+                        <span className="text-slate-300">·</span>
+                        <span>
+                            Dọn/Bảo trì: <strong className="text-amber-600">{(summary.cleaning_rooms || 0) + (summary.maintenance_rooms || 0)}</strong>
+                        </span>
                     </div>
                 </div>
 
                 {/* KPI 6: GIÁ TRỊ ĐƠN TRUNG BÌNH (AOV) */}
-                <div className="bg-white rounded-2xl sm:rounded-2xl border border-slate-200/80 p-5 shadow-xs relative overflow-hidden group hover:border-purple-400/60 hover:shadow-md transition">
+                <div
+                    className="h-full flex flex-col justify-between bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs relative overflow-hidden group hover:border-purple-400/60 hover:shadow-md transition"
+                    title="Giá trị đơn trung bình (AOV = Doanh thu trong kỳ / Số lượng booking trong kỳ)"
+                >
                     <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-purple-500/10 to-pink-500/5 rounded-bl-full pointer-events-none -mr-4 -mt-4 transition group-hover:scale-110"></div>
-                    <div className="flex items-center justify-between mb-3">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                            Giá Trị Đơn TB (AOV)
-                        </span>
-                        <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-200/60 flex items-center justify-center text-purple-600">
-                            <Award className="w-5 h-5" />
+                    <div>
+                        <div className="flex items-start justify-between gap-2 mb-2.5">
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                                Giá Trị Đơn TB (AOV)
+                            </span>
+                            <div className="w-9 h-9 rounded-xl bg-purple-50 border border-purple-200/60 flex items-center justify-center text-purple-600 shrink-0">
+                                <Award className="w-4.5 h-4.5" />
+                            </div>
                         </div>
-                    </div>
-                    <div className="space-y-1">
                         <div className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight font-sans tabular-nums">
                             {isLoading ? (
                                 <div className="h-7 w-32 bg-slate-200 animate-pulse rounded"></div>
@@ -1026,15 +1113,15 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 formatVND(summary.average_order_value)
                             )}
                         </div>
-                        <div className="flex items-center gap-1.5 pt-1 text-xs text-slate-500">
-                            <span className="text-[11px]">Bình quân trên mỗi lượt đặt</span>
+                        <div className="mt-1.5 text-[11px] text-slate-500">
+                            Bình quân trên mỗi lượt đặt phòng
                         </div>
-                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100 flex items-center justify-between">
-                            <span>Đang dọn / Bảo trì:</span>
-                            <strong className="text-amber-600 font-semibold font-sans tabular-nums">
-                                {(summary.cleaning_rooms || 0) + (summary.maintenance_rooms || 0)} phòng
-                            </strong>
-                        </div>
+                    </div>
+                    <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                        <span>Tổng đơn tính bình quân:</span>
+                        <strong className="text-purple-700 font-semibold font-sans tabular-nums">
+                            {summary.total_bookings ?? 0} đơn
+                        </strong>
                     </div>
                 </div>
             </div>
@@ -1054,7 +1141,7 @@ export default function Analytics({ onNavigateToCustomer }) {
                             </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-1">
-                            Trục X thể hiện mốc thời gian, trục Y hiển thị số tiền thanh toán thực tế (VNĐ)
+                            Biến động doanh thu thực thu theo ngày trong kỳ báo cáo (đơn vị: đ)
                         </p>
                     </div>
 
@@ -1130,7 +1217,7 @@ export default function Analytics({ onNavigateToCustomer }) {
                                     <Area
                                         type="monotone"
                                         dataKey="revenue"
-                                        name="Doanh thu (VNĐ)"
+                                        name="Doanh thu (đ)"
                                         stroke="#2563eb"
                                         strokeWidth={3}
                                         fillOpacity={1}
@@ -1159,7 +1246,7 @@ export default function Analytics({ onNavigateToCustomer }) {
                                     <Tooltip content={<CustomRevenueTooltip />} />
                                     <Bar
                                         dataKey="revenue"
-                                        name="Doanh thu (VNĐ)"
+                                        name="Doanh thu (đ)"
                                         fill="#2563eb"
                                         radius={[6, 6, 0, 0]}
                                         maxBarSize={48}
@@ -1645,7 +1732,7 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 <th className="py-3 px-5">LIÊN HỆ</th>
                                 <th className="py-3 px-5">HẠNG THẺ VIP</th>
                                 <th className="py-3 px-5 text-center">LƯỢT ĐẶT</th>
-                                <th className="py-3 px-5 text-right">TỔNG CHI TIÊU (VNĐ)</th>
+                                <th className="py-3 px-5 text-right">TỔNG CHI TIÊU (đ)</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">

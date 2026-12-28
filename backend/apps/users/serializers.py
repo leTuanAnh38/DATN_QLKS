@@ -1132,13 +1132,25 @@ class AuditLogSerializer(serializers.ModelSerializer):
     Serializer cho Nhật ký thao tác hệ thống (Audit Log)
     Cung cấp thông tin chi tiết người thực hiện (tên, vai trò, hiển thị vai trò)
     """
+    MODULE_LABEL_MAP = {
+        'BOOKING': 'Đặt phòng',
+        'INVOICE': 'Hóa đơn & Thu ngân',
+        'USER': 'Nhân sự & Người dùng',
+        'ROOM': 'Buồng phòng',
+        'SERVICE': 'Dịch vụ',
+        'PROMOTION': 'Khuyến mãi',
+        'SYSTEM': 'Cài đặt Hệ thống',
+        'REVIEW': 'Đánh giá',
+        'OTHER': 'Khác',
+    }
+
     user_id = serializers.IntegerField(source='user.id', read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
     user_full_name = serializers.SerializerMethodField()
     user_role = serializers.CharField(source='user.role', read_only=True)
     user_role_display = serializers.CharField(source='user.get_role_display', read_only=True)
     action_display = serializers.CharField(source='get_action_display', read_only=True)
-    module_display = serializers.CharField(source='get_module_display', read_only=True)
+    module_display = serializers.SerializerMethodField()
 
     class Meta:
         model = AuditLog
@@ -1162,8 +1174,20 @@ class AuditLogSerializer(serializers.ModelSerializer):
     def get_user_full_name(self, obj):
         if not obj.user:
             return "Hệ thống"
-        full_name = f"{obj.user.last_name or ''} {obj.user.first_name or ''}".strip()
+        # Hệ thống lưu Họ đệm ở first_name và Tên ở last_name (đồng nhất toàn bộ User/Employee serializers)
+        full_name = f"{obj.user.first_name or ''} {obj.user.last_name or ''}".strip()
         return full_name if full_name else obj.user.username
+
+    def get_module_display(self, obj):
+        module_code = (getattr(obj, 'module', '') or '').upper().strip()
+        if module_code == 'OTHER' and 'đánh giá' in (getattr(obj, 'description', '') or '').lower():
+            return 'Đánh giá'
+        if module_code in self.MODULE_LABEL_MAP:
+            return self.MODULE_LABEL_MAP[module_code]
+        raw_display = obj.get_module_display() if hasattr(obj, 'get_module_display') else module_code
+        if not raw_display or str(raw_display).upper() == 'OTHER':
+            return 'Khác'
+        return raw_display
 
 
 

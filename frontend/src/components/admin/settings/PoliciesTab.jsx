@@ -115,18 +115,22 @@ export default function PoliciesTab({
                                             value={hotelData.vat_percent}
                                             onChange={(e) => setHotelData({ ...hotelData, vat_percent: Number(e.target.value) })}
                                             disabled={!isEditingHotel}
-                                            className="w-full px-3 py-2 text-base font-bold font-mono rounded-xl border border-slate-200"
+                                            className={`w-full px-3 py-2 text-base font-bold font-mono rounded-xl border transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                         <span className="font-bold text-slate-500 text-sm">%</span>
                                     </div>
                                     <p className="text-[11px] text-slate-400">Hiện tại theo chính sách thuế là 8% hoặc 10%.</p>
                                 </div>
 
-                                {/* PHÍ PHỤC VỤ (SERVICE CHARGE) */}
+                                {/* PHÍ PHỤC VỤ */}
                                 <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5">
                                     <div className="flex items-center justify-between">
-                                        <label className="text-xs font-bold text-slate-800">Phí Phục Vụ (Service %)</label>
-                                        <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-semibold">Chuẩn {hotelData.stars || 5} Sao</span>
+                                        <label className="text-xs font-bold text-slate-800">Phí Phục Vụ (%)</label>
+                                        <span className="text-[10px] text-blue-700 bg-blue-50 px-2 py-0.5 rounded font-semibold">Chuẩn {hotelData.stars || 3} Sao</span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <input
@@ -137,11 +141,15 @@ export default function PoliciesTab({
                                             value={hotelData.service_charge_percent}
                                             onChange={(e) => setHotelData({ ...hotelData, service_charge_percent: Number(e.target.value) })}
                                             disabled={!isEditingHotel}
-                                            className="w-full px-3 py-2 text-base font-bold font-mono rounded-xl border border-slate-200"
+                                            className={`w-full px-3 py-2 text-base font-bold font-mono rounded-xl border transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                         <span className="font-bold text-slate-500 text-sm">%</span>
                                     </div>
-                                    <p className="text-[11px] text-slate-400">Phí phục vụ khách sạn {hotelData.stars || 5} sao thông thường là {hotelData.service_charge_percent}%.</p>
+                                    <p className="text-[11px] text-slate-400">Phí phục vụ khách sạn {hotelData.stars || 3} sao thông thường là {hotelData.service_charge_percent}%.</p>
                                 </div>
 
                                 {/* TỶ LỆ CỌC ĐOÀN */}
@@ -158,7 +166,11 @@ export default function PoliciesTab({
                                             value={hotelData.group_deposit_percent}
                                             onChange={(e) => setHotelData({ ...hotelData, group_deposit_percent: Number(e.target.value) })}
                                             disabled={!isEditingHotel}
-                                            className="w-full px-3 py-2 text-base font-bold font-mono rounded-xl border border-slate-200"
+                                            className={`w-full px-3 py-2 text-base font-bold font-mono rounded-xl border transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                         <span className="font-bold text-slate-500 text-sm">%</span>
                                     </div>
@@ -169,7 +181,7 @@ export default function PoliciesTab({
                                 <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5">
                                     <div className="flex items-center justify-between">
                                         <label className="text-xs font-bold text-slate-800">Hạn Giữ Chỗ Tự Động</label>
-                                        <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded font-semibold">Timeout</span>
+                                        <span className="text-[10px] text-amber-700 bg-amber-50 px-2 py-0.5 rounded font-semibold">Tự động hủy</span>
                                     </div>
                                     <div className="flex items-center gap-2">
                                         <input
@@ -179,7 +191,11 @@ export default function PoliciesTab({
                                             value={hotelData.auto_cancel_minutes}
                                             onChange={(e) => setHotelData({ ...hotelData, auto_cancel_minutes: Number(e.target.value) })}
                                             disabled={!isEditingHotel}
-                                            className="w-full px-3 py-2 text-base font-bold font-mono rounded-xl border border-slate-200"
+                                            className={`w-full px-3 py-2 text-base font-bold font-mono rounded-xl border transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                         <span className="text-xs font-bold text-slate-500 shrink-0">Phút</span>
                                     </div>
@@ -189,7 +205,7 @@ export default function PoliciesTab({
                                 {/* HỦY PHÒNG MIỄN PHÍ TRƯỚC (GIỜ) */}
                                 <div className="sm:col-span-2 p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5">
                                     <div className="flex items-center justify-between">
-                                        <label className="text-xs font-bold text-slate-800">Thời Hạn Hủy Phòng Miễn Phí (Cancellation Policy)</label>
+                                        <label className="text-xs font-bold text-slate-800">Thời Hạn Hủy Phòng Miễn Phí</label>
                                         <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded font-semibold">Chính sách linh hoạt</span>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -200,7 +216,11 @@ export default function PoliciesTab({
                                             value={hotelData.cancellation_free_hours}
                                             onChange={(e) => setHotelData({ ...hotelData, cancellation_free_hours: Number(e.target.value) })}
                                             disabled={!isEditingHotel}
-                                            className="w-32 px-3 py-2 text-base font-bold font-mono rounded-xl border border-slate-200"
+                                            className={`w-32 px-3 py-2 text-base font-bold font-mono rounded-xl border transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                         <span className="text-xs font-bold text-slate-500">Giờ trước ngày nhận phòng (VD: 48 giờ = 2 ngày)</span>
                                     </div>
@@ -212,39 +232,39 @@ export default function PoliciesTab({
                         {/* CỘT PHẢI: TỔNG QUAN TÀI CHÍNH MẪU (5 CỘT) */}
                         <div className="lg:col-span-5 bg-slate-50/70 border border-slate-200/80 rounded-2xl p-5 space-y-3.5">
                             <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wide flex items-center gap-2">
-                                <FileText className="w-4 h-4 text-emerald-600" />
-                                <span>Cơ Cấu Giá Hóa Đơn Chuẩn (Mô Phỏng 2,000,000đ)</span>
+                                <FileText className="w-4 h-4 text-slate-400" />
+                                <span>Cơ Cấu Giá Hóa Đơn Chuẩn (Mô Phỏng 2.000.000 đ)</span>
                             </h4>
 
                             <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 text-xs">
                                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                                     <span className="text-slate-500">Tiền phòng thuần:</span>
-                                    <strong className="text-slate-900 font-mono">2,000,000đ</strong>
+                                    <strong className="text-slate-900 font-mono tabular-nums">2.000.000 đ</strong>
                                 </div>
                                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                                     <span className="text-slate-500">Phí phục vụ ({hotelData.service_charge_percent}%):</span>
-                                    <span className="text-slate-700 font-mono">
+                                    <span className="text-slate-700 font-mono tabular-nums">
                                         +{formatCurrency(mockServiceFee)}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                                     <span className="text-slate-500">Thuế GTGT / VAT ({hotelData.vat_percent}%):</span>
-                                    <span className="text-slate-700 font-mono">
+                                    <span className="text-slate-700 font-mono tabular-nums">
                                         +{formatCurrency(mockVatFee)}
                                     </span>
                                 </div>
                                 <div className="flex items-center justify-between pt-1">
                                     <span className="font-bold text-slate-900">Tổng thanh toán:</span>
-                                    <strong className="text-sm font-black text-emerald-700 font-mono">
+                                    <strong className="text-sm font-black text-emerald-700 font-mono tabular-nums">
                                         {formatCurrency(mockTotal)}
                                     </strong>
                                 </div>
                             </div>
 
                             <div className="bg-emerald-50 rounded-2xl p-4 border border-emerald-200 text-xs text-emerald-900 space-y-1">
-                                <p className="font-bold">Đơn Đoàn Master (Corporate Booking):</p>
+                                <p className="font-bold">Đơn Đặt Đoàn Doanh Nghiệp:</p>
                                 <p className="text-[11px] text-emerald-800 leading-relaxed">
-                                    Với mức cọc <strong>{hotelData.group_deposit_percent}%</strong>, doanh nghiệp sẽ quét mã VietQR đặt cọc trước một nửa để giữ phòng, số còn lại quyết toán khi Check-out.
+                                    Với mức cọc <strong>{hotelData.group_deposit_percent}%</strong>, doanh nghiệp sẽ quét mã VietQR đặt cọc trước một phần để giữ phòng, số còn lại quyết toán khi trả phòng.
                                 </p>
                             </div>
                         </div>

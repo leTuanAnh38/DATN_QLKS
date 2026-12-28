@@ -38,6 +38,13 @@ import CorporatePartnerModal from '../../../components/admin/modals/shared/Corpo
 import CorporatePartnerHistoryModal from '../../../components/admin/modals/shared/CorporatePartnerHistoryModal';
 import Pagination from '../../../components/common/Pagination';
 
+// Chuẩn hóa phần trăm chiết khấu: bỏ .00 thừa (19.00 -> 19), giữ số lẻ (17.50 -> 17.5)
+const formatDiscountPercent = (val) => {
+    const num = Number(val);
+    if (Number.isNaN(num)) return '0';
+    return String(num);
+};
+
 export default function CorporatePartnerManagement() {
     const { user } = useAuth();
 
@@ -111,8 +118,8 @@ export default function CorporatePartnerManagement() {
     const totalPartners = partners.length;
     const activePartners = partners.filter(p => p.is_active).length;
     const avgDiscount = totalPartners > 0
-        ? (partners.reduce((sum, p) => sum + (parseFloat(p.discount_percent) || 0), 0) / totalPartners).toFixed(1)
-        : 0;
+        ? formatDiscountPercent((partners.reduce((sum, p) => sum + (parseFloat(p.discount_percent) || 0), 0) / totalPartners).toFixed(1))
+        : '0';
     const totalRevenueB2B = partners.reduce((sum, p) => sum + (parseFloat(p.total_spent) || 0), 0);
 
     // Mở modal xác nhận thay đổi trạng thái
@@ -205,8 +212,8 @@ export default function CorporatePartnerManagement() {
                         <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
                             Đối tác Doanh nghiệp (B2B)
                         </h1>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 border border-indigo-200">
-                            Corporate Partners
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-50 text-blue-600 border border-blue-200 tabular-nums">
+                            {totalPartners} đối tác
                         </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -272,13 +279,13 @@ export default function CorporatePartnerManagement() {
                 <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                     <div>
                         <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tổng doanh thu B2B</p>
-                        <h4 className="text-lg sm:text-xl font-black text-indigo-700 mt-1">
-                            {new Intl.NumberFormat('vi-VN').format(totalRevenueB2B)} <span className="text-xs font-normal">đ</span>
+                        <h4 className="text-lg sm:text-xl font-black text-indigo-700 mt-1 tabular-nums">
+                            {new Intl.NumberFormat('vi-VN').format(totalRevenueB2B)} <span className="text-xs font-semibold">đ</span>
                         </h4>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Từ các đơn đoàn & hội nghị</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">Từ các đơn đoàn &amp; hội nghị</p>
                     </div>
-                    <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-                        <DollarSign className="w-5 h-5" />
+                    <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <TrendingUp className="w-5 h-5" />
                     </div>
                 </div>
             </div>
@@ -359,12 +366,12 @@ export default function CorporatePartnerManagement() {
                     <table className="w-full text-left text-[13px] border-collapse">
                         <thead className="bg-slate-50/80 text-slate-500 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">
                             <tr>
-                                <th className="px-3 py-2.5">Doanh nghiệp / Pháp lý</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Mã B2B & Ưu đãi</th>
+                                <th className="px-3.5 py-2.5 w-[32%] min-w-[280px]">Doanh nghiệp / Pháp lý</th>
+                                <th className="px-3 py-2.5 whitespace-nowrap">Mã B2B &amp; Ưu đãi</th>
                                 <th className="px-3 py-2.5">Đại diện liên hệ</th>
-                                <th className="px-3 py-2.5 whitespace-nowrap">Hợp đồng & Đoàn</th>
+                                <th className="px-3 py-2.5 whitespace-nowrap">Hợp đồng &amp; Đoàn</th>
                                 <th className="px-3 py-2.5 text-center whitespace-nowrap">Trạng thái</th>
-                                <th className="px-3 py-2.5 text-right whitespace-nowrap">Thao tác</th>
+                                <th className="px-3.5 py-2.5 text-right whitespace-nowrap">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -390,14 +397,17 @@ export default function CorporatePartnerManagement() {
                             ) : (
                                 paginatedPartners.map((partner) => (
                                     <tr key={partner.id} className="hover:bg-slate-50/70 transition group">
-                                        {/* Cột 1: Thông tin công ty */}
-                                        <td className="px-3 py-2.5 max-w-[240px]">
+                                        {/* Cột 1: Thông tin công ty (nới rộng, hiện tối đa 2 dòng trọn vẹn) */}
+                                        <td className="px-3.5 py-2.5 w-[32%] min-w-[280px]">
                                             <div className="flex items-start gap-2.5">
                                                 <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-700 font-bold text-xs shrink-0 mt-0.5">
                                                     {partner.company_name.charAt(0).toUpperCase()}
                                                 </div>
-                                                <div className="min-w-0">
-                                                    <div className="font-bold text-slate-900 group-hover:text-indigo-600 transition truncate" title={partner.company_name}>
+                                                <div className="min-w-0 flex-1">
+                                                    <div
+                                                        className="font-bold text-slate-900 group-hover:text-blue-600 transition line-clamp-2 leading-snug"
+                                                        title={partner.company_name}
+                                                    >
                                                         {partner.company_name}
                                                     </div>
                                                     <div className="text-[11px] text-slate-500 font-mono mt-0.5 tabular-nums">
@@ -412,15 +422,15 @@ export default function CorporatePartnerManagement() {
                                             </div>
                                         </td>
 
-                                        {/* Cột 2: Mã B2B & Chiết khấu */}
+                                        {/* Cột 2: Mã B2B & Chiết khấu (chuẩn hóa, bỏ lặp % và .00 thừa) */}
                                         <td className="px-3 py-2.5 whitespace-nowrap">
-                                            <div className="flex flex-col gap-0.5 items-start">
+                                            <div className="flex flex-col gap-1 items-start">
                                                 <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
                                                     {partner.corporate_code}
                                                 </span>
-                                                <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600">
-                                                    <Percent className="w-3 h-3" />
-                                                    <span>Giảm {partner.discount_percent}%</span>
+                                                <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 tabular-nums">
+                                                    <Tag className="w-3 h-3 text-emerald-500 shrink-0" />
+                                                    <span>Giảm {formatDiscountPercent(partner.discount_percent)}%</span>
                                                 </div>
                                             </div>
                                         </td>
@@ -467,13 +477,13 @@ export default function CorporatePartnerManagement() {
                                             </div>
                                         </td>
 
-                                        {/* Cột 5: Trạng thái */}
+                                        {/* Cột 5: Trạng thái (đồng nhất nhãn với KPI & bộ lọc) */}
                                         <td className="px-3 py-2.5 text-center whitespace-nowrap">
                                             <button
                                                 type="button"
                                                 onClick={() => handleOpenStatusModal(partner)}
                                                 disabled={!canUpdate}
-                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold transition ${
+                                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${
                                                     partner.is_active
                                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
                                                         : 'bg-slate-100 text-slate-600 border border-slate-200 hover:bg-slate-200'
@@ -481,18 +491,19 @@ export default function CorporatePartnerManagement() {
                                                 title={canUpdate ? 'Bấm để đổi trạng thái hợp tác' : ''}
                                             >
                                                 <span className={`w-1.5 h-1.5 rounded-full ${partner.is_active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                                                <span>{partner.is_active ? 'Hợp tác' : 'Tạm ngưng'}</span>
+                                                <span>{partner.is_active ? 'Đang hợp tác' : 'Tạm ngưng'}</span>
                                             </button>
                                         </td>
 
-                                        {/* Cột 6: Thao tác */}
-                                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                        {/* Cột 6: Thao tác (tông xám trung tính mảnh, chỉ nhấn màu khi hover) */}
+                                        <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
                                             <div className="flex items-center justify-end gap-1">
                                                 <button
                                                     type="button"
                                                     onClick={() => setDetailPartner(partner)}
-                                                    className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition cursor-pointer inline-flex items-center justify-center"
+                                                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200/80 transition cursor-pointer inline-flex items-center justify-center"
                                                     title="Xem chi tiết hợp đồng"
+                                                    aria-label="Xem chi tiết hợp đồng"
                                                 >
                                                     <Eye className="w-3.5 h-3.5" />
                                                 </button>
@@ -503,8 +514,9 @@ export default function CorporatePartnerManagement() {
                                                             setSelectedPartnerForEdit(partner);
                                                             setIsFormModalOpen(true);
                                                         }}
-                                                        className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 transition cursor-pointer inline-flex items-center justify-center"
+                                                        className="w-7 h-7 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 border border-transparent hover:border-blue-200/80 transition cursor-pointer inline-flex items-center justify-center"
                                                         title="Chỉnh sửa thông tin"
+                                                        aria-label="Chỉnh sửa thông tin"
                                                     >
                                                         <Edit2 className="w-3.5 h-3.5" />
                                                     </button>
@@ -513,12 +525,9 @@ export default function CorporatePartnerManagement() {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleOpenStatusModal(partner)}
-                                                        className={`w-7 h-7 rounded-lg transition cursor-pointer inline-flex items-center justify-center ${
-                                                            partner.is_active
-                                                                ? 'bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600'
-                                                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                                        }`}
-                                                        title={partner.is_active ? 'Khóa đối tác' : 'Kích hoạt hợp tác'}
+                                                        className="w-7 h-7 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 border border-transparent hover:border-amber-200/80 transition cursor-pointer inline-flex items-center justify-center"
+                                                        title={partner.is_active ? 'Tạm ngưng / Khóa đối tác' : 'Kích hoạt hợp tác'}
+                                                        aria-label={partner.is_active ? 'Tạm ngưng / Khóa đối tác' : 'Kích hoạt hợp tác'}
                                                     >
                                                         {partner.is_active ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                                                     </button>
@@ -527,8 +536,9 @@ export default function CorporatePartnerManagement() {
                                                     <button
                                                         type="button"
                                                         onClick={() => setDeletePartner(partner)}
-                                                        className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition cursor-pointer inline-flex items-center justify-center"
+                                                        className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200/80 transition cursor-pointer inline-flex items-center justify-center"
                                                         title="Xóa đối tác"
+                                                        aria-label="Xóa đối tác"
                                                     >
                                                         <Trash2 className="w-3.5 h-3.5" />
                                                     </button>
@@ -608,7 +618,7 @@ export default function CorporatePartnerManagement() {
                                 </div>
                                 <div>
                                     <span className="text-slate-400 font-semibold block">Mức chiết khấu</span>
-                                    <span className="font-bold text-emerald-600 text-sm">Giảm {detailPartner.discount_percent}%</span>
+                                    <span className="font-bold text-emerald-600 text-sm">Giảm {formatDiscountPercent(detailPartner.discount_percent)}%</span>
                                 </div>
                                 <div>
                                     <span className="text-slate-400 font-semibold block">Số hợp đồng</span>
@@ -803,7 +813,7 @@ export default function CorporatePartnerManagement() {
                                             </div>
                                         </div>
                                         <span className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                                            Giảm {statusModalPartner.discount_percent}%
+                                            Giảm {formatDiscountPercent(statusModalPartner.discount_percent)}%
                                         </span>
                                     </div>
 

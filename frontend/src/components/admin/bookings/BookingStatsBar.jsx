@@ -44,10 +44,10 @@ export default function BookingStatsBar({
             {/* 1. Tổng đơn */}
             <div
                 onClick={() => handleFilterClick('all')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'all'
-                        ? 'bg-blue-50/70 border-blue-400 shadow-xs ring-2 ring-blue-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-blue-300'
+                        ? 'bg-blue-50/75 border-2 border-blue-500 shadow-xs ring-2 ring-blue-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -72,10 +72,10 @@ export default function BookingStatsBar({
             {/* 2. Chờ duyệt */}
             <div
                 onClick={() => handleFilterClick('pending')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'pending'
-                        ? 'bg-amber-50/70 border-amber-400 shadow-xs ring-2 ring-amber-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-amber-300'
+                        ? 'bg-amber-50/75 border-2 border-amber-500 shadow-xs ring-2 ring-amber-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -105,10 +105,10 @@ export default function BookingStatsBar({
             {/* 3. Đã xác nhận */}
             <div
                 onClick={() => handleFilterClick('confirmed')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'confirmed'
-                        ? 'bg-indigo-50/70 border-indigo-400 shadow-xs ring-2 ring-indigo-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-indigo-300'
+                        ? 'bg-indigo-50/75 border-2 border-indigo-500 shadow-xs ring-2 ring-indigo-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -130,13 +130,13 @@ export default function BookingStatsBar({
                 </div>
             </div>
 
-            {/* 4. Đang lưu trú */}
+            {/* 4. Đang ở */}
             <div
                 onClick={() => handleFilterClick('checked_in')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'checked_in'
-                        ? 'bg-emerald-50/70 border-emerald-400 shadow-xs ring-2 ring-emerald-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-emerald-300'
+                        ? 'bg-emerald-50/75 border-2 border-emerald-500 shadow-xs ring-2 ring-emerald-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -161,10 +161,10 @@ export default function BookingStatsBar({
             {/* 5. Đã hủy */}
             <div
                 onClick={() => handleFilterClick('cancelled')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'cancelled'
-                        ? 'bg-rose-50/70 border-rose-400 shadow-xs ring-2 ring-rose-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-rose-300'
+                        ? 'bg-rose-50/75 border-2 border-rose-500 shadow-xs ring-2 ring-rose-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -188,7 +188,7 @@ export default function BookingStatsBar({
 
             {/* 6. Tổng giá trị đơn */}
             <div
-                className="rounded-xl p-3 bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-white border border-emerald-200/90 shadow-2xs flex flex-col justify-between min-w-0"
+                className="h-full box-border rounded-xl p-3 bg-white border border-slate-200 shadow-2xs flex flex-col justify-between min-w-0"
                 title={`Tổng doanh thu: ${(stats.totalRevenue || 0).toLocaleString('vi-VN')} VND từ ${stats.validCount || 0} đơn hợp lệ`}
             >
                 <div className="flex items-center justify-between gap-1">

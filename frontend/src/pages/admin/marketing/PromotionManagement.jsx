@@ -412,22 +412,22 @@ export default function PromotionManagement() {
             )}
 
             {/* HEADER COMPACT */}
-            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <div className="flex items-center gap-2">
+            <div className="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 sm:px-5 sm:py-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
                         <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
                             Quản Lý Khuyến Mãi
                         </h1>
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
-                            {promotions.length} vouchers
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 border border-blue-100 tabular-nums">
+                            {promotions.length} mã ưu đãi
                         </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
-                        Quản lý các chương trình ưu đãi, mã giảm giá booking phòng và sự kiện
+                        Quản lý các chương trình ưu đãi, mã giảm giá đặt phòng và sự kiện
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-auto">
+                <div className="flex items-center gap-2 self-start md:self-auto">
                     <AdminRefreshButton
                         onClick={fetchPromotions}
                         isLoading={isLoading}
@@ -509,44 +509,45 @@ export default function PromotionManagement() {
             {/* THANH TÌM KIẾM & BỘ LỌC */}
             <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="relative flex-1 max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                         type="text"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Tìm mã CODE, tên chương trình, ID..."
-                        className="w-full pl-8 pr-8 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-900 bg-slate-50/50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                        placeholder="Tìm mã ưu đãi, tên chương trình..."
+                        className="w-full h-9 pl-8 pr-8 rounded-lg border border-slate-200 text-xs text-slate-900 placeholder-slate-400 bg-slate-50/70 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                     />
                     {searchTerm && (
                         <button
                             type="button"
                             onClick={() => setSearchTerm('')}
                             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                            title="Xóa từ khóa tìm kiếm"
                         >
                             <X className="w-3.5 h-3.5" />
                         </button>
                     )}
                 </div>
 
-                <div className="bg-slate-100 p-0.5 rounded-lg flex items-center text-xs font-semibold text-slate-600">
+                <div className="h-9 bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 flex items-center text-xs font-semibold text-slate-600">
                     <button
                         type="button"
                         onClick={() => setFilterStatus('all')}
-                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${filterStatus === 'all' ? 'bg-white text-blue-600 font-bold shadow-xs' : 'hover:text-slate-900'}`}
+                        className={`h-full px-2.5 rounded-md transition cursor-pointer whitespace-nowrap ${filterStatus === 'all' ? 'bg-white text-blue-600 font-bold shadow-xs' : 'hover:text-slate-900'}`}
                     >
                         Tất cả ({stats.total})
                     </button>
                     <button
                         type="button"
                         onClick={() => setFilterStatus('active')}
-                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${filterStatus === 'active' ? 'bg-white text-emerald-600 font-bold shadow-xs' : 'hover:text-slate-900'}`}
+                        className={`h-full px-2.5 rounded-md transition cursor-pointer whitespace-nowrap ${filterStatus === 'active' ? 'bg-white text-emerald-600 font-bold shadow-xs' : 'hover:text-slate-900'}`}
                     >
-                        Đang chạy ({stats.active})
+                        Đang diễn ra ({stats.active})
                     </button>
                     <button
                         type="button"
                         onClick={() => setFilterStatus('expired')}
-                        className={`px-2.5 py-1 rounded-md transition cursor-pointer ${filterStatus === 'expired' ? 'bg-white text-rose-600 font-bold shadow-xs' : 'hover:text-slate-900'}`}
+                        className={`h-full px-2.5 rounded-md transition cursor-pointer whitespace-nowrap ${filterStatus === 'expired' ? 'bg-white text-rose-600 font-bold shadow-xs' : 'hover:text-slate-900'}`}
                     >
                         Hết hạn ({stats.expiredOrInactive})
                     </button>
@@ -559,12 +560,12 @@ export default function PromotionManagement() {
                     <table className="w-full text-left border-collapse">
                         <thead>
                             <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                <th className="py-2.5 px-3 whitespace-nowrap">Mã Code</th>
+                                <th className="py-2.5 px-3 whitespace-nowrap">Mã ưu đãi</th>
                                 <th className="py-2.5 px-3">Chương trình & Lượt dùng</th>
                                 <th className="py-2.5 px-3 whitespace-nowrap">Mức giảm</th>
                                 <th className="py-2.5 px-3 whitespace-nowrap">Thời gian áp dụng</th>
                                 <th className="py-2.5 px-3 text-center whitespace-nowrap">Trạng thái</th>
-                                <th className="py-2.5 px-3 text-right whitespace-nowrap">Hành động</th>
+                                <th className="py-2.5 px-3 text-right whitespace-nowrap">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-[13px]">
@@ -596,20 +597,17 @@ export default function PromotionManagement() {
 
                                     return (
                                         <tr key={item.id} className="hover:bg-slate-50/60 transition group">
-                                            {/* 1. MÃ CODE + #ID */}
-                                            <td className="py-2.5 px-3 whitespace-nowrap">
+                                            {/* 1. MÃ ƯU ĐÃI */}
+                                            <td className="py-3 px-3 whitespace-nowrap">
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="font-mono text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">
-                                                        #{item.id}
-                                                    </span>
-                                                    <span className="font-mono font-bold text-xs text-blue-700 bg-blue-50 border border-blue-200/80 px-2 py-0.5 rounded-md tracking-wider">
+                                                    <span className="font-mono font-bold text-xs text-blue-700 bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 rounded-md tracking-wider">
                                                         {item.code}
                                                     </span>
                                                     <button
                                                         type="button"
                                                         onClick={() => handleCopyCode(item.code)}
-                                                        className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer shrink-0"
-                                                        title="Copy mã voucher"
+                                                        className="p-1 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer shrink-0"
+                                                        title={copiedCode === item.code ? 'Đã sao chép mã' : 'Sao chép mã ưu đãi'}
                                                     >
                                                         {copiedCode === item.code ? (
                                                             <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -621,45 +619,47 @@ export default function PromotionManagement() {
                                             </td>
 
                                             {/* 2. TÊN CHƯƠNG TRÌNH */}
-                                            <td className="py-2.5 px-3 max-w-[260px]">
+                                            <td className="py-3 px-3 max-w-[280px]">
                                                 <strong className="text-slate-900 font-bold block text-[13px] truncate group-hover:text-blue-600 transition-colors" title={item.name || item.code}>
                                                     {item.name || `Khuyến mãi ${item.code}`}
                                                 </strong>
                                                 <div className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 tabular-nums">
                                                     <span>Dùng: <strong className="text-slate-600">{item.used_count || 0}</strong>/{item.usage_limit || 100}</span>
                                                     {item.min_order_value > 0 && (
-                                                        <span>• Tối thiểu: <strong className="text-slate-600">{Number(item.min_order_value).toLocaleString('vi-VN')}₫</strong></span>
+                                                        <span>• Tối thiểu: <strong className="text-slate-600">{Number(item.min_order_value).toLocaleString('vi-VN')} đ</strong></span>
                                                     )}
                                                 </div>
                                             </td>
 
                                             {/* 3. MỨC GIẢM */}
-                                            <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">
-                                                <div className="flex items-baseline gap-1">
+                                            <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                                                <div className="flex items-baseline gap-1.5">
                                                     <span className="text-sm font-black text-rose-600">
                                                         {isPercentage
-                                                            ? `-${item.discount_value}%`
-                                                            : `-${Number(item.discount_value).toLocaleString('vi-VN')}₫`}
+                                                            ? `-${Number(item.discount_value)}%`
+                                                            : `-${Number(item.discount_value).toLocaleString('vi-VN')} đ`}
                                                     </span>
-                                                    <span className="text-[10.5px] text-slate-400">
-                                                        ({isPercentage ? '%' : 'Cố định'})
-                                                    </span>
+                                                    {!isPercentage && (
+                                                        <span className="text-[10.5px] text-slate-400 font-normal">
+                                                            (Cố định)
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 {isPercentage && item.max_discount_amount && (
                                                     <div className="text-[10.5px] text-slate-400 mt-0.5">
-                                                        Max: {Number(item.max_discount_amount).toLocaleString('vi-VN')}₫
+                                                        Tối đa: {Number(item.max_discount_amount).toLocaleString('vi-VN')} đ
                                                     </div>
                                                 )}
                                             </td>
 
                                             {/* 4. THỜI GIAN ÁP DỤNG (2 DÒNG GỌN) */}
-                                            <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">
+                                            <td className="py-3 px-3 whitespace-nowrap tabular-nums">
                                                 <div className="text-[11.5px] font-medium text-slate-700">{formatDate(item.valid_from)}</div>
                                                 <div className="text-[11px] text-slate-400">→ {formatDate(item.valid_to)}</div>
                                             </td>
 
                                             {/* 5. TRẠNG THÁI */}
-                                            <td className="py-2.5 px-3 text-center whitespace-nowrap">
+                                            <td className="py-3 px-3 text-center whitespace-nowrap">
                                                 <span
                                                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${status.color}`}
                                                 >
@@ -675,16 +675,17 @@ export default function PromotionManagement() {
                                                 </span>
                                             </td>
 
-                                            {/* 6. HÀNH ĐỘNG */}
-                                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                            {/* 6. THAO TÁC */}
+                                            <td className="py-3 px-3 text-right whitespace-nowrap">
                                                 {canUpdatePromo || canDeletePromo ? (
-                                                    <div className="flex items-center justify-end gap-1">
+                                                    <div className="flex items-center justify-end gap-1.5">
                                                         {canUpdatePromo && (
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOpenEditModal(item)}
-                                                                className="w-7 h-7 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200/80 transition cursor-pointer inline-flex items-center justify-center"
-                                                                title="Chỉnh sửa voucher"
+                                                                className="w-8 h-8 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 transition cursor-pointer inline-flex items-center justify-center"
+                                                                title="Chỉnh sửa"
+                                                                aria-label="Chỉnh sửa mã ưu đãi"
                                                             >
                                                                 <Pencil className="w-3.5 h-3.5" />
                                                             </button>
@@ -694,8 +695,9 @@ export default function PromotionManagement() {
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleOpenDeleteModal(item)}
-                                                                className="w-7 h-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200/80 transition cursor-pointer inline-flex items-center justify-center"
-                                                                title="Xóa voucher"
+                                                                className="w-8 h-8 rounded-lg bg-white text-slate-400 border border-slate-200 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition cursor-pointer inline-flex items-center justify-center"
+                                                                title="Xóa"
+                                                                aria-label="Xóa mã ưu đãi"
                                                             >
                                                                 <Trash2 className="w-3.5 h-3.5" />
                                                             </button>
@@ -738,15 +740,15 @@ export default function PromotionManagement() {
                             return (
                                 <div key={item.id} className="p-4 space-y-2.5 hover:bg-slate-50/50 transition">
                                     <div className="flex items-start justify-between gap-2">
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-1.5">
                                             <span className="font-mono font-bold text-xs text-blue-700 bg-blue-50 border border-blue-200/80 px-2.5 py-1 rounded-lg tracking-wider">
                                                 {item.code}
                                             </span>
                                             <button
                                                 type="button"
                                                 onClick={() => handleCopyCode(item.code)}
-                                                className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition cursor-pointer"
-                                                title="Copy mã voucher"
+                                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                                                title={copiedCode === item.code ? 'Đã sao chép mã' : 'Sao chép mã ưu đãi'}
                                             >
                                                 {copiedCode === item.code ? (
                                                     <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -754,7 +756,6 @@ export default function PromotionManagement() {
                                                     <Copy className="w-3.5 h-3.5" />
                                                 )}
                                             </button>
-                                            <span className="font-mono text-[10px] font-bold text-slate-400">#{item.id}</span>
                                         </div>
 
                                         <span
@@ -787,9 +788,9 @@ export default function PromotionManagement() {
                                     <div className="bg-slate-50/80 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between text-xs">
                                         <div>
                                             <span className="text-[10px] text-slate-400 block uppercase font-bold">Mức giảm</span>
-                                            <span className="text-xs font-bold text-rose-600 font-mono">
+                                            <span className="text-xs font-bold text-rose-600 font-mono tabular-nums">
                                                 {isPercentage
-                                                    ? `-${item.discount_value}%`
+                                                    ? `-${Number(item.discount_value)}%`
                                                     : `-${Number(item.discount_value).toLocaleString('vi-VN')} đ`}
                                             </span>
                                             {isPercentage && item.max_discount_amount && (
@@ -808,12 +809,13 @@ export default function PromotionManagement() {
                                     </div>
 
                                     {(canUpdatePromo || canDeletePromo) && (
-                                        <div className="flex items-center justify-end gap-2 pt-1">
+                                        <div className="flex items-center justify-end gap-1.5 pt-1">
                                             {canUpdatePromo && (
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOpenEditModal(item)}
-                                                    className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                                                    className="px-3 py-1.5 rounded-lg bg-white text-slate-600 border border-slate-200 hover:text-blue-600 hover:bg-blue-50 hover:border-blue-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                                                    title="Chỉnh sửa"
                                                 >
                                                     <Pencil className="w-3.5 h-3.5" />
                                                     <span>Sửa</span>
@@ -823,7 +825,8 @@ export default function PromotionManagement() {
                                                 <button
                                                     type="button"
                                                     onClick={() => handleOpenDeleteModal(item)}
-                                                    className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                                                    className="px-2.5 py-1.5 rounded-lg bg-white text-slate-500 border border-slate-200 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                                                    title="Xóa"
                                                 >
                                                     <Trash2 className="w-3.5 h-3.5" />
                                                     <span>Xóa</span>

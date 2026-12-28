@@ -491,6 +491,7 @@ class MinibarCheckSerializer(serializers.ModelSerializer):
 
 class LostAndFoundItemSerializer(serializers.ModelSerializer):
     room_number = serializers.CharField(source='room.room_number', read_only=True)
+    booking_code = serializers.CharField(source='booking.booking_code', read_only=True, default=None)
     category_display = serializers.CharField(source='get_category_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     finder_name = serializers.SerializerMethodField()
@@ -503,7 +504,7 @@ class LostAndFoundItemSerializer(serializers.ModelSerializer):
             'id', 'tracking_code', 'room', 'room_number', 'location_found',
             'item_name', 'category', 'category_display', 'description',
             'image', 'image_url', 'found_date', 'finder', 'finder_name',
-            'booking', 'guest_name', 'guest_phone', 'storage_location',
+            'booking', 'booking_code', 'guest_name', 'guest_phone', 'storage_location',
             'status', 'status_display', 'returned_date', 'returned_to',
             'return_note', 'handled_by', 'handled_by_name',
             'created_at', 'updated_at'

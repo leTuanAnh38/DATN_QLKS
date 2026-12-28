@@ -872,12 +872,21 @@ export default function Sidebar({
                                     </button>
                                 )}
 
-                                {/* 11. Marketing & Ưu đãi (Accordion Dropdown) */}
+                                {/* 11. Marketing & Ưu đãi (Accordion Dropdown — bấm mục cha vào thẳng Khuyến mãi) */}
                                 {canViewMarketing && (
                                     <div className="space-y-1">
                                         <button
                                             type="button"
-                                            onClick={() => setIsMarketingMenuOpen((prev) => !prev)}
+                                            onClick={() => {
+                                                if (activeTab !== 'promotions') {
+                                                    setActiveTab('promotions');
+                                                    setIsMarketingMenuOpen(true);
+                                                    navigate('/admin/promotions');
+                                                    setHoveredFlyout(null);
+                                                } else if (!effectiveCollapsed) {
+                                                    setIsMarketingMenuOpen((prev) => !prev);
+                                                }
+                                            }}
                                             onMouseEnter={(e) =>
                                                 openFlyout(e, {
                                                     title: 'Marketing & Ưu đãi',
@@ -909,7 +918,9 @@ export default function Sidebar({
                                                 effectiveCollapsed ? 'lg:justify-center lg:px-0 px-2.5 justify-between' : 'justify-between px-2.5'
                                             } py-1.5 rounded-lg text-left text-xs sm:text-[12.5px] font-medium transition cursor-pointer select-none ${
                                                 ['posts', 'promotions'].includes(activeTab)
-                                                    ? 'bg-slate-800 text-white'
+                                                    ? effectiveCollapsed
+                                                        ? 'lg:bg-blue-600 bg-slate-800 text-white lg:shadow-md lg:shadow-blue-600/30'
+                                                        : 'bg-slate-800 text-white'
                                                     : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                                             }`}
                                         >

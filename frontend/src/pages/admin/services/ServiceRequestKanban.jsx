@@ -994,22 +994,22 @@ export default function ServiceRequestKanban() {
             </div>
 
             {/* THANH TÌM KIẾM & BỘ LỌC CHUYÊN MÔN NGHIỆP VỤ (GỌN GÀNG, 1 HÀNG DUY NHẤT) */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white px-5 py-3 rounded-2xl border border-slate-200/80 shadow-xs text-xs">
-                {/* Ô tìm kiếm nhanh */}
-                <div className="relative w-full md:w-80">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white px-4 py-2.5 sm:px-5 sm:py-3 rounded-2xl border border-slate-200/80 shadow-xs text-xs">
+                {/* Ô tìm kiếm nhanh — nới rộng tận dụng khoảng trống, không cắt chữ placeholder */}
+                <div className="relative flex-1 min-w-[240px] xl:min-w-[280px] max-w-[420px]">
                     <input
                         type="text"
                         value={searchKeyword}
                         onChange={(e) => setSearchKeyword(e.target.value)}
-                        placeholder="Tìm phòng, khách, dịch vụ, nhân viên, chuyến bay..."
-                        className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Tìm phòng, khách, dịch vụ, mã đơn..."
+                        className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                     />
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     {searchKeyword && (
                         <button
                             type="button"
                             onClick={() => setSearchKeyword('')}
-                            className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                         >
                             <X className="w-3.5 h-3.5" />
                         </button>
@@ -1017,7 +1017,7 @@ export default function ServiceRequestKanban() {
                 </div>
 
                 {/* Nhóm nút lọc Danh mục nghiệp vụ - Xếp đều 1 hàng, không bị rớt dòng */}
-                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5 shrink-0">
                     {[
                         { key: 'all', label: 'Tất cả', icon: null },
                         { key: 'transport', label: 'Đưa đón & Vận chuyển', icon: Car },
@@ -1098,11 +1098,11 @@ export default function ServiceRequestKanban() {
                         <table className="w-full text-left border-collapse text-xs">
                             <thead>
                                 <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[10.5px] font-bold">
-                                    <th className="py-2.5 px-3 whitespace-nowrap">Phòng & Khách</th>
+                                    <th className="py-2.5 px-3 whitespace-nowrap">Phòng &amp; Khách</th>
                                     <th className="py-2.5 px-3">Dịch Vụ Yêu Cầu</th>
-                                    <th className="py-2.5 px-3 whitespace-nowrap text-right">Chi Phí</th>
-                                    <th className="py-2.5 px-3 whitespace-nowrap">Thời Gian</th>
-                                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Trạng Thái & Thao Tác</th>
+                                    <th className="py-2.5 pl-3 pr-7 whitespace-nowrap text-right">Chi Phí</th>
+                                    <th className="py-2.5 pl-4 pr-3 whitespace-nowrap">Thời Gian</th>
+                                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Trạng Thái &amp; Thao Tác</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -1197,25 +1197,25 @@ export default function ServiceRequestKanban() {
                                                             {item.service_name}
                                                         </div>
                                                         <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                                                            <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                                            <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium">
                                                                 {item.category_name || 'Dịch vụ'}
                                                             </span>
                                                             {totalAmt === 0 ? (
-                                                                <span className="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold">
+                                                                <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-semibold">
                                                                     Miễn phí
                                                                 </span>
                                                             ) : item.is_paid ? (
-                                                                <span className="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-semibold">
+                                                                <span className="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
                                                                     Đã TT
                                                                 </span>
                                                             ) : (
-                                                                <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200/80 text-[10px] font-semibold">
+                                                                <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
                                                                     Thu Check-out
                                                                 </span>
                                                             )}
                                                             {item.is_scheduled && item.request_time && item.status !== 'completed' && item.status !== 'cancelled' && (
-                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                                                                    <Clock className="w-2.5 h-2.5" />
+                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium">
+                                                                    <Clock className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                                     <span>
                                                                         {isTransportService(item.service_name, item.category_name) ? 'Đón ' : 'Hẹn '}
                                                                         {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
@@ -1227,14 +1227,14 @@ export default function ServiceRequestKanban() {
                                                             )}
                                                             {item.assigned_staff_name ? (
                                                                 <span
-                                                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold"
+                                                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium"
                                                                     title={`Nhân viên tiếp nhận: ${item.assigned_staff_name}`}
                                                                 >
-                                                                    <UserCheck className="w-2.5 h-2.5 text-teal-600 shrink-0" />
+                                                                    <UserCheck className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                                     <span className="truncate max-w-[120px]">{item.assigned_staff_name}</span>
                                                                 </span>
                                                             ) : (item.status === 'pending' || item.status === 'in_progress' || item.status === 'delivering') ? (
-                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 border border-slate-200 text-[10px] font-medium">
+                                                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-500 border border-slate-200/80 text-[10px] font-medium">
                                                                     <UserPlus className="w-2.5 h-2.5 text-slate-400 shrink-0" />
                                                                     <span>Chưa giao</span>
                                                                 </span>
@@ -1243,20 +1243,23 @@ export default function ServiceRequestKanban() {
                                                         {isTransportService(item.service_name, item.category_name) && (
                                                             <div className="flex flex-wrap items-center gap-1 mt-1">
                                                                 {item.transport_info?.flight_code && (
-                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-mono font-bold">
-                                                                        <Plane className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-mono font-medium">
+                                                                        <Plane className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                                         <span>{item.transport_info.flight_code}</span>
                                                                     </span>
                                                                 )}
                                                                 {item.transport_info?.pickup_location && (
-                                                                    <span className="inline-flex items-center gap-0.5 text-[10.5px] text-slate-600 truncate max-w-[190px]" title={item.transport_info.pickup_location}>
-                                                                        <MapPin className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                                    <span
+                                                                        className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium max-w-[190px]"
+                                                                        title={item.transport_info.pickup_location}
+                                                                    >
+                                                                        <MapPin className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                                         <span className="truncate">{item.transport_info.pickup_location}</span>
                                                                     </span>
                                                                 )}
                                                                 {item.transport_info?.vehicle_plate ? (
-                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-mono font-bold">
-                                                                        <Car className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-mono font-medium">
+                                                                        <Car className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                                         <span>
                                                                             {item.transport_info.vehicle_plate}
                                                                             {item.transport_info.driver_name &&
@@ -1266,7 +1269,7 @@ export default function ServiceRequestKanban() {
                                                                         </span>
                                                                     </span>
                                                                 ) : (item.status === 'pending' || item.status === 'in_progress') ? (
-                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
                                                                         <Car className="w-2.5 h-2.5 text-amber-600 shrink-0" />
                                                                         <span>Chưa gán biển số</span>
                                                                     </span>
@@ -1282,18 +1285,18 @@ export default function ServiceRequestKanban() {
                                                 </div>
                                             </td>
 
-                                            {/* 3. Chi phí & Số lượng */}
-                                            <td className="py-2 px-3 whitespace-nowrap text-right align-middle tabular-nums">
-                                                <div className="font-black text-rose-600 text-[13px] tracking-tight">
+                                            {/* 3. Chi phí & Số lượng (tách rõ khoảng cách với cột Thời gian) */}
+                                            <td className="py-2 pl-3 pr-7 whitespace-nowrap text-right align-middle tabular-nums">
+                                                <div className="font-semibold text-slate-900 text-[13px] tracking-tight">
                                                     {totalAmt.toLocaleString('vi-VN')}₫
                                                 </div>
-                                                <span className="text-[10.5px] text-slate-500 font-semibold block">
+                                                <span className="text-xs text-slate-500 font-normal block">
                                                     x{item.quantity || 1} {isTransportService(item.service_name, item.category_name) ? 'chuyến' : 'suất'}
                                                 </span>
                                             </td>
 
                                             {/* 4. Thời gian */}
-                                            <td className="py-2 px-3 whitespace-nowrap text-xs text-slate-600 align-middle tabular-nums">
+                                            <td className="py-2 pl-4 pr-3 whitespace-nowrap text-xs text-slate-600 align-middle tabular-nums">
                                                 {(() => {
                                                     const timeInfo = formatRequestDateTime(item.created_at);
                                                     return (
@@ -1568,13 +1571,13 @@ export default function ServiceRequestKanban() {
                                             </div>
 
                                             <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                                                <span className="px-1.5 py-0.5 rounded-md bg-white text-slate-600 text-[10px] font-semibold border border-slate-200/80">
+                                                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium border border-slate-200/80">
                                                     {item.category_name || 'Dịch vụ'}
                                                 </span>
-                                                <span className="px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-bold text-[10px]">
+                                                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px] border border-slate-200/80">
                                                     x{item.quantity || 1} {isTransportService(item.service_name, item.category_name) ? 'chuyến' : 'suất'}
                                                 </span>
-                                                <span className="font-black text-rose-600 text-xs">
+                                                <span className="font-semibold text-slate-900 text-xs tabular-nums">
                                                     {totalAmt.toLocaleString('vi-VN')} đ
                                                 </span>
                                             </div>
@@ -1583,12 +1586,12 @@ export default function ServiceRequestKanban() {
                                                 <span>Khách: <strong className="text-slate-800">{item.guest_name || 'Khách lưu trú'}</strong></span>
                                                 <span>•</span>
                                                 {totalAmt === 0 ? (
-                                                    <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                                                        <Gift className="w-2.5 h-2.5" /> Tiện ích miễn phí
+                                                    <span className="text-sky-700 font-semibold flex items-center gap-1">
+                                                        <Gift className="w-2.5 h-2.5" /> Miễn phí
                                                     </span>
                                                 ) : item.is_paid ? (
                                                     <span className="text-emerald-700 font-semibold flex items-center gap-1">
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Đã trả trước
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Đã TT
                                                     </span>
                                                 ) : (
                                                     <span className="text-amber-700 font-semibold flex items-center gap-1">
@@ -1600,12 +1603,12 @@ export default function ServiceRequestKanban() {
                                             {/* Nhân viên phụ trách trên thẻ di động */}
                                             <div className="mt-1.5 flex items-center justify-between gap-2">
                                                 {item.assigned_staff_name ? (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 text-teal-800 border border-teal-200 text-[10.5px] font-bold">
-                                                        <UserCheck className="w-3 h-3 text-teal-600 shrink-0" />
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 border border-slate-200/80 text-[10.5px] font-medium">
+                                                        <UserCheck className="w-3 h-3 text-slate-500 shrink-0" />
                                                         <span>Phụ trách: {item.assigned_staff_name}</span>
                                                     </span>
                                                 ) : (item.status === 'pending' || item.status === 'in_progress' || item.status === 'delivering') ? (
-                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-medium">
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-500 border border-slate-200/80 text-[10.5px] font-medium">
                                                         <UserPlus className="w-3 h-3 text-slate-400 shrink-0" />
                                                         <span>Chưa có người nhận</span>
                                                     </span>
@@ -1624,8 +1627,8 @@ export default function ServiceRequestKanban() {
                                             </div>
 
                                             {item.is_scheduled && item.request_time && item.status !== 'completed' && item.status !== 'cancelled' && (
-                                                <div className="mt-1 text-[10px] font-bold text-indigo-700 flex items-center gap-1">
-                                                    <Clock className="w-2.5 h-2.5 text-indigo-600" />
+                                                <div className="mt-1 text-[10px] font-medium text-slate-600 flex items-center gap-1">
+                                                    <Clock className="w-2.5 h-2.5 text-slate-500" />
                                                     <span>
                                                         {isTransportService(item.service_name, item.category_name) ? 'Giờ đón: ' : 'Hẹn giờ: '}
                                                         {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
@@ -1639,14 +1642,14 @@ export default function ServiceRequestKanban() {
                                             {isTransportService(item.service_name, item.category_name) && item.transport_info && (
                                                 <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px]">
                                                     {item.transport_info.flight_code && (
-                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 font-mono font-bold">
-                                                            <Plane className="w-2.5 h-2.5 text-sky-600 shrink-0" />
+                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/80 font-mono font-medium">
+                                                            <Plane className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                             <span>{item.transport_info.flight_code}</span>
                                                         </span>
                                                     )}
                                                     {item.transport_info.vehicle_plate && (
-                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold">
-                                                            <Car className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                                                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200/80 font-mono font-medium">
+                                                            <Car className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                                                             <span>{item.transport_info.vehicle_plate}</span>
                                                         </span>
                                                     )}
@@ -2049,10 +2052,10 @@ export default function ServiceRequestKanban() {
                                                                 {item.service_name}
                                                             </h4>
                                                             <div className="flex items-center gap-2 mt-1">
-                                                                <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold font-mono">
+                                                                <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium font-mono">
                                                                     x{item.quantity} {isTransportService(item.service_name, item.category_name) ? 'chuyến' : 'suất'}
                                                                 </span>
-                                                                <span className="text-xs font-black text-rose-600">
+                                                                <span className="text-xs font-semibold text-slate-900 tabular-nums">
                                                                     {totalAmt.toLocaleString('vi-VN')} đ
                                                                 </span>
                                                             </div>
@@ -2061,8 +2064,8 @@ export default function ServiceRequestKanban() {
 
                                                     {/* Thời gian hẹn phục vụ / Giờ đón xe cụ thể */}
                                                     {item.is_scheduled && item.request_time && item.status !== 'completed' && item.status !== 'cancelled' && (
-                                                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold my-2 shadow-2xs">
-                                                            <Clock className="w-3 h-3 text-indigo-600 shrink-0" />
+                                                        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 text-slate-600 border border-slate-200/80 text-[10px] font-medium my-2">
+                                                            <Clock className="w-3 h-3 text-slate-500 shrink-0" />
                                                             <span>
                                                                 {isTransportService(item.service_name, item.category_name) ? 'Giờ đón xe: ' : 'Hẹn phục vụ: '}
                                                                 {new Date(item.request_time).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
@@ -2073,25 +2076,25 @@ export default function ServiceRequestKanban() {
                                                         </div>
                                                     )}
 
-                                                    {/* Tóm tắt lịch trình chuyến bay & Biển số xe ngay trên thẻ Kanban */}
+                                                    {/* Tóm tắt lịch trình chuyến bay & Biển số xe ngay trên thẻ Kanban (tông trung tính sạch mắt) */}
                                                     {isTransportService(item.service_name, item.category_name) && (
                                                         <div className="my-2 space-y-1.5">
                                                             {item.transport_info && (item.transport_info.trip_type_display || item.transport_info.flight_code || item.transport_info.pickup_location) && (
-                                                                <div className="p-2 bg-sky-50/90 rounded-xl border border-sky-200/80 text-[10.5px] text-sky-950 space-y-1">
-                                                                    <div className="flex flex-wrap items-center justify-between gap-1 font-bold">
-                                                                        <span className="inline-flex items-center gap-1 text-sky-800 truncate">
-                                                                            <Plane className="w-3 h-3 text-sky-600 shrink-0" />
+                                                                <div className="p-2 bg-slate-50 rounded-xl border border-slate-200/80 text-[10.5px] text-slate-700 space-y-1">
+                                                                    <div className="flex flex-wrap items-center justify-between gap-1 font-semibold">
+                                                                        <span className="inline-flex items-center gap-1 text-slate-700 truncate">
+                                                                            <Plane className="w-3 h-3 text-slate-500 shrink-0" />
                                                                             <span className="truncate">{item.transport_info.trip_type_display || 'Xe đưa đón'}</span>
                                                                         </span>
                                                                         {item.transport_info.flight_code && (
-                                                                            <span className="font-mono bg-white px-1.5 py-0.2 rounded border border-sky-200 text-indigo-800 shrink-0">
+                                                                            <span className="font-mono bg-white px-1.5 py-0.2 rounded border border-slate-200 text-slate-700 shrink-0">
                                                                                 {item.transport_info.flight_code}
                                                                             </span>
                                                                         )}
                                                                     </div>
                                                                     {item.transport_info.pickup_location && (
-                                                                        <div className="flex items-start gap-1 text-slate-700 leading-snug">
-                                                                            <MapPin className="w-3 h-3 text-sky-600 shrink-0 mt-0.5" />
+                                                                        <div className="flex items-start gap-1 text-slate-600 leading-snug">
+                                                                            <MapPin className="w-3 h-3 text-slate-400 shrink-0 mt-0.5" />
                                                                             <span className="line-clamp-2">{item.transport_info.pickup_location}</span>
                                                                         </div>
                                                                     )}
@@ -2106,10 +2109,10 @@ export default function ServiceRequestKanban() {
                                                                         : '';
                                                                 if (plate || distinctDriver) {
                                                                     return (
-                                                                        <div className="px-2.5 py-1.5 bg-emerald-50/90 rounded-xl border border-emerald-200 text-[10.5px] text-emerald-950 flex items-center gap-1.5 font-semibold">
-                                                                            <Car className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                                                        <div className="px-2.5 py-1.5 bg-slate-100 rounded-xl border border-slate-200/80 text-[10.5px] text-slate-700 flex items-center gap-1.5 font-medium">
+                                                                            <Car className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                                                                             <span className="truncate">
-                                                                                {plate ? <strong className="font-mono">{plate}</strong> : null}
+                                                                                {plate ? <strong className="font-mono text-slate-800">{plate}</strong> : null}
                                                                                 {plate && distinctDriver ? ' • ' : ''}
                                                                                 {distinctDriver}
                                                                             </span>
@@ -2118,7 +2121,7 @@ export default function ServiceRequestKanban() {
                                                                 }
                                                                 if (item.status === 'pending' || item.status === 'in_progress') {
                                                                     return (
-                                                                        <div className="px-2.5 py-1 bg-amber-50/80 rounded-xl border border-amber-200 text-[10px] text-amber-800 font-bold flex items-center gap-1.5">
+                                                                        <div className="px-2.5 py-1 bg-amber-50/80 rounded-xl border border-amber-200 text-[10px] text-amber-800 font-semibold flex items-center gap-1.5">
                                                                             <Car className="w-3 h-3 text-amber-600 shrink-0" />
                                                                             <span>Chưa gán biển số / tài xế (Bấm để điều phối)</span>
                                                                         </div>
@@ -2145,8 +2148,8 @@ export default function ServiceRequestKanban() {
                                                             <div className="flex items-center gap-1.5 min-w-0">
                                                                 {item.assigned_staff_name ? (
                                                                     <>
-                                                                        <UserCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                                                                        <span className="font-bold text-teal-900 truncate" title={item.assigned_staff_name}>
+                                                                        <UserCheck className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                                                        <span className="font-semibold text-slate-700 truncate" title={item.assigned_staff_name}>
                                                                             {item.assigned_staff_name}
                                                                         </span>
                                                                     </>

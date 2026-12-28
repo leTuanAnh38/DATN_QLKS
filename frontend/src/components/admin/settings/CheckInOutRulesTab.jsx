@@ -145,13 +145,13 @@ export default function CheckInOutRulesTab({
                             {/* 1. KHUNG GIỜ TIÊU CHUẨN */}
                             <div className="bg-slate-50/70 p-5 rounded-2xl border border-slate-200/80 space-y-3">
                                 <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                                    <Calendar className="w-4 h-4 text-blue-600" />
-                                    <span>Khung Giờ Nhận & Trả Phòng Chuẩn</span>
+                                    <Calendar className="w-4 h-4 text-slate-400" />
+                                    <span>Khung Giờ Nhận &amp; Trả Phòng Chuẩn</span>
                                 </h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-slate-200">
-                                        <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
-                                            <span>Giờ Check-in tiêu chuẩn</span>
+                                        <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                                            <span>Giờ nhận phòng tiêu chuẩn</span>
                                             <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded">Mặc định 14:00</span>
                                         </label>
                                         <input
@@ -159,12 +159,16 @@ export default function CheckInOutRulesTab({
                                             value={hotelData.check_in_time || '14:00'}
                                             onChange={(e) => setHotelData({ ...hotelData, check_in_time: e.target.value })}
                                             disabled={!isEditingHotel}
-                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-bold font-mono text-slate-900"
+                                            className={`w-full px-3 py-2 rounded-lg border text-sm font-bold font-mono transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                     </div>
                                     <div className="space-y-1.5 bg-white p-3.5 rounded-xl border border-slate-200">
-                                        <label className="block text-xs font-bold text-slate-700 flex items-center justify-between">
-                                            <span>Giờ Check-out tiêu chuẩn</span>
+                                        <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                                            <span>Giờ trả phòng tiêu chuẩn</span>
                                             <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded">Mặc định 12:00</span>
                                         </label>
                                         <input
@@ -172,17 +176,21 @@ export default function CheckInOutRulesTab({
                                             value={hotelData.check_out_time || '12:00'}
                                             onChange={(e) => setHotelData({ ...hotelData, check_out_time: e.target.value })}
                                             disabled={!isEditingHotel}
-                                            className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-bold font-mono text-slate-900"
+                                            className={`w-full px-3 py-2 rounded-lg border text-sm font-bold font-mono transition ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
                                         />
                                     </div>
                                 </div>
                             </div>
 
-                            {/* 2. BẢNG PHỤ THU CHECK-IN SỚM */}
+                            {/* 2. BẢNG PHỤ THU NHẬN PHÒNG SỚM */}
                             <div className="space-y-3">
                                 <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                                    <ArrowDownRight className="w-4 h-4 text-emerald-600" />
-                                    <span>Mức Phụ Thu Nhận Phòng Sớm (Early Check-in)</span>
+                                    <ArrowDownRight className="w-4 h-4 text-slate-400" />
+                                    <span>Mức Phụ Thu Nhận Phòng Sớm</span>
                                 </h3>
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-200">
@@ -198,7 +206,11 @@ export default function CheckInOutRulesTab({
                                                 value={hotelData.early_checkin_before_6am}
                                                 onChange={(e) => setHotelData({ ...hotelData, early_checkin_before_6am: Number(e.target.value) })}
                                                 disabled={!isEditingHotel}
-                                                className="w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg"
+                                                className={`w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg tabular-nums transition ${
+                                                    !isEditingHotel
+                                                        ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                        : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                                }`}
                                             />
                                             <span className="text-xs font-bold text-slate-500">%</span>
                                         </div>
@@ -217,7 +229,11 @@ export default function CheckInOutRulesTab({
                                                 value={hotelData.early_checkin_6am_9am}
                                                 onChange={(e) => setHotelData({ ...hotelData, early_checkin_6am_9am: Number(e.target.value) })}
                                                 disabled={!isEditingHotel}
-                                                className="w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg"
+                                                className={`w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg tabular-nums transition ${
+                                                    !isEditingHotel
+                                                        ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                        : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                                }`}
                                             />
                                             <span className="text-xs font-bold text-slate-500">%</span>
                                         </div>
@@ -236,7 +252,11 @@ export default function CheckInOutRulesTab({
                                                 value={hotelData.early_checkin_9am_12pm}
                                                 onChange={(e) => setHotelData({ ...hotelData, early_checkin_9am_12pm: Number(e.target.value) })}
                                                 disabled={!isEditingHotel}
-                                                className="w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg"
+                                                className={`w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg tabular-nums transition ${
+                                                    !isEditingHotel
+                                                        ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                        : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                                }`}
                                             />
                                             <span className="text-xs font-bold text-slate-500">%</span>
                                         </div>
@@ -244,11 +264,11 @@ export default function CheckInOutRulesTab({
                                 </div>
                             </div>
 
-                            {/* 3. BẢNG PHỤ THU CHECK-OUT MUỘN */}
+                            {/* 3. BẢNG PHỤ THU TRẢ PHÒNG MUỘN */}
                             <div className="space-y-3">
                                 <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                                    <ArrowUpRight className="w-4 h-4 text-amber-600" />
-                                    <span>Mức Phụ Thu Trả Phòng Muộn (Late Check-out)</span>
+                                    <ArrowUpRight className="w-4 h-4 text-slate-400" />
+                                    <span>Mức Phụ Thu Trả Phòng Muộn</span>
                                 </h3>
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-200">
@@ -264,7 +284,11 @@ export default function CheckInOutRulesTab({
                                                 value={hotelData.late_checkout_12pm_3pm}
                                                 onChange={(e) => setHotelData({ ...hotelData, late_checkout_12pm_3pm: Number(e.target.value) })}
                                                 disabled={!isEditingHotel}
-                                                className="w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg"
+                                                className={`w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg tabular-nums transition ${
+                                                    !isEditingHotel
+                                                        ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                        : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                                }`}
                                             />
                                             <span className="text-xs font-bold text-slate-500">%</span>
                                         </div>
@@ -283,7 +307,11 @@ export default function CheckInOutRulesTab({
                                                 value={hotelData.late_checkout_3pm_6pm}
                                                 onChange={(e) => setHotelData({ ...hotelData, late_checkout_3pm_6pm: Number(e.target.value) })}
                                                 disabled={!isEditingHotel}
-                                                className="w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg"
+                                                className={`w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg tabular-nums transition ${
+                                                    !isEditingHotel
+                                                        ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                        : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                                }`}
                                             />
                                             <span className="text-xs font-bold text-slate-500">%</span>
                                         </div>
@@ -302,7 +330,11 @@ export default function CheckInOutRulesTab({
                                                 value={hotelData.late_checkout_after_6pm}
                                                 onChange={(e) => setHotelData({ ...hotelData, late_checkout_after_6pm: Number(e.target.value) })}
                                                 disabled={!isEditingHotel}
-                                                className="w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg"
+                                                className={`w-20 px-3 py-1.5 text-right font-bold text-sm border rounded-lg tabular-nums transition ${
+                                                    !isEditingHotel
+                                                        ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                        : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                                }`}
                                             />
                                             <span className="text-xs font-bold text-slate-500">%</span>
                                         </div>
@@ -319,7 +351,7 @@ export default function CheckInOutRulesTab({
                                 </div>
                                 <div>
                                     <h4 className="font-bold text-xs text-slate-900 uppercase tracking-wide">
-                                        Bộ Tính Thử Phụ Thu (Live Simulator)
+                                        Bộ Tính Thử Phụ Thu
                                     </h4>
                                     <p className="text-[11px] text-slate-500">Thử nghiệm công thức tính phụ thu tự động</p>
                                 </div>

@@ -396,6 +396,19 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
         fetchRooms();
     }, [floorFilter, statusFilter, categoryFilter, fetchRooms]);
 
+    // Tự động lọc trực tiếp khi người dùng gõ vào ô tìm kiếm (debounce 280ms)
+    const didMountSearchRef = useRef(false);
+    useEffect(() => {
+        if (!didMountSearchRef.current) {
+            didMountSearchRef.current = true;
+            return;
+        }
+        const timer = setTimeout(() => {
+            fetchRooms(true);
+        }, 280);
+        return () => clearTimeout(timer);
+    }, [searchTerm, fetchRooms]);
+
     useEffect(() => {
         fetchCategories();
     }, []);
@@ -1052,44 +1065,39 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
             {/* ========================================================================= */}
             {/* THANH BỘ LỌC ĐA TIÊU CHÍ & CHẾ ĐỘ HIỂN THỊ */}
             {/* ========================================================================= */}
-            <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200 shadow-2xs space-y-2.5">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    {/* Ô tìm kiếm số phòng hoặc hạng phòng */}
-                    <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-md">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+            <div className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200 shadow-2xs">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                    {/* Ô tìm kiếm trực tiếp theo số phòng hoặc hạng phòng */}
+                    <form onSubmit={handleSearchSubmit} className="relative flex-1 min-w-[200px] lg:max-w-[280px] xl:max-w-[320px]">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                             type="text"
-                            placeholder="Tìm số phòng (101, 204...) hoặc hạng phòng..."
+                            placeholder="Tìm số phòng, hạng phòng..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full pl-9 pr-24 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-600 focus:bg-white text-slate-900 transition"
+                            className="w-full h-9 pl-9 pr-8 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 focus:bg-white text-slate-900 placeholder-slate-400 transition"
                         />
                         {searchTerm && (
                             <button
                                 type="button"
                                 onClick={() => setSearchTerm('')}
-                                className="absolute right-20 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                title="Xóa từ khóa tìm kiếm"
                             >
                                 <X className="w-3.5 h-3.5" />
                             </button>
                         )}
-                        <button
-                            type="submit"
-                            className="absolute right-1 top-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] rounded-lg transition cursor-pointer"
-                        >
-                            Tìm kiếm
-                        </button>
                     </form>
 
                     {/* Bộ lọc dropdowns & chế độ hiển thị */}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                         {/* Lọc Tầng */}
-                        <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-1.5 h-9 bg-slate-50 px-2.5 rounded-xl border border-slate-200">
                             <span className="text-slate-500 font-semibold text-[11px]">Tầng:</span>
                             <select
                                 value={floorFilter}
                                 onChange={(e) => setFloorFilter(e.target.value)}
-                                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer py-1"
+                                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
                             >
                                 <option value="all">Tất cả tầng</option>
                                 {floors.map((fl) => (
@@ -1101,12 +1109,12 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                         </div>
 
                         {/* Lọc Hạng Phòng */}
-                        <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-1.5 h-9 bg-slate-50 px-2.5 rounded-xl border border-slate-200">
                             <span className="text-slate-500 font-semibold text-[11px]">Hạng:</span>
                             <select
                                 value={categoryFilter}
                                 onChange={(e) => setCategoryFilter(e.target.value)}
-                                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer py-1 max-w-[150px] truncate"
+                                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer max-w-[145px] truncate"
                             >
                                 <option value="all">Tất cả hạng</option>
                                 {categories.map((c) => (
@@ -1118,16 +1126,16 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                         </div>
 
                         {/* Lọc Trạng Thái */}
-                        <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded-xl border border-slate-200">
+                        <div className="flex items-center gap-1.5 h-9 bg-slate-50 px-2.5 rounded-xl border border-slate-200">
                             <span className="text-slate-500 font-semibold text-[11px]">Trạng thái:</span>
                             <select
                                 value={statusFilter}
                                 onChange={(e) => setStatusFilter(e.target.value)}
-                                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer py-1"
+                                className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
                             >
                                 <option value="all">Tất cả</option>
-                                <option value="available">Trống (Sẵn sàng)</option>
-                                <option value="occupied">Có khách</option>
+                                <option value="available">Trống</option>
+                                <option value="occupied">Đang có khách</option>
                                 <option value="cleaning">Đang dọn</option>
                                 <option value="maintenance">Bảo trì</option>
                             </select>
@@ -1137,7 +1145,7 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                         <button
                             type="button"
                             onClick={() => setGroupByFloor(!groupByFloor)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 ${groupByFloor
+                            className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${groupByFloor
                                     ? 'bg-blue-50 text-blue-700 border-blue-300 shadow-2xs'
                                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                                 }`}
@@ -1151,7 +1159,7 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                             <button
                                 type="button"
                                 onClick={handleResetFilters}
-                                className="px-2.5 py-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl font-bold transition text-xs cursor-pointer flex items-center gap-1"
+                                className="h-9 px-2.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl font-bold transition text-xs cursor-pointer flex items-center gap-1 whitespace-nowrap"
                                 title="Xóa toàn bộ bộ lọc"
                             >
                                 <X className="w-3.5 h-3.5" />
@@ -1160,15 +1168,15 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                         )}
 
                         {/* Badge đếm số lượng phòng */}
-                        <div className="ml-auto flex items-center gap-2 pl-2">
+                        <div className="ml-auto flex items-center gap-2 pl-1">
                             {isLoading && rooms.length > 0 && (
                                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-600 text-[10px] font-bold animate-pulse border border-blue-100">
                                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping"></span>
                                     Đang đồng bộ...
                                 </span>
                             )}
-                            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold">
-                                Hiển thị <strong className="text-slate-900">{rooms.length}</strong> / {stats.total} phòng
+                            <span className="h-9 px-2.5 inline-flex items-center rounded-xl bg-slate-100 text-slate-600 text-[11px] font-semibold whitespace-nowrap">
+                                Hiển thị&nbsp;<strong className="text-slate-900">{rooms.length}</strong>&nbsp;/ {stats.total} phòng
                             </span>
                         </div>
                     </div>
@@ -1235,8 +1243,8 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
                                     </span>
                                 </div>
 
-                                {/* Grid các Card phòng của Tầng (Cân đối ở 1366/1536/1920px) */}
-                                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3">
+                                {/* Grid các Card phòng của Tầng (4 cột trên laptop 1366/1440px, tối đa 5 cột trên 2xl) */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                                     {floorRooms.map((room) => (
                                         <RoomCard
                                             key={room.id}
@@ -1279,7 +1287,7 @@ export default function RoomManagement({ onNavigateToBookings, onNavigateToCusto
             ) : (
                 /* CHẾ ĐỘ 2: TRẢI PHẲNG TẤT CẢ CÁC THẺ PHÒNG */
                 <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-xs">
-                    <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5 gap-4">
                         {rooms.map((room) => (
                             <RoomCard
                                 key={room.id}

@@ -376,42 +376,37 @@ export default function SystemSettings() {
         ? `https://img.vietqr.io/image/${qrFormData.bank_bin}-${qrFormData.account_no}-compact2.jpg?amount=${demoAmount}&addInfo=${encodeURIComponent(demoContent)}&accountName=${encodeURIComponent(qrFormData.account_name)}`
         : '';
 
-    // CẤU HÌNH DANH SÁCH CÁC TAB
+    // CẤU HÌNH DANH SÁCH CÁC TAB (GỌN GÀNG, KHÔNG NHÃN PHỤ THỪA)
     const SETTING_TABS = [
         {
             id: 'hotel_info',
             label: 'Hồ Sơ Khách Sạn & Logo',
             desc: 'Tên, sao, hotline, email, logo & favicon',
             icon: Building2,
-            badge: 'Cơ bản'
         },
         {
             id: 'page_banners',
             label: 'Banner Các Trang Web',
-            desc: '10 Hero banner cho trang chủ và các trang công khai',
+            desc: '16 ảnh banner cho trang chủ và các trang công khai',
             icon: ImageIcon,
-            badge: 'Hình ảnh'
         },
         {
             id: 'checkin_checkout',
             label: 'Giờ Giấc & Phụ Thu',
             desc: 'Khung giờ nhận/trả và % phụ thu sớm/muộn',
             icon: Clock,
-            badge: 'Vận hành'
         },
         {
             id: 'policies',
             label: 'Thuế, Phí & Cọc',
             desc: 'Tỷ lệ % VAT, phí dịch vụ, cọc đoàn và hủy phòng',
             icon: Percent,
-            badge: 'Tài chính'
         },
         {
             id: 'vietqr',
             label: 'Thanh Toán VietQR',
             desc: 'Mã BIN ngân hàng, số tài khoản & mã QR động',
             icon: QrCode,
-            badge: 'Cổng TT'
         }
     ];
 
@@ -447,7 +442,7 @@ export default function SystemSettings() {
                 </div>
             </div>
 
-            {/* TAB NAVIGATION GỌN 1 DÒNG (SEGMENTED COMPACT) */}
+            {/* TAB NAVIGATION GỌN 1 DÒNG (THOÁNG, ĐỀU NHAU, KHÔNG NHÃN PHỤ THỪA) */}
             <div className="bg-white rounded-xl p-1 border border-slate-200 shadow-xs flex flex-wrap lg:grid lg:grid-cols-5 gap-1">
                 {SETTING_TABS.map((tab) => {
                     const Icon = tab.icon;
@@ -458,23 +453,14 @@ export default function SystemSettings() {
                             type="button"
                             onClick={() => setActiveTab(tab.id)}
                             title={tab.desc}
-                            className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg transition-all cursor-pointer min-w-0 flex-1 ${
+                            className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg transition-all cursor-pointer min-w-0 flex-1 ${
                                 isActive
                                     ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
                                     : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                             }`}
                         >
-                            <div className="flex items-center gap-2 min-w-0">
-                                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-500'}`} />
-                                <span className="text-xs font-bold leading-tight truncate">{tab.label}</span>
-                            </div>
-                            <span className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded shrink-0 hidden xl:inline-block ${
-                                isActive
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-slate-100 text-slate-500'
-                            }`}>
-                                {tab.badge}
-                            </span>
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+                            <span className="text-xs font-bold leading-tight truncate">{tab.label}</span>
                         </button>
                     );
                 })}

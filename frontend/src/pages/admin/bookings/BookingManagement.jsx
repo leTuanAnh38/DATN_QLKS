@@ -87,6 +87,22 @@ const formatDateDisplay = (dateStr) => {
     return dateStr;
 };
 
+// Che 4 chữ số giữa của CCCD/Hộ chiếu khi hiển thị ngoài bảng danh sách (bảo mật PII tại quầy lễ tân)
+const maskIdentityCard = (rawId) => {
+    const str = String(rawId || '').trim();
+    if (!str) return '';
+    if (str.length >= 10) {
+        return `${str.slice(0, 4)}****${str.slice(-4)}`;
+    }
+    if (str.length >= 7) {
+        return `${str.slice(0, 2)}****${str.slice(-2)}`;
+    }
+    if (str.length >= 4) {
+        return `${str.slice(0, 1)}${'*'.repeat(str.length - 2)}${str.slice(-1)}`;
+    }
+    return str;
+};
+
 // Kiểm tra xem đã tới hoặc qua ngày check-in hay chưa (Chỉ cho phép No-show từ ngày check-in)
 const isCheckInDateReached = (dateStr) => {
     if (!dateStr) return false;
@@ -851,31 +867,31 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                         </p>
                     </div>
 
-                    {/* SEGMENTED CONTROL: KHÁCH LẺ VS KHÁCH ĐOÀN */}
-                    <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200/80 w-fit shrink-0">
+                    {/* SEGMENTED CONTROL: KHÁCH LẺ VS KHÁCH ĐOÀN (ĐỒNG NHẤT STYLE ACTIVE/INACTIVE) */}
+                    <div className="flex items-center gap-1 p-1 bg-slate-100/80 rounded-lg border border-slate-200/80 w-fit shrink-0">
                         <button
                             type="button"
                             onClick={() => setBookingSegment('individual')}
-                            className={`px-3 py-1.5 rounded-lg font-bold text-xs transition flex items-center gap-1.5 cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-md font-bold text-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 bookingSegment === 'individual'
-                                    ? 'bg-white text-blue-700 shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'bg-transparent text-slate-600 hover:bg-slate-200/60 hover:text-slate-900'
                             }`}
                         >
-                            <UserCheck className="w-3.5 h-3.5" />
+                            <UserCheck className="w-3.5 h-3.5 shrink-0" />
                             <span>Khách lẻ</span>
                         </button>
 
                         <button
                             type="button"
                             onClick={() => setBookingSegment('group')}
-                            className={`px-3 py-1.5 rounded-lg font-bold text-xs transition flex items-center gap-1.5 cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-md font-bold text-xs transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                                 bookingSegment === 'group'
-                                    ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white shadow-xs'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-blue-600 text-white shadow-sm'
+                                    : 'bg-transparent text-slate-600 hover:bg-slate-200/60 hover:text-slate-900'
                             }`}
                         >
-                            <Building2 className="w-3.5 h-3.5" />
+                            <Building2 className="w-3.5 h-3.5 shrink-0" />
                             <span>Khách đoàn (B2B)</span>
                         </button>
                     </div>
@@ -906,7 +922,7 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                     <button
                         type="button"
                         onClick={handleExportBookingsCSV}
-                        className="h-9 px-3.5 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 font-bold text-xs rounded-xl border border-slate-200 hover:border-emerald-300 shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        className="h-9 px-3.5 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-200 hover:border-slate-300 shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                         title={
                             bookingSegment === 'group'
                                 ? 'Xuất danh sách đoàn B2B đang lọc ra file Excel (CSV)'
@@ -917,14 +933,14 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                         <span>Xuất Excel</span>
                     </button>
 
-                    {/* NÚT XUẤT DS KHAI BÁO LƯU TRÚ */}
+                    {/* NÚT XUẤT DS KHAI BÁO LƯU TRÚ (SOFT/OUTLINE XANH NGỌC) */}
                     <button
                         type="button"
                         onClick={() => setIsStayingGuestsModalOpen(true)}
-                        className="h-9 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                        className="h-9 px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-xs rounded-xl shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
                         title="Xem và xuất danh sách toàn bộ khách đang lưu trú thực tế tại khách sạn để nộp Công an phường"
                     >
-                        <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+                        <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                         <span>Khai báo lưu trú</span>
                     </button>
 
@@ -1070,9 +1086,12 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                                                     <span>{booking.guest_phone || 'Chưa có SĐT'}</span>
                                                 </div>
                                                 {booking.identity_card ? (
-                                                    <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] font-semibold text-slate-700 mt-0.5 border border-slate-200 max-w-full">
+                                                    <div
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[10px] font-semibold text-slate-700 mt-0.5 border border-slate-200 max-w-full"
+                                                        title="Số CCCD đã ẩn bớt để bảo mật — mở Xem chi tiết để xem đầy đủ"
+                                                    >
                                                         <CreditCard className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                                                        <span className="truncate">{booking.identity_card}</span>
+                                                        <span className="truncate">{maskIdentityCard(booking.identity_card)}</span>
                                                     </div>
                                                 ) : (
                                                     <span className="text-[10px] text-amber-600 italic mt-0.5 block truncate">
@@ -1525,9 +1544,12 @@ export default function BookingManagement({ onBookingChanged, initialFilter = 'a
                                                     <span className="text-slate-400 italic">Chưa có SĐT</span>
                                                 )}
                                                 {booking.identity_card && (
-                                                    <span className="text-[10px] text-slate-600 font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 inline-flex items-center gap-1">
+                                                    <span
+                                                        className="text-[10px] text-slate-600 font-mono bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 inline-flex items-center gap-1"
+                                                        title="Số CCCD đã ẩn bớt để bảo mật — mở Xem chi tiết để xem đầy đủ"
+                                                    >
                                                         <CreditCard className="w-2.5 h-2.5 text-slate-400 shrink-0" />
-                                                        <span>{booking.identity_card}</span>
+                                                        <span>{maskIdentityCard(booking.identity_card)}</span>
                                                     </span>
                                                 )}
                                             </div>

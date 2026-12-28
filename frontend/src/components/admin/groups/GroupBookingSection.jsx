@@ -479,57 +479,63 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in duration-200">
-            {/* QUICK STATS - 5-STAR HOTEL KPI STYLE */}
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
+        <div className="space-y-4 animate-in fade-in duration-200">
+            {/* QUICK STATS - ĐỒNG BỘ CHIỀU CAO & NGÔN NGỮ VỚI TAB KHÁCH LẺ */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {/* 1. Tổng số đoàn */}
                 <div
                     onClick={() => setStatusFilter('all')}
-                    className={`relative p-4 rounded-2xl border transition-all cursor-pointer group ${
+                    className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                         statusFilter === 'all'
-                            ? 'bg-gradient-to-b from-indigo-50/80 to-white text-indigo-950 border-indigo-300 ring-2 ring-indigo-500/20 shadow-sm'
-                            : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-2xs'
+                            ? 'bg-blue-50/75 border-2 border-blue-500 shadow-xs ring-2 ring-blue-500/15'
+                            : 'bg-white border border-slate-200 hover:border-slate-300'
                     }`}
                 >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">TỔNG SỐ ĐOÀN</span>
-                        <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
-                            <Building2 className="w-3.5 h-3.5" />
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                                Tổng số đoàn
+                            </span>
+                            <div className="flex items-baseline gap-1 mt-0.5 tabular-nums">
+                                <span className="text-xl font-black text-slate-900">{stats.total}</span>
+                                <span className="text-[10.5px] text-blue-600 font-semibold">(100%)</span>
+                            </div>
+                        </div>
+                        <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200/60 flex items-center justify-center text-blue-600 shrink-0">
+                            <Building2 className="w-4 h-4" />
                         </div>
                     </div>
-                    <div className="text-2xl font-black text-slate-900 tracking-tight">{stats.total}</div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                        <span>Tất cả trạng thái</span>
-                        <span className="font-bold text-indigo-600">100%</span>
-                    </div>
-                    <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
-                        <div className="bg-indigo-600 h-1 rounded-full w-full"></div>
+                    <div className="w-full bg-slate-100 rounded-full h-1 mt-2 overflow-hidden">
+                        <div className="bg-blue-600 h-1 rounded-full w-full"></div>
                     </div>
                 </div>
 
-                {/* 2. Đang ở (In-house) */}
+                {/* 2. Đang ở */}
                 <div
                     onClick={() => setStatusFilter('checked_in')}
-                    className={`relative p-4 rounded-2xl border transition-all cursor-pointer group ${
+                    className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                         statusFilter === 'checked_in'
-                            ? 'bg-gradient-to-b from-emerald-50/80 to-white text-emerald-950 border-emerald-300 ring-2 ring-emerald-500/20 shadow-sm'
-                            : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-2xs'
+                            ? 'bg-emerald-50/75 border-2 border-emerald-500 shadow-xs ring-2 ring-emerald-500/15'
+                            : 'bg-white border border-slate-200 hover:border-slate-300'
                     }`}
                 >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700">ĐANG Ở (IN-HOUSE)</span>
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0">
-                            <BedDouble className="w-3.5 h-3.5" />
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                                Đang ở
+                            </span>
+                            <div className="flex items-baseline gap-1 mt-0.5 tabular-nums">
+                                <span className="text-xl font-black text-emerald-800">{stats.in_house}</span>
+                                <span className="text-[10.5px] text-emerald-600 font-semibold">
+                                    ({stats.total > 0 ? Math.round((stats.in_house / stats.total) * 100) : 0}%)
+                                </span>
+                            </div>
+                        </div>
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600 shrink-0">
+                            <BedDouble className="w-4 h-4" />
                         </div>
                     </div>
-                    <div className="text-2xl font-black text-emerald-700 tracking-tight">{stats.in_house}</div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                        <span>Đang lưu trú</span>
-                        <span className="font-bold text-emerald-600">
-                            {stats.total > 0 ? Math.round((stats.in_house / stats.total) * 100) : 0}%
-                        </span>
-                    </div>
-                    <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                    <div className="w-full bg-emerald-100/70 rounded-full h-1 mt-2 overflow-hidden">
                         <div
                             className="bg-emerald-500 h-1 rounded-full transition-all duration-500"
                             style={{ width: `${stats.total > 0 ? (stats.in_house / stats.total) * 100 : 0}%` }}
@@ -540,28 +546,31 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                 {/* 3. Đã xác nhận / Đã cọc */}
                 <div
                     onClick={() => setStatusFilter('confirmed')}
-                    className={`relative p-4 rounded-2xl border transition-all cursor-pointer group ${
+                    className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                         statusFilter === 'confirmed'
-                            ? 'bg-gradient-to-b from-blue-50/80 to-white text-blue-950 border-blue-300 ring-2 ring-blue-500/20 shadow-sm'
-                            : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-2xs'
+                            ? 'bg-indigo-50/75 border-2 border-indigo-500 shadow-xs ring-2 ring-indigo-500/15'
+                            : 'bg-white border border-slate-200 hover:border-slate-300'
                     }`}
                 >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700">ĐÃ XÁC NHẬN</span>
-                        <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-700 block">
+                                Đã xác nhận
+                            </span>
+                            <div className="flex items-baseline gap-1 mt-0.5 tabular-nums">
+                                <span className="text-xl font-black text-indigo-800">{stats.confirmed}</span>
+                                <span className="text-[10.5px] text-indigo-600 font-semibold">
+                                    ({stats.total > 0 ? Math.round((stats.confirmed / stats.total) * 100) : 0}%)
+                                </span>
+                            </div>
+                        </div>
+                        <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-600 shrink-0">
+                            <CheckCircle2 className="w-4 h-4" />
                         </div>
                     </div>
-                    <div className="text-2xl font-black text-blue-700 tracking-tight">{stats.confirmed}</div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                        <span>Sẵn sàng check-in</span>
-                        <span className="font-bold text-blue-600">
-                            {stats.total > 0 ? Math.round((stats.confirmed / stats.total) * 100) : 0}%
-                        </span>
-                    </div>
-                    <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                    <div className="w-full bg-indigo-100/70 rounded-full h-1 mt-2 overflow-hidden">
                         <div
-                            className="bg-blue-500 h-1 rounded-full transition-all duration-500"
+                            className="bg-indigo-500 h-1 rounded-full transition-all duration-500"
                             style={{ width: `${stats.total > 0 ? (stats.confirmed / stats.total) * 100 : 0}%` }}
                         ></div>
                     </div>
@@ -570,29 +579,34 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                 {/* 4. Chờ đặt cọc */}
                 <div
                     onClick={() => setStatusFilter('tentative')}
-                    className={`relative p-4 rounded-2xl border transition-all cursor-pointer group ${
+                    className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                         statusFilter === 'tentative'
-                            ? 'bg-gradient-to-b from-amber-50/80 to-white text-amber-950 border-amber-300 ring-2 ring-amber-500/20 shadow-sm'
-                            : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-2xs'
+                            ? 'bg-amber-50/75 border-2 border-amber-500 shadow-xs ring-2 ring-amber-500/15'
+                            : 'bg-white border border-slate-200 hover:border-slate-300'
                     }`}
                 >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">CHỜ ĐẶT CỌC</span>
-                        <div className="relative w-7 h-7 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 shrink-0">
-                            <Clock className="w-3.5 h-3.5" />
-                            {stats.tentative > 0 && (
-                                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
-                            )}
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <div className="flex items-center gap-1">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
+                                    Chờ đặt cọc
+                                </span>
+                                {stats.tentative > 0 && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping"></span>
+                                )}
+                            </div>
+                            <div className="flex items-baseline gap-1 mt-0.5 tabular-nums">
+                                <span className="text-xl font-black text-amber-800">{stats.tentative}</span>
+                                <span className="text-[10.5px] text-amber-600 font-semibold">
+                                    ({stats.total > 0 ? Math.round((stats.tentative / stats.total) * 100) : 0}%)
+                                </span>
+                            </div>
+                        </div>
+                        <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200/60 flex items-center justify-center text-amber-600 shrink-0">
+                            <Clock className="w-4 h-4" />
                         </div>
                     </div>
-                    <div className="text-2xl font-black text-amber-700 tracking-tight">{stats.tentative}</div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                        <span>Cần theo dõi cọc</span>
-                        <span className="font-bold text-amber-600">
-                            {stats.total > 0 ? Math.round((stats.tentative / stats.total) * 100) : 0}%
-                        </span>
-                    </div>
-                    <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                    <div className="w-full bg-amber-100/70 rounded-full h-1 mt-2 overflow-hidden">
                         <div
                             className="bg-amber-500 h-1 rounded-full transition-all duration-500"
                             style={{ width: `${stats.total > 0 ? (stats.tentative / stats.total) * 100 : 0}%` }}
@@ -600,54 +614,57 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                     </div>
                 </div>
 
-                {/* 5. Đã hoàn thành */}
+                {/* 5. Đã hoàn tất */}
                 <div
                     onClick={() => setStatusFilter('completed')}
-                    className={`relative p-4 rounded-2xl border transition-all cursor-pointer group ${
+                    className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                         statusFilter === 'completed'
-                            ? 'bg-gradient-to-b from-purple-50/80 to-white text-purple-950 border-purple-300 ring-2 ring-purple-500/20 shadow-sm'
-                            : 'bg-white border-slate-200/90 hover:border-slate-300 hover:shadow-2xs'
+                            ? 'bg-emerald-50/75 border-2 border-emerald-500 shadow-xs ring-2 ring-emerald-500/15'
+                            : 'bg-white border border-slate-200 hover:border-slate-300'
                     }`}
                 >
-                    <div className="flex items-center justify-between gap-1 mb-1.5">
-                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-purple-700">ĐÃ HOÀN TẤT</span>
-                        <div className="w-7 h-7 rounded-lg bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600 shrink-0">
-                            <ShieldCheck className="w-3.5 h-3.5" />
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 block">
+                                Đã hoàn tất
+                            </span>
+                            <div className="flex items-baseline gap-1 mt-0.5 tabular-nums">
+                                <span className="text-xl font-black text-emerald-800">{stats.completed}</span>
+                                <span className="text-[10.5px] text-emerald-600 font-semibold">
+                                    ({stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0}%)
+                                </span>
+                            </div>
+                        </div>
+                        <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600 shrink-0">
+                            <ShieldCheck className="w-4 h-4" />
                         </div>
                     </div>
-                    <div className="text-2xl font-black text-purple-700 tracking-tight">{stats.completed}</div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-                        <span>Đã quyết toán</span>
-                        <span className="font-bold text-purple-600">
-                            {stats.total > 0 ? Math.round((stats.completed / stats.total) * 100) : 0}%
-                        </span>
-                    </div>
-                    <div className="w-full bg-slate-100 rounded-full h-1 mt-1 overflow-hidden">
+                    <div className="w-full bg-emerald-100/70 rounded-full h-1 mt-2 overflow-hidden">
                         <div
-                            className="bg-purple-500 h-1 rounded-full transition-all duration-500"
+                            className="bg-emerald-500 h-1 rounded-full transition-all duration-500"
                             style={{ width: `${stats.total > 0 ? (stats.completed / stats.total) * 100 : 0}%` }}
                         ></div>
                     </div>
                 </div>
             </div>
 
-            {/* TOOLBAR: SEARCH, DATE FILTER, VIEW MODE */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
+            {/* TOOLBAR: SEARCH (BÊN TRÁI KHỚP TAB KHÁCH LẺ), DATE FILTER, VIEW MODE */}
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
                 {/* Search Input */}
-                <div className="flex-1 flex items-center gap-2.5 px-2 bg-slate-50/70 hover:bg-slate-50 rounded-xl border border-slate-200/80 focus-within:ring-2 focus-within:ring-indigo-500/20 focus-within:border-indigo-400 focus-within:bg-white transition-all">
-                    <Search className="w-4 h-4 text-indigo-500 shrink-0" />
+                <div className="relative flex-1 min-w-[200px] lg:max-w-[340px] xl:max-w-[400px]">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                         type="text"
-                        placeholder="Tìm theo Mã đoàn (GRP-...), Tên đoàn, Tên công ty đối tác, Trưởng đoàn, SĐT..."
+                        placeholder="Tìm mã đoàn, tên đoàn, đối tác B2B, SĐT..."
                         value={searchKeyword}
                         onChange={(e) => setSearchKeyword(e.target.value)}
-                        className="w-full py-2 bg-transparent text-xs text-slate-800 placeholder-slate-400 focus:outline-none font-medium"
+                        className="w-full h-9 pl-9 pr-7 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition shadow-2xs hover:border-slate-300"
                     />
                     {searchKeyword && (
                         <button
                             type="button"
                             onClick={() => setSearchKeyword('')}
-                            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition cursor-pointer"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
                             title="Xóa tìm kiếm"
                         >
                             <X className="w-3.5 h-3.5" />
@@ -658,7 +675,7 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                 {/* Right controls: Date filter & View mode */}
                 <div className="flex items-center gap-2 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 justify-between lg:justify-end shrink-0 flex-wrap">
                     {/* Quick Date Filters */}
-                    <div className="flex items-center gap-1 bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80 text-[11px] font-semibold text-slate-600">
+                    <div className="flex items-center gap-1 bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80 text-[11px] font-semibold text-slate-600 h-9">
                         {[
                             { key: 'all', label: 'Tất cả ngày' },
                             { key: 'today', label: 'Hôm nay' },
@@ -669,9 +686,9 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                 key={tab.key}
                                 type="button"
                                 onClick={() => setDateFilter(tab.key)}
-                                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                                className={`h-full px-2.5 rounded-lg transition-all cursor-pointer ${
                                     dateFilter === tab.key
-                                        ? 'bg-white text-indigo-700 shadow-2xs font-black'
+                                        ? 'bg-white text-blue-700 shadow-2xs font-bold'
                                         : 'hover:text-slate-900 text-slate-600'
                                 }`}
                             >
@@ -686,7 +703,7 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                         <select
                             value={sortBy}
                             onChange={(e) => setSortBy(e.target.value)}
-                            className="pl-7 pr-6 py-1.5 bg-white border border-slate-200 rounded-xl text-[11px] font-bold text-slate-700 shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 cursor-pointer hover:border-slate-300 transition appearance-none"
+                            className="h-9 pl-7 pr-7 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer hover:border-slate-300 transition appearance-none"
                         >
                             <option value="pms_priority">Ưu tiên xử lý (PMS)</option>
                             <option value="newest">Mới tạo nhất</option>
@@ -698,18 +715,18 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                     </div>
 
                     {/* Counter */}
-                    <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200/60 shrink-0">
+                    <span className="h-9 inline-flex items-center text-[11px] font-bold text-slate-600 bg-slate-100 px-2.5 rounded-xl border border-slate-200/60 shrink-0">
                         {filteredGroups.length} đoàn
                     </span>
 
                     {/* View mode toggle */}
-                    <div className="flex items-center bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80 shrink-0">
+                    <div className="h-9 flex items-center bg-slate-100/80 p-0.5 rounded-xl border border-slate-200/80 shrink-0">
                         <button
                             type="button"
                             onClick={() => setViewMode('card')}
-                            className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                            className={`h-full px-2 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                                 viewMode === 'card'
-                                    ? 'bg-white text-indigo-600 shadow-2xs'
+                                    ? 'bg-white text-blue-600 shadow-2xs'
                                     : 'text-slate-400 hover:text-slate-600'
                             }`}
                             title="Chế độ xem dạng Thẻ"
@@ -719,9 +736,9 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                         <button
                             type="button"
                             onClick={() => setViewMode('table')}
-                            className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                            className={`h-full px-2 rounded-lg transition-all cursor-pointer flex items-center justify-center ${
                                 viewMode === 'table'
-                                    ? 'bg-white text-indigo-600 shadow-2xs'
+                                    ? 'bg-white text-blue-600 shadow-2xs'
                                     : 'text-slate-400 hover:text-slate-600'
                             }`}
                             title="Chế độ xem dạng Bảng"
@@ -777,19 +794,19 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                             {/* 1. Mã & Tên Đoàn + Đối tác B2B */}
                                             <td className="py-2 px-3 max-w-[240px]">
                                                 <div className="flex items-center gap-1.5 flex-wrap">
-                                                    <span className="font-mono text-[11px] font-black text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/80">
+                                                    <span className="font-mono text-[11px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80">
                                                         #{group.group_code}
                                                     </span>
                                                     {m.partner ? (
-                                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-50 text-purple-800 border border-purple-200/80 text-[10px] font-bold truncate max-w-[140px]" title={m.partner.company_name}>
+                                                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold truncate max-w-[140px]" title={m.partner.company_name}>
                                                             <span className="truncate">{m.partner.company_name}</span>
-                                                            <span className="text-purple-600 shrink-0">-{m.partner.discount_percent}%</span>
+                                                            <span className="text-indigo-600 shrink-0">-{m.partner.discount_percent}%</span>
                                                         </span>
                                                     ) : (
                                                         <span className="text-slate-400 text-[10px]">Đoàn tự do</span>
                                                     )}
                                                 </div>
-                                                <div className="font-bold text-slate-900 group-hover:text-indigo-600 transition-colors mt-0.5 truncate" title={group.group_name}>
+                                                <div className="font-bold text-slate-900 group-hover:text-blue-600 transition-colors mt-0.5 truncate" title={group.group_name}>
                                                     {group.group_name}
                                                 </div>
                                             </td>
@@ -827,13 +844,13 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
 
                                             {/* 4. Hợp đồng, Cọc & Công nợ */}
                                             <td className="py-2 px-3 text-right whitespace-nowrap tabular-nums">
-                                                <div className="font-extrabold text-indigo-700">{formatCurrency(m.totalAmount)}</div>
+                                                <div className="font-bold text-slate-900 tabular-nums">{formatCurrency(m.totalAmount)}</div>
                                                 <div className="mt-0.5 text-[10.5px]">
                                                     {m.isCompleted ? (
-                                                        <span className="font-bold text-purple-700">Đã quyết toán</span>
+                                                        <span className="font-bold text-emerald-700">Đã quyết toán</span>
                                                     ) : m.remainingBalance > 0 ? (
                                                         <span className="font-bold text-rose-600" title={`Đã cọc: ${formatCurrency(m.depositAmount)}`}>
-                                                            Nợ: {formatCurrency(m.remainingBalance)}
+                                                            Còn lại: {formatCurrency(m.remainingBalance)}
                                                         </span>
                                                     ) : (
                                                         <span className="font-bold text-emerald-700">Đã thu 100%</span>
@@ -847,11 +864,9 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide inline-flex items-center gap-1 border ${
                                                         m.isCancelled
                                                             ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                            : m.isCheckedIn
-                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                             : m.isCompleted
-                                                            ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                                            : m.isConfirmed
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                            : (m.isCheckedIn || m.isConfirmed)
                                                             ? 'bg-blue-50 text-blue-700 border-blue-200'
                                                             : 'bg-amber-50 text-amber-700 border-amber-200'
                                                     }`}>
@@ -921,16 +936,16 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                             </div>
                                             <div>
                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                    {/* Mã đoàn có nút sao chép nhanh */}
+                                                    {/* Badge 1: Mã đoàn (xám trung tính + mono) */}
                                                     <div className="flex items-center gap-1">
                                                         <button
                                                             type="button"
                                                             onClick={(e) => handleCopyCode(group.group_code, e)}
-                                                            className="group/code font-mono text-xs font-black text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100/90 px-2.5 py-0.5 rounded-lg border border-indigo-200/80 shadow-2xs flex items-center gap-1 transition-all cursor-pointer"
+                                                            className="group/code font-mono text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-0.5 rounded-lg border border-slate-200/90 shadow-2xs flex items-center gap-1 transition-all cursor-pointer"
                                                             title="Nhấp để sao chép mã đoàn"
                                                         >
                                                             <span>#{group.group_code}</span>
-                                                            <Copy className="w-3 h-3 text-indigo-400 group-hover/code:text-indigo-600 transition-colors" />
+                                                            <Copy className="w-3 h-3 text-slate-400 group-hover/code:text-slate-600 transition-colors" />
                                                         </button>
                                                         {copiedCode === group.group_code && (
                                                             <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 animate-in fade-in duration-200">
@@ -939,15 +954,13 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                                         )}
                                                     </div>
 
-                                                    {/* Trạng thái đoàn */}
-                                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider flex items-center gap-1.5 border shadow-2xs ${
+                                                    {/* Badge 2: Trạng thái đoàn (semantic color tách biệt) */}
+                                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider flex items-center gap-1.5 border shadow-2xs ${
                                                         m.isCancelled
                                                             ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                            : m.isCheckedIn
-                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                             : m.isCompleted
-                                                            ? 'bg-purple-50 text-purple-700 border-purple-200'
-                                                            : m.isConfirmed
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                            : (m.isCheckedIn || m.isConfirmed)
                                                             ? 'bg-blue-50 text-blue-700 border-blue-200'
                                                             : 'bg-amber-50 text-amber-700 border-amber-200'
                                                     }`}>
@@ -960,7 +973,7 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                                             {m.isCancelled
                                                                 ? 'ĐÃ HỦY ĐOÀN'
                                                                 : m.isCheckedIn
-                                                                ? 'ĐANG Ở (IN-HOUSE)'
+                                                                ? 'ĐANG Ở'
                                                                 : m.isCompleted
                                                                 ? 'HOÀN TẤT & QUYẾT TOÁN'
                                                                 : (group.status_display || group.status)}
@@ -975,14 +988,14 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                                         </span>
                                                     )}
 
-                                                    {/* Badge đối tác Doanh nghiệp B2B (tinh chỉnh không lặp tên công ty nếu tiêu đề đã có) */}
+                                                    {/* Badge 3: Đối tác Doanh nghiệp B2B (tím nhạt nhận diện hạng đối tác) */}
                                                     {m.partner && (
-                                                        <span className="px-2.5 py-0.5 rounded-lg bg-purple-50 text-purple-800 text-[11px] font-bold border border-purple-200/80 flex items-center gap-1.5 shadow-2xs">
-                                                            <Briefcase className="w-3 h-3 text-purple-600 shrink-0" />
+                                                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200 flex items-center gap-1.5 shadow-2xs">
+                                                            <Briefcase className="w-3 h-3 text-indigo-600 shrink-0" />
                                                             <span>
                                                                 {m.isNameRedundant ? 'Đối tác B2B' : m.partner.company_name}
                                                             </span>
-                                                            <span className="px-1.5 py-0.2 rounded bg-purple-200/60 text-purple-950 text-[10px] font-black">
+                                                            <span className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-800 text-[10px] font-black">
                                                                 -{m.partner.discount_percent}%
                                                             </span>
                                                         </span>
@@ -1108,10 +1121,10 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                             <span className="text-slate-400 block text-[10px] uppercase font-extrabold tracking-wider">
                                                 Tài chính hợp đồng
                                             </span>
-                                            <div className="text-indigo-700 font-black text-sm whitespace-nowrap">
+                                            <div className="text-slate-900 font-bold text-sm tabular-nums whitespace-nowrap">
                                                 {formatCurrency(m.totalAmount)}
                                             </div>
-                                            <div className="text-slate-500 text-[11px] font-medium flex items-center gap-1 flex-wrap">
+                                            <div className="text-slate-500 text-[11px] font-medium flex items-center gap-1 flex-wrap tabular-nums">
                                                 <span>Cọc: <strong className="text-slate-700">{formatCurrency(m.depositAmount)}</strong></span>
                                                 {m.totalAmount > 0 && (
                                                     <span className="text-slate-400 text-[10px]">
@@ -1121,12 +1134,12 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                             </div>
                                             {/* Gói thanh toán công ty */}
                                             <div className="pt-0.5">
-                                                <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                                <span className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border ${
                                                     group.billing_type === 'ROOM_ONLY'
-                                                        ? 'bg-slate-50 text-slate-700 border-slate-200'
-                                                        : 'bg-indigo-50/80 text-indigo-700 border-indigo-200/70'
+                                                        ? 'bg-slate-50 text-slate-600 border-slate-200'
+                                                        : 'bg-slate-100 text-slate-700 border-slate-200/80'
                                                 }`}>
-                                                    <Receipt className="w-2.5 h-2.5" />
+                                                    <Receipt className="w-2.5 h-2.5 text-slate-500" />
                                                     <span>{group.billing_type === 'ROOM_ONLY' ? 'Chỉ tiền phòng' : 'Trọn gói All-Inclusive'}</span>
                                                 </span>
                                             </div>
@@ -1135,27 +1148,27 @@ const GroupBookingSection = forwardRef(function GroupBookingSection({ onOpenCrea
                                         {/* CỘT 4: CÔNG NỢ & QUYẾT TOÁN */}
                                         <div className="space-y-1">
                                             <span className="text-slate-400 block text-[10px] uppercase font-extrabold tracking-wider">
-                                                Công nợ & Quyết toán
+                                                Công nợ &amp; Quyết toán
                                             </span>
                                             {m.isCompleted ? (
                                                 <>
-                                                    <div className="text-emerald-700 font-black text-sm">
+                                                    <div className="text-emerald-700 font-bold text-sm tabular-nums">
                                                         Còn lại: 0đ
                                                     </div>
-                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200 shadow-2xs">
-                                                        <Check className="w-3 h-3 text-purple-600 stroke-[3]" />
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                                                        <Check className="w-3 h-3 text-emerald-600 stroke-[3]" />
                                                         <span>Đã quyết toán 100%</span>
                                                     </span>
                                                 </>
                                             ) : (
                                                 <>
-                                                    <div className="text-xs font-bold">
+                                                    <div className="text-xs font-bold tabular-nums">
                                                         {m.remainingBalance > 0 ? (
                                                             <span className="text-rose-600 font-extrabold flex items-center gap-1">
-                                                                Còn nợ: {formatCurrency(m.remainingBalance)}
+                                                                Còn lại: {formatCurrency(m.remainingBalance)}
                                                             </span>
                                                         ) : (
-                                                            <span className="text-emerald-600 font-extrabold flex items-center gap-1">
+                                                            <span className="text-emerald-700 font-bold flex items-center gap-1">
                                                                 Còn lại: 0đ
                                                             </span>
                                                         )}

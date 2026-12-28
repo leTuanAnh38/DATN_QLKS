@@ -52,7 +52,6 @@ export default function CategoryManagement() {
     const canCreateCat = useHasPermission('categories', 'create');
     const canUpdateCat = useHasPermission('categories', 'update');
     const canDeleteCat = useHasPermission('categories', 'delete');
-    const isManagerOrAdmin = canUpdateCat;
 
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -479,10 +478,10 @@ export default function CategoryManagement() {
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="min-w-0">
                     <h1 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
-                        Quản Lý Hạng Phòng & Bảng Giá
+                        Quản Lý Hạng Phòng &amp; Bảng Giá
                     </h1>
-                    <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
-                        Cấu hình diện tích, sức chứa, giá niêm yết theo đêm và bộ sưu tập hình ảnh phòng chất lượng cao phục vụ hiển thị trực tiếp cho khách hàng.
+                    <p className="text-xs text-slate-500 mt-0.5">
+                        Cấu hình diện tích, sức chứa, giá niêm yết theo đêm và bộ sưu tập ảnh hạng phòng.
                     </p>
                 </div>
 
@@ -500,65 +499,69 @@ export default function CategoryManagement() {
                 </div>
             </div>
 
-            {/* 2. STATS KPI OVERVIEW (DYNAMIC & VECTOR ICONS) */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-blue-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-                        <Building2 className="w-6 h-6 stroke-[1.75]" />
+            {/* 2. STATS KPI OVERVIEW (ĐỒNG BỘ KÍCH THƯỚC & KIỂU VỚI TIỆN NGHI & MINIBAR) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-blue-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                        <Building2 className="w-5 h-5 stroke-[1.75]" />
                     </div>
                     <div className="min-w-0">
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Tổng Hạng Phòng
                         </span>
-                        <span className="text-2xl font-black text-slate-900">{totalCategories}</span>
-                        <span className="text-[10px] text-slate-500 block truncate">Đang mở bán</span>
+                        <span className="text-2xl font-bold text-slate-900 tabular-nums leading-tight mt-0.5 block">
+                            {totalCategories}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">Đang mở bán</span>
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-emerald-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-                        <Banknote className="w-6 h-6 stroke-[1.75]" />
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-emerald-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                        <Banknote className="w-5 h-5 stroke-[1.75]" />
                     </div>
                     <div className="min-w-0">
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Giá Khởi Điểm
                         </span>
-                        <span className="text-xl font-black text-emerald-600">
+                        <span className="text-xl sm:text-2xl font-bold text-emerald-600 tabular-nums leading-tight mt-0.5 block truncate">
                             {minPrice > 0 ? Number(minPrice).toLocaleString('vi-VN') : '0'} đ
                         </span>
-                        <span className="text-[10px] text-slate-500 block truncate" title={cheapestCat ? `Từ ${cheapestCat.name}` : ''}>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5" title={cheapestCat ? `Từ ${cheapestCat.name}` : ''}>
                             {cheapestCat ? `Theo đêm (Từ ${cheapestCat.name})` : 'Theo đêm'}
                         </span>
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-amber-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                        <Crown className="w-6 h-6 stroke-[1.75]" />
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-amber-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                        <Crown className="w-5 h-5 stroke-[1.75]" />
                     </div>
                     <div className="min-w-0">
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Hạng Cao Cấp Nhất
                         </span>
-                        <span className="text-xl font-black text-amber-600">
+                        <span className="text-xl sm:text-2xl font-bold text-amber-600 tabular-nums leading-tight mt-0.5 block truncate">
                             {maxPrice > 0 ? Number(maxPrice).toLocaleString('vi-VN') : '0'} đ
                         </span>
-                        <span className="text-[10px] text-slate-500 block truncate" title={expensiveCat?.name || ''}>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5" title={expensiveCat?.name || ''}>
                             {expensiveCat ? expensiveCat.name : 'Chưa có dữ liệu'}
                         </span>
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-indigo-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
-                        <Images className="w-6 h-6 stroke-[1.75]" />
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-indigo-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                        <Images className="w-5 h-5 stroke-[1.75]" />
                     </div>
                     <div className="min-w-0">
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Bộ Sưu Tập Hình Ảnh
                         </span>
-                        <span className="text-2xl font-black text-indigo-600">{totalImagesCount}</span>
-                        <span className="text-[10px] text-slate-500 block truncate">Hình ảnh 5 sao đã upload</span>
+                        <span className="text-2xl font-bold text-indigo-600 tabular-nums leading-tight mt-0.5 block">
+                            {totalImagesCount}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">Ảnh hạng phòng đã tải lên</span>
                     </div>
                 </div>
             </div>
@@ -632,7 +635,7 @@ export default function CategoryManagement() {
                 <div className="grid grid-cols-1 md:grid-cols-2 min-[1680px]:grid-cols-3 gap-5">
                     {[1, 2, 3, 4].map((n) => (
                         <div key={n} className="bg-white rounded-2xl border border-slate-200 p-4 animate-pulse space-y-3">
-                            <div className="h-48 bg-slate-200 rounded-xl"></div>
+                            <div className="h-44 bg-slate-200 rounded-xl"></div>
                             <div className="h-5 bg-slate-200 rounded w-1/2"></div>
                             <div className="h-4 bg-slate-100 rounded w-3/4"></div>
                             <div className="h-10 bg-slate-100 rounded"></div>
@@ -661,10 +664,10 @@ export default function CategoryManagement() {
                         return (
                             <div
                                 key={cat.id}
-                                className="bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col group"
+                                className="h-full bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col group"
                             >
-                                {/* Ảnh bìa chính cân đối trên 2 cột (1366-1536px) & 3 cột (1920px) */}
-                                <div className="relative h-48 bg-slate-100 overflow-hidden">
+                                {/* Ảnh bìa chính gọn cân đối trên lưới 2 cột (1366-1440px) & 3 cột (1680px+) */}
+                                <div className="relative h-44 bg-slate-100 overflow-hidden shrink-0">
                                     {featureImg ? (
                                         <img
                                             src={featureImg}
@@ -682,171 +685,165 @@ export default function CategoryManagement() {
                                         </div>
                                     )}
 
-                                    {/* Gradient overlay tăng tương phản tối đa để text luôn sắc nét */}
-                                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/40 to-black/20 pointer-events-none"></div>
+                                    {/* Gradient overlay sâu ở đáy ảnh để giá bán & tên phòng luôn tương phản sắc nét */}
+                                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/85 via-slate-900/35 to-transparent pointer-events-none"></div>
 
-                                    {/* Badges trên ảnh */}
-                                    <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2">
-                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md text-white text-[11px] font-semibold border border-white/20">
-                                            <Camera className="w-3.5 h-3.5 text-slate-300" /> {cat.images?.length || 0} ảnh
+                                    {/* Badges góc trên trái trên ảnh bìa (sạch sẽ, không còn nút nổi trùng lặp góc phải) */}
+                                    <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/75 backdrop-blur-md text-white text-[11px] font-semibold border border-white/20">
+                                            <Camera className="w-3.5 h-3.5 text-slate-200" /> {cat.images?.length || 0} ảnh
                                         </span>
                                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-600/90 backdrop-blur-md text-white text-[11px] font-semibold shadow-xs">
-                                            <DoorClosed className="w-3.5 h-3.5 text-blue-200" /> {cat.total_rooms_count || 0} phòng thực tế
+                                            <DoorClosed className="w-3.5 h-3.5 text-blue-100" /> {cat.total_rooms_count || 0} phòng thực tế
                                         </span>
                                         {hasPromo && (
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-black uppercase tracking-wider shadow-xs animate-pulse">
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
                                                 <Percent className="w-3 h-3" /> GIẢM {discountPercent}%
                                             </span>
                                         )}
                                     </div>
 
-                                    {/* Action buttons góc phải trên ảnh */}
-                                    {isManagerOrAdmin && (
-                                        <div className="absolute top-3 right-3 flex items-center gap-1.5 opacity-90 group-hover:opacity-100 transition">
-                                            {canUpdateCat && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleOpenEditModal(cat)}
-                                                    className="p-2 rounded-xl bg-white/95 hover:bg-white text-slate-700 hover:text-blue-600 shadow-md backdrop-blur-md transition-all transform hover:scale-105 active:scale-95"
-                                                    title="Chỉnh sửa thông tin & ảnh"
-                                                >
-                                                    <Edit3 className="w-4 h-4" />
-                                                </button>
-                                            )}
-                                            {canDeleteCat && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleOpenDeleteModal(cat)}
-                                                    className="p-2 rounded-xl bg-white/95 hover:bg-white text-slate-700 hover:text-rose-600 shadow-md backdrop-blur-md transition-all transform hover:scale-105 active:scale-95"
-                                                    title="Xóa hạng phòng"
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Tên & giá dưới chân ảnh */}
+                                    {/* Tên & giá bán tương phản cao dưới đáy ảnh */}
                                     <div className="absolute bottom-3 left-4 right-4 text-white">
                                         <h3 className="text-lg sm:text-xl font-bold font-sans drop-shadow-md truncate tracking-tight text-white">
                                             {cat.name}
                                         </h3>
-                                        <div className="flex items-baseline gap-2 mt-0.5">
+                                        <div className="flex items-baseline gap-2 mt-0.5 tabular-nums">
                                             {hasPromo ? (
                                                 <>
-                                                    <span className="text-xl sm:text-2xl font-black text-rose-300 drop-shadow">
+                                                    <span className="text-xl sm:text-2xl font-bold text-white drop-shadow">
                                                         {Number(cat.promo_price).toLocaleString('vi-VN')} đ
                                                     </span>
-                                                    <span className="text-xs line-through text-slate-300">
+                                                    <span className="text-sm line-through text-white/75 font-medium">
                                                         {Number(cat.base_price).toLocaleString('vi-VN')} đ
                                                     </span>
                                                 </>
                                             ) : (
-                                                <span className="text-xl sm:text-2xl font-black text-white drop-shadow">
+                                                <span className="text-xl sm:text-2xl font-bold text-white drop-shadow">
                                                     {Number(cat.base_price).toLocaleString('vi-VN')} đ
                                                 </span>
                                             )}
-                                            <span className="text-[11px] text-slate-200 uppercase font-semibold">/ đêm</span>
+                                            <span className="text-[11px] text-white/80 uppercase font-semibold">/ đêm</span>
                                         </div>
                                     </div>
                                 </div>
 
-                                {/* Body Card */}
-                                <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                                    {/* Thông số kỹ thuật */}
-                                    <div className="grid grid-cols-3 gap-2 py-2.5 px-3 bg-slate-50/80 rounded-xl border border-slate-100 text-xs">
-                                        <div className="flex items-center gap-1.5 text-slate-700">
-                                            <Maximize2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
-                                            <span className="font-semibold text-slate-800">{cat.size} m²</span>
+                                {/* Body Card: phân tách phần trên & phần chân (dải ảnh + nút thao tác) để thẳng hàng tuyệt đối */}
+                                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                                    <div className="space-y-3">
+                                        {/* Thông số kỹ thuật */}
+                                        <div className="grid grid-cols-3 gap-2 py-2.5 px-3 bg-slate-50/80 rounded-xl border border-slate-100 text-xs">
+                                            <div className="flex items-center gap-1.5 text-slate-700">
+                                                <Maximize2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                                                <span className="font-semibold text-slate-800">{cat.size} m²</span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 text-slate-700">
+                                                <Users className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                                <span className="font-semibold text-slate-800">{cat.capacity} người lớn</span>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 text-slate-700 truncate" title={cat.bed_type}>
+                                                <BedDouble className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                                <span className="font-semibold text-slate-800 truncate">{cat.bed_type}</span>
+                                            </div>
                                         </div>
-                                        <div className="flex items-center gap-1.5 text-slate-700">
-                                            <Users className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                            <span className="font-semibold text-slate-800">{cat.capacity} người lớn</span>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 text-slate-700 truncate" title={cat.bed_type}>
-                                            <BedDouble className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                                            <span className="font-semibold text-slate-800 truncate">{cat.bed_type}</span>
-                                        </div>
+
+                                        {/* Mô tả ngắn */}
+                                        <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                                            {cat.short_description ||
+                                                cat.description?.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ').trim() ||
+                                                'Chưa có mô tả ngắn cho hạng phòng này.'}
+                                        </p>
+
+                                        {/* Tiện nghi phòng nổi bật */}
+                                        {cat.amenities && cat.amenities.length > 0 && (
+                                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                {cat.amenities.slice(0, 4).map((a, idx) => (
+                                                    <span
+                                                        key={a.id || idx}
+                                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50/70 border border-blue-100 text-blue-800 text-[11px] font-medium"
+                                                    >
+                                                        {a.icon ? <span>{a.icon}</span> : <Sparkles className="w-3 h-3 text-blue-500" />}
+                                                        <span>{a.name}</span>
+                                                    </span>
+                                                ))}
+                                                {cat.amenities.length > 4 && (
+                                                    <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">
+                                                        +{cat.amenities.length - 4} tiện ích khác
+                                                    </span>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
 
-                                    {/* Mô tả ngắn */}
-                                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
-                                        {cat.short_description ||
-                                            cat.description?.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ').trim() ||
-                                            'Chưa có mô tả ngắn cho hạng phòng này.'}
-                                    </p>
-
-                                    {/* Tiện nghi phòng nổi bật */}
-                                    {cat.amenities && cat.amenities.length > 0 && (
-                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                            {cat.amenities.slice(0, 4).map((a, idx) => (
-                                                <span
-                                                    key={a.id || idx}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50/70 border border-blue-100 text-blue-800 text-[11px] font-medium"
-                                                >
-                                                    {a.icon ? <span>{a.icon}</span> : <Sparkles className="w-3 h-3 text-blue-500" />}
-                                                    <span>{a.name}</span>
-                                                </span>
-                                            ))}
-                                            {cat.amenities.length > 4 && (
-                                                <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">
-                                                    +{cat.amenities.length - 4} tiện ích khác
-                                                </span>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Dải ảnh nhỏ preview bộ sưu tập */}
-                                    {cat.images && cat.images.length > 0 && (
-                                        <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                                            <div className="flex items-center justify-between">
-                                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                                                    Bộ sưu tập ảnh ({cat.images.length})
-                                                </span>
-                                                <span className="text-[10px] text-slate-400">
-                                                    ★ = Ảnh đại diện
-                                                </span>
+                                    {/* Phần đáy cố định: Dải ảnh thu nhỏ + Chân thẻ (Mã/Slug & cụm nút thao tác) */}
+                                    <div className="space-y-3">
+                                        {cat.images && cat.images.length > 0 && (
+                                            <div className="space-y-1.5 pt-2.5 border-t border-slate-100">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                                                        Bộ sưu tập ảnh ({cat.images.length})
+                                                    </span>
+                                                    <span className="text-[10px] text-slate-400">
+                                                        ★ = Ảnh đại diện
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+                                                    {cat.images.map((img) => (
+                                                        <div
+                                                            key={img.id}
+                                                            className={`relative w-14 h-11 rounded-lg overflow-hidden shrink-0 border-2 ${
+                                                                img.is_feature ? 'border-amber-500 shadow-xs ring-1 ring-amber-400' : 'border-slate-200'
+                                                            }`}
+                                                        >
+                                                            <img
+                                                                src={img.image_url || img.image}
+                                                                alt=""
+                                                                className="w-full h-full object-cover"
+                                                            />
+                                                            {img.is_feature && (
+                                                                <span className="absolute bottom-0 right-0 bg-amber-500 text-white p-0.5 rounded-tl">
+                                                                    <Star className="w-2.5 h-2.5 fill-current" />
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
                                             </div>
-                                            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
-                                                {cat.images.map((img) => (
-                                                    <div
-                                                        key={img.id}
-                                                        className={`relative w-14 h-11 rounded-lg overflow-hidden shrink-0 border-2 ${
-                                                            img.is_feature ? 'border-amber-500 shadow-xs ring-1 ring-amber-400' : 'border-slate-200'
-                                                        }`}
+                                        )}
+
+                                        {/* Chân card: Mã/Slug (có fallback khi trống) + Cụm thao tác gom gọn góc phải */}
+                                        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                                            <span className="text-[11px] text-slate-400 font-mono truncate min-w-0">
+                                                Mã/Slug:{' '}
+                                                {cat.slug && String(cat.slug).trim() ? (
+                                                    <span className="text-slate-600">{cat.slug}</span>
+                                                ) : (
+                                                    <span className="text-slate-400 italic font-sans">Chưa cập nhật</span>
+                                                )}
+                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {canUpdateCat && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenEditModal(cat)}
+                                                        className="h-8 inline-flex items-center gap-1.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/70 text-xs font-semibold rounded-lg transition cursor-pointer whitespace-nowrap"
                                                     >
-                                                        <img
-                                                            src={img.image_url || img.image}
-                                                            alt=""
-                                                            className="w-full h-full object-cover"
-                                                        />
-                                                        {img.is_feature && (
-                                                            <span className="absolute bottom-0 right-0 bg-amber-500 text-white p-0.5 rounded-tl">
-                                                                <Star className="w-2.5 h-2.5 fill-current" />
-                                                            </span>
-                                                        )}
-                                                    </div>
-                                                ))}
+                                                        <Edit3 className="w-3.5 h-3.5" />
+                                                        <span>Sửa &amp; Quản Lý Ảnh</span>
+                                                    </button>
+                                                )}
+                                                {canDeleteCat && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleOpenDeleteModal(cat)}
+                                                        className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition cursor-pointer shrink-0"
+                                                        title="Xóa hạng phòng"
+                                                        aria-label="Xóa hạng phòng"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
                                             </div>
-                                        </div>
-                                    )}
-
-                                    {/* Nút hành động chân card */}
-                                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                                        <span className="text-[11px] text-slate-400 font-mono">
-                                            Mã/Slug: {cat.slug}
-                                        </span>
-                                        <div className="flex items-center gap-2">
-                                            {canUpdateCat ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleOpenEditModal(cat)}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition"
-                                                >
-                                                    <Edit3 className="w-3.5 h-3.5" />
-                                                    <span>Sửa & Quản Lý Ảnh</span>
-                                                </button>
-                                            ) : null}
                                         </div>
                                     </div>
                                 </div>

@@ -42,10 +42,10 @@ export default function RoomStatsBar({
             {/* 1. Tổng số phòng */}
             <div
                 onClick={() => handleFilterClick('all')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'all'
-                        ? 'bg-blue-50/70 border-blue-400 shadow-xs ring-2 ring-blue-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-blue-300'
+                        ? 'bg-blue-50/75 border-2 border-blue-500 shadow-xs ring-2 ring-blue-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -70,10 +70,10 @@ export default function RoomStatsBar({
             {/* 2. Phòng Trống (Available) */}
             <div
                 onClick={() => handleFilterClick('available')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'available'
-                        ? 'bg-emerald-50/70 border-emerald-400 shadow-xs ring-2 ring-emerald-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-emerald-300'
+                        ? 'bg-emerald-50/75 border-2 border-emerald-500 shadow-xs ring-2 ring-emerald-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -98,10 +98,10 @@ export default function RoomStatsBar({
             {/* 3. Có khách (Occupied) */}
             <div
                 onClick={() => handleFilterClick('occupied')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'occupied'
-                        ? 'bg-rose-50/70 border-rose-400 shadow-xs ring-2 ring-rose-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-rose-300'
+                        ? 'bg-rose-50/75 border-2 border-rose-500 shadow-xs ring-2 ring-rose-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -126,10 +126,10 @@ export default function RoomStatsBar({
             {/* 4. Đang dọn dẹp (Cleaning) */}
             <div
                 onClick={() => handleFilterClick('cleaning')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 ${
                     statusFilter === 'cleaning'
-                        ? 'bg-amber-50/70 border-amber-400 shadow-xs ring-2 ring-amber-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-amber-300'
+                        ? 'bg-amber-50/75 border-2 border-amber-500 shadow-xs ring-2 ring-amber-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -154,10 +154,10 @@ export default function RoomStatsBar({
             {/* 5. Đang bảo trì (Maintenance) */}
             <div
                 onClick={() => handleFilterClick('maintenance')}
-                className={`rounded-xl p-3 border transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 col-span-2 sm:col-span-1 ${
+                className={`h-full box-border rounded-xl p-3 transition-all duration-150 cursor-pointer flex flex-col justify-between active:scale-98 col-span-2 sm:col-span-1 ${
                     statusFilter === 'maintenance'
-                        ? 'bg-slate-100 border-slate-400 shadow-xs ring-2 ring-slate-500/20'
-                        : 'bg-white border-slate-200/90 hover:border-slate-300'
+                        ? 'bg-slate-100/90 border-2 border-slate-500 shadow-xs ring-2 ring-slate-500/15'
+                        : 'bg-white border border-slate-200 hover:border-slate-300'
                 }`}
             >
                 <div className="flex items-center justify-between gap-2">
@@ -170,7 +170,7 @@ export default function RoomStatsBar({
                             <span className="text-[10.5px] text-slate-500 font-semibold">({maintenanceRate}%)</span>
                         </div>
                     </div>
-                    <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 border border-slate-300/80 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shrink-0">
                         <Wrench className="w-4 h-4" />
                     </div>
                 </div>

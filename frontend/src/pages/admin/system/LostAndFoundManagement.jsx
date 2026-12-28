@@ -16,7 +16,7 @@ import {
     MapPin,
     UserCheck,
     Phone,
-    Maximize2,
+    ZoomIn,
     Sparkles,
     Smartphone,
     FileText,
@@ -83,6 +83,24 @@ export default function LostAndFoundManagement() {
     const [aiMatchError, setAiMatchError] = useState('');
     const [applyingMatchIdx, setApplyingMatchIdx] = useState(null);
     const [copiedDraftIdx, setCopiedDraftIdx] = useState(null);
+    const [copiedBookingId, setCopiedBookingId] = useState(null);
+
+    const handleCopyBookingCode = async (code, itemId) => {
+        if (!code) return;
+        try {
+            await navigator.clipboard.writeText(code);
+            setCopiedBookingId(itemId);
+            setTimeout(() => setCopiedBookingId(null), 1800);
+        } catch {
+            // ignore clipboard permission issues
+        }
+    };
+
+    const capitalizeFirst = (text) => {
+        const s = String(text || '').trim();
+        if (!s) return '';
+        return s.charAt(0).toUpperCase() + s.slice(1);
+    };
 
     const handleOpenAiMatch = async (item) => {
         setAiMatchItem(item);
@@ -327,13 +345,13 @@ export default function LostAndFoundManagement() {
     const formatDateTime = (dtStr) => {
         if (!dtStr) return '-';
         const d = new Date(dtStr);
-        return d.toLocaleDateString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric'
-        });
+        if (Number.isNaN(d.getTime())) return '-';
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mo = String(d.getMonth() + 1).padStart(2, '0');
+        const yyyy = d.getFullYear();
+        return `${hh}:${mm} ${dd}/${mo}/${yyyy}`;
     };
 
     // Sắp xếp vận hành: ưu tiên đồ đang lưu kho -> đã liên hệ -> đã trao trả -> đã thanh lý
@@ -392,7 +410,7 @@ export default function LostAndFoundManagement() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-2xl border border-slate-200/80 shadow-xs">
                 <div className="min-w-0">
                     <h2 className="text-lg sm:text-xl font-sans font-bold text-slate-900 tracking-tight">
-                        Quản Lý Đồ Thất Lạc (Lost &amp; Found)
+                        Quản Lý Đồ Thất Lạc
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
                         Tiếp nhận, lưu kho bảo quản và trao trả tài sản khách bỏ quên tại phòng hoặc khu vực khách sạn
@@ -411,78 +429,99 @@ export default function LostAndFoundManagement() {
                 </div>
             </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-                <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center justify-between hover:border-slate-300 transition">
-                    <div>
-                        <div className="text-xs text-slate-500 font-medium">Tổng tiếp nhận</div>
-                        <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">{stats.total}</div>
+            {/* 5 Thẻ KPI — Đồng bộ nền trắng viền xám mảnh & icon ô vuông bên trái */}
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center gap-3 hover:border-slate-300 transition">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200/70 shrink-0">
+                        <Package className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center border border-slate-200/60 shadow-2xs">
-                        <Package className="w-5 h-5" />
-                    </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 shadow-2xs flex items-center justify-between hover:border-amber-300 transition">
-                    <div>
-                        <div className="text-xs text-amber-700 font-medium">Đang lưu kho</div>
-                        <div className="text-xl sm:text-2xl font-bold text-amber-900 mt-1">{stats.stored}</div>
-                    </div>
-                    <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center border border-amber-200/60 shadow-2xs">
-                        <Archive className="w-5 h-5" />
+                    <div className="min-w-0">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">
+                            Tổng tiếp nhận
+                        </div>
+                        <div className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums leading-tight mt-0.5">
+                            {stats.total}
+                        </div>
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80 shadow-2xs flex items-center justify-between hover:border-blue-300 transition">
-                    <div>
-                        <div className="text-xs text-blue-700 font-medium">Đã liên hệ khách</div>
-                        <div className="text-xl sm:text-2xl font-bold text-blue-900 mt-1">{stats.contacted}</div>
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center gap-3 hover:border-slate-300 transition">
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100 shrink-0">
+                        <Archive className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center border border-blue-200/60 shadow-2xs">
-                        <PhoneCall className="w-5 h-5" />
-                    </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 shadow-2xs flex items-center justify-between hover:border-emerald-300 transition">
-                    <div>
-                        <div className="text-xs text-emerald-700 font-medium">Đã trao trả</div>
-                        <div className="text-xl sm:text-2xl font-bold text-emerald-900 mt-1">{stats.returned}</div>
-                    </div>
-                    <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center border border-emerald-200/60 shadow-2xs">
-                        <CheckCircle2 className="w-5 h-5" />
+                    <div className="min-w-0">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">
+                            Đang lưu kho
+                        </div>
+                        <div className="text-xl sm:text-2xl font-bold text-amber-600 tabular-nums leading-tight mt-0.5">
+                            {stats.stored}
+                        </div>
                     </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200/80 shadow-2xs flex items-center justify-between col-span-2 lg:col-span-1 hover:border-purple-300 transition">
-                    <div>
-                        <div className="text-xs text-purple-700 font-medium">Tỷ lệ trao trả</div>
-                        <div className="text-xl sm:text-2xl font-bold text-purple-900 mt-1">{stats.return_rate}%</div>
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center gap-3 hover:border-slate-300 transition">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
+                        <PhoneCall className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center border border-purple-200/60 shadow-2xs">
-                        <Target className="w-5 h-5" />
+                    <div className="min-w-0">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">
+                            Đã liên hệ khách
+                        </div>
+                        <div className="text-xl sm:text-2xl font-bold text-blue-600 tabular-nums leading-tight mt-0.5">
+                            {stats.contacted}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center gap-3 hover:border-slate-300 transition">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 shrink-0">
+                        <CheckCircle2 className="w-5 h-5 stroke-[1.75]" />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">
+                            Đã trao trả
+                        </div>
+                        <div className="text-xl sm:text-2xl font-bold text-emerald-600 tabular-nums leading-tight mt-0.5">
+                            {stats.returned}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-xs flex items-center gap-3 col-span-2 lg:col-span-1 hover:border-slate-300 transition">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shrink-0">
+                        <Target className="w-5 h-5 stroke-[1.75]" />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">
+                            Tỷ lệ trao trả
+                        </div>
+                        <div className="text-xl sm:text-2xl font-bold text-indigo-600 tabular-nums leading-tight mt-0.5">
+                            {stats.return_rate}%
+                        </div>
                     </div>
                 </div>
             </div>
 
-            {/* Filter & Search Bar */}
-            <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-3">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            {/* Filter & Search Bar — Gọn chiều cao để hiện nhiều nội dung thẻ hơn trên màn hình laptop */}
+            <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
                     {/* Search Input */}
                     <div className="relative flex-1">
-                        <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 pointer-events-none">
                             <Search className="w-4 h-4" />
                         </span>
                         <input
                             type="text"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Tìm theo mã phiếu, tên đồ, số phòng, tên khách, số điện thoại..."
-                            className="w-full pl-10 pr-9 py-2 bg-slate-50 hover:bg-slate-100/70 focus:bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500 transition"
+                            placeholder="Tìm mã phiếu, tên đồ, số phòng, tên khách, SĐT..."
+                            className="w-full h-9 pl-9 pr-8 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                         />
                         {searchTerm && (
                             <button
+                                type="button"
                                 onClick={() => setSearchTerm('')}
-                                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
                             >
                                 <X className="w-3.5 h-3.5" />
                             </button>
@@ -490,11 +529,11 @@ export default function LostAndFoundManagement() {
                     </div>
 
                     {/* Category Filter & Sort */}
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <select
                             value={categoryFilter}
                             onChange={(e) => setCategoryFilter(e.target.value)}
-                            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
+                            className="h-9 px-3 bg-slate-50 hover:bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer"
                         >
                             <option value="all">Tất cả phân loại</option>
                             <option value="electronics">Thiết bị điện tử</option>
@@ -505,13 +544,13 @@ export default function LostAndFoundManagement() {
                             <option value="other">Khác</option>
                         </select>
 
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2">
+                        <div className="h-9 flex items-center gap-1.5 bg-slate-50 hover:bg-white border border-slate-200 rounded-xl px-2.5">
                             <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <select
                                 value={sortBy}
                                 onChange={(e) => setSortBy(e.target.value)}
                                 aria-label="Sắp xếp đồ thất lạc"
-                                className="bg-transparent text-xs sm:text-sm font-medium text-slate-700 focus:outline-none cursor-pointer"
+                                className="bg-transparent text-xs font-medium text-slate-700 focus:outline-none cursor-pointer"
                             >
                                 <option value="priority">Ưu tiên chưa trả trước</option>
                                 <option value="newest">Mới nhặt gần nhất</option>
@@ -521,8 +560,8 @@ export default function LostAndFoundManagement() {
                     </div>
                 </div>
 
-                {/* Status Tabs */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+                {/* Status Tabs — Dùng màu xanh dương chủ đạo đồng bộ toàn hệ thống */}
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pt-1.5 border-t border-slate-100">
                     {[
                         { key: 'all', label: 'Tất cả', count: stats.total },
                         { key: 'stored', label: 'Đang lưu kho', count: stats.stored },
@@ -534,15 +573,15 @@ export default function LostAndFoundManagement() {
                             key={tab.key}
                             type="button"
                             onClick={() => setStatusFilter(tab.key)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
+                            className={`h-8 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
                                 statusFilter === tab.key
-                                    ? 'bg-purple-600 text-white shadow-xs'
+                                    ? 'bg-blue-600 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
                             <span>{tab.label}</span>
-                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
-                                statusFilter === tab.key ? 'bg-purple-700 text-white' : 'bg-slate-200 text-slate-700'
+                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                                statusFilter === tab.key ? 'bg-blue-700 text-white' : 'bg-slate-200 text-slate-700'
                             }`}>
                                 {tab.count}
                             </span>
@@ -554,12 +593,12 @@ export default function LostAndFoundManagement() {
             {/* Main Items Grid / List */}
             {isLoading ? (
                 <div className="py-20 text-center text-slate-400 text-sm flex flex-col items-center justify-center gap-3">
-                    <Loader2 className="w-8 h-8 animate-spin text-purple-600" />
+                    <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
                     <span>Đang tải danh sách đồ thất lạc...</span>
                 </div>
             ) : items.length === 0 ? (
                 <div className="py-16 text-center bg-white rounded-2xl border border-dashed border-slate-300 p-6">
-                    <div className="w-14 h-14 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center mx-auto mb-3 border border-purple-100 shadow-2xs">
+                    <div className="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3 border border-blue-100 shadow-2xs">
                         <Luggage className="w-7 h-7" />
                     </div>
                     <h4 className="text-base font-bold text-slate-800">Không có đồ thất lạc nào</h4>
@@ -568,66 +607,67 @@ export default function LostAndFoundManagement() {
                     </p>
                 </div>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                     {paginatedItems.map((item) => {
                         const statusObj = statusConfig[item.status] || statusConfig.stored;
                         const catObj = categoryConfig[item.category] || categoryConfig.other;
                         const CategoryIcon = catObj.icon;
                         const isReturned = item.status === 'returned';
+                        const displayItemName = capitalizeFirst(item.item_name);
+                        const bookingRef = item.booking_code || (item.booking ? String(item.booking) : '');
 
                         return (
                             <div
                                 key={item.id}
-                                className={`rounded-2xl border bg-white shadow-2xs hover:shadow-md transition-all flex flex-col overflow-hidden ${
-                                    isReturned ? 'border-slate-200' : 'border-purple-200 ring-1 ring-purple-100/60'
-                                }`}
+                                className="h-full rounded-2xl border border-slate-200 hover:border-blue-200 bg-white shadow-2xs hover:shadow-md transition-all flex flex-col overflow-hidden"
                             >
                                 {/* Card Header */}
-                                <div className="p-4 bg-slate-50/70 border-b border-slate-100 flex items-start justify-between gap-3">
+                                <div className="p-3.5 bg-slate-50/70 border-b border-slate-100 flex items-start justify-between gap-2.5">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border shadow-2xs ${catObj.bg}`}>
                                             <CategoryIcon className="w-5 h-5" />
                                         </div>
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-1.5">
-                                                <span className="font-mono text-xs font-bold text-purple-700 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
+                                                <span className="font-mono text-[11px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200/80">
                                                     #{item.tracking_code}
                                                 </span>
                                                 {item.room_number && (
-                                                    <span className="text-[10px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                                                    <span className="text-[10.5px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">
                                                         P.{item.room_number}
                                                     </span>
                                                 )}
                                             </div>
-                                            <h4 className="font-bold text-sm text-slate-900 truncate mt-0.5" title={item.item_name}>
-                                                {item.item_name}
+                                            <h4 className="font-bold text-sm text-slate-900 truncate mt-0.5" title={displayItemName}>
+                                                {displayItemName}
                                             </h4>
                                         </div>
                                     </div>
 
                                     {/* Status Badge */}
-                                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border flex items-center gap-1.5 shrink-0 ${statusObj.badge}`}>
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border flex items-center gap-1.5 shrink-0 whitespace-nowrap ${statusObj.badge}`}>
                                         <span className={`w-1.5 h-1.5 rounded-full ${statusObj.dot}`}></span>
                                         <span>{statusObj.label}</span>
                                     </span>
                                 </div>
 
                                 {/* Card Body */}
-                                <div className="p-4 flex-1 space-y-2.5 text-xs text-slate-600">
-                                    {/* Image Thumbnail if available */}
+                                <div className="p-3.5 flex-1 flex flex-col space-y-2.5 text-xs text-slate-600">
+                                    {/* Ảnh vật phẩm hiển thị trọn vẹn (object-contain) + xem phóng to Lightbox */}
                                     {item.image_url && (
                                         <div
-                                            onClick={() => setPreviewImage(item.image_url)}
-                                            className="relative h-36 rounded-xl overflow-hidden border border-slate-200 group cursor-pointer bg-slate-100"
+                                            onClick={() => setPreviewImage({ url: item.image_url, title: displayItemName })}
+                                            className="relative h-40 rounded-lg overflow-hidden border border-slate-100 group/img cursor-pointer bg-slate-50 flex items-center justify-center p-1.5"
+                                            title="Bấm để phóng to xem chi tiết ảnh vật phẩm"
                                         >
                                             <img
                                                 src={item.image_url}
-                                                alt={item.item_name}
-                                                className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                                                alt={displayItemName}
+                                                className="w-full h-full object-contain group-hover/img:scale-[1.03] transition duration-300"
                                             />
-                                            <div className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5 text-white text-xs font-semibold backdrop-blur-2xs">
-                                                <Maximize2 className="w-4 h-4" />
-                                                <span>Xem ảnh phóng to</span>
+                                            <div className="absolute bottom-2 right-2 px-2 py-1 rounded-lg bg-slate-900/75 text-white text-[11px] font-medium inline-flex items-center gap-1 opacity-0 group-hover/img:opacity-100 transition backdrop-blur-2xs shadow-xs">
+                                                <ZoomIn className="w-3.5 h-3.5" />
+                                                <span>Phóng to</span>
                                             </div>
                                         </div>
                                     )}
@@ -654,35 +694,52 @@ export default function LostAndFoundManagement() {
                                         </span>
                                     </div>
 
-                                    {/* Người tìm thấy & Thời gian */}
-                                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">
+                                    {/* Người tìm thấy & Thời gian (ngăn cách dấu chấm gọn gàng) */}
+                                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-[11px]">
                                         <span className="text-slate-400 flex items-center gap-1.5 shrink-0">
                                             <UserCheck className="w-3.5 h-3.5 text-slate-400" />
                                             <span>Người nhặt:</span>
                                         </span>
-                                        <span className="font-medium text-slate-700 truncate">
-                                            {item.finder_name || 'Nhân viên buồng'} ({formatDateTime(item.found_date)})
+                                        <span className="font-medium text-slate-700 truncate tabular-nums">
+                                            {item.finder_name || 'Nhân viên buồng'} · {formatDateTime(item.found_date)}
                                         </span>
                                     </div>
 
-                                    {/* Khách hàng liên quan */}
-                                    {(item.guest_name || item.guest_phone) && (
-                                        <div className="p-2.5 rounded-xl bg-purple-50/70 border border-purple-200/80 text-purple-950 space-y-1">
-                                            <div className="font-bold flex items-center justify-between text-xs">
-                                                <span>Khách: {item.guest_name || 'Khách lưu trú'}</span>
-                                                {item.guest_phone && (
-                                                    <a
-                                                        href={`tel:${item.guest_phone}`}
-                                                        className="inline-flex items-center gap-1 text-purple-700 hover:text-purple-950 font-semibold text-[11px] hover:underline"
+                                    {/* Khách hàng liên quan & Mã Booking nghiệp vụ (#BK-...) */}
+                                    {(item.guest_name || item.guest_phone || bookingRef) && (
+                                        <div className="p-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-slate-800 space-y-1.5">
+                                            {(item.guest_name || item.guest_phone) && (
+                                                <div className="font-semibold flex items-center justify-between gap-2 text-xs">
+                                                    <span className="truncate text-slate-900">
+                                                        Khách: {item.guest_name || 'Khách lưu trú'}
+                                                    </span>
+                                                    {item.guest_phone && (
+                                                        <a
+                                                            href={`tel:${item.guest_phone}`}
+                                                            className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 font-semibold text-[11px] hover:underline shrink-0 tabular-nums"
+                                                        >
+                                                            <Phone className="w-3 h-3" />
+                                                            {item.guest_phone}
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {bookingRef && (
+                                                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-200/60">
+                                                    <span>Đơn phòng liên quan:</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleCopyBookingCode(bookingRef, item.id)}
+                                                        className="inline-flex items-center gap-1 font-mono font-medium text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                                                        title="Bấm để sao chép mã đặt phòng"
                                                     >
-                                                        <Phone className="w-3 h-3" />
-                                                        {item.guest_phone}
-                                                    </a>
-                                                )}
-                                            </div>
-                                            {item.booking && (
-                                                <div className="text-[10px] text-purple-700/80 font-mono">
-                                                    Đơn phòng liên quan: #{item.booking}
+                                                        <span>#{bookingRef}</span>
+                                                        {copiedBookingId === item.id ? (
+                                                            <Check className="w-3 h-3 text-emerald-600" />
+                                                        ) : (
+                                                            <Copy className="w-3 h-3 text-blue-400" />
+                                                        )}
+                                                    </button>
                                                 </div>
                                             )}
                                         </div>
@@ -697,17 +754,17 @@ export default function LostAndFoundManagement() {
 
                                     {/* Return Details if already returned */}
                                     {isReturned && (
-                                        <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-950 text-[11px] space-y-1">
+                                        <div className="p-2.5 rounded-xl bg-emerald-50/75 border border-emerald-200/80 text-emerald-950 text-[11px] space-y-1">
                                             <div className="font-bold flex items-center gap-1.5 text-emerald-800">
                                                 <FileCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                                <span>Đã bàn giao cho: {item.returned_to}</span>
+                                                <span className="truncate">Đã bàn giao cho: {item.returned_to}</span>
                                             </div>
-                                            <div className="text-[10px] text-emerald-700 flex items-center gap-1">
+                                            <div className="text-[10.5px] text-emerald-700 flex items-center gap-1 tabular-nums">
                                                 <Clock className="w-3 h-3 shrink-0" />
-                                                <span>Xử lý bởi: {item.handled_by_name || 'Lễ tân'} ({formatDateTime(item.returned_date)})</span>
+                                                <span className="truncate">Xử lý bởi: {item.handled_by_name || 'Lễ tân'} · {formatDateTime(item.returned_date)}</span>
                                             </div>
                                             {item.return_note && (
-                                                <div className="text-[10px] text-emerald-600 italic bg-white/70 p-1.5 rounded-lg border border-emerald-100">
+                                                <div className="text-[10.5px] text-emerald-700 italic bg-white/75 p-1.5 rounded-lg border border-emerald-100">
                                                     Ghi chú: {item.return_note}
                                                 </div>
                                             )}
@@ -715,31 +772,31 @@ export default function LostAndFoundManagement() {
                                     )}
                                 </div>
 
-                                {/* Card Footer Actions */}
-                                <div className="p-3 bg-slate-50 border-t border-slate-100 flex items-center gap-2">
+                                {/* Card Footer Actions — Luôn neo sát đáy thẻ, nút Xóa tiết chế trung tính */}
+                                <div className="mt-auto px-3.5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center gap-2">
                                     {!isReturned ? (
                                         <>
                                             <button
                                                 type="button"
                                                 onClick={() => handleOpenAiMatch(item)}
-                                                className="py-2 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                                                className="h-9 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs rounded-xl transition inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                                                 title="AI đối chiếu lịch sử phòng, Chatbot và Liên hệ để tìm chủ nhân món đồ"
                                             >
-                                                <Sparkles className="w-3.5 h-3.5" />
+                                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                                                 <span>AI Tìm chủ</span>
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => handleOpenReturnModal(item)}
-                                                className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                                                className="h-9 flex-1 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap min-w-0"
                                             >
-                                                <Handshake className="w-3.5 h-3.5" />
-                                                <span>Bàn Giao Trả Khách</span>
+                                                <Handshake className="w-3.5 h-3.5 shrink-0" />
+                                                <span className="truncate">Bàn Giao Trả Khách</span>
                                             </button>
                                         </>
                                     ) : (
-                                        <div className="flex-1 py-1.5 px-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl border border-emerald-200/60 flex items-center justify-center gap-1.5">
-                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                        <div className="h-9 flex-1 px-3 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-xl border border-emerald-200/70 flex items-center justify-center gap-1.5">
+                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                             <span>Đã hoàn tất trao trả</span>
                                         </div>
                                     )}
@@ -748,8 +805,9 @@ export default function LostAndFoundManagement() {
                                         <button
                                             type="button"
                                             onClick={() => setDeletingItem(item)}
-                                            className="p-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition cursor-pointer font-bold text-xs flex items-center justify-center gap-1 shrink-0"
-                                            title="Xóa vĩnh viễn phiếu đồ thất lạc (Chỉ Quản lý/Admin)"
+                                            className="w-9 h-9 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition cursor-pointer inline-flex items-center justify-center shrink-0"
+                                            title="Xóa phiếu đồ thất lạc"
+                                            aria-label="Xóa phiếu đồ thất lạc"
                                         >
                                             <Trash2 className="w-3.5 h-3.5" />
                                         </button>
@@ -776,7 +834,7 @@ export default function LostAndFoundManagement() {
                                     setPageSize(Number(e.target.value));
                                     setCurrentPage(1);
                                 }}
-                                className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-purple-500 cursor-pointer"
+                                className="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 cursor-pointer"
                             >
                                 <option value={6}>6 món / trang</option>
                                 <option value={9}>9 món / trang</option>
@@ -822,7 +880,7 @@ export default function LostAndFoundManagement() {
                                             onClick={() => setCurrentPage(p)}
                                             className={`min-w-8 h-8 px-2 rounded-xl text-xs font-bold transition cursor-pointer ${
                                                 currentPage === p
-                                                    ? 'bg-purple-600 text-white shadow-xs'
+                                                    ? 'bg-blue-600 text-white shadow-xs'
                                                     : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
                                             }`}
                                         >
@@ -1231,17 +1289,32 @@ export default function LostAndFoundManagement() {
                 </div>
             )}
 
-            {/* Modal Preview Image */}
+            {/* Modal Preview Image (Lightbox) */}
             {previewImage && (
                 <div
                     className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-xs animate-fadeIn"
                     onClick={() => setPreviewImage(null)}
                 >
-                    <div className="relative max-w-2xl max-h-[85vh] rounded-2xl overflow-hidden shadow-2xl bg-black">
-                        <img src={previewImage} alt="Preview" className="w-full h-full object-contain" />
+                    <div
+                        className="relative max-w-3xl max-h-[88vh] rounded-2xl overflow-hidden shadow-2xl bg-slate-950 border border-white/10 flex flex-col"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <img
+                            src={typeof previewImage === 'string' ? previewImage : previewImage.url}
+                            alt={typeof previewImage === 'string' ? 'Ảnh vật phẩm' : previewImage.title}
+                            className="max-h-[80vh] w-auto object-contain bg-slate-950"
+                        />
+                        {typeof previewImage !== 'string' && previewImage.title && (
+                            <div className="px-4 py-2.5 bg-slate-900/95 text-white text-xs font-semibold flex items-center justify-between border-t border-white/10">
+                                <span className="truncate">{previewImage.title}</span>
+                                <span className="text-[11px] text-slate-400 shrink-0 ml-3">Bấm ra ngoài để đóng</span>
+                            </div>
+                        )}
                         <button
+                            type="button"
                             onClick={() => setPreviewImage(null)}
-                            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/20 hover:bg-white/40 text-white flex items-center justify-center transition cursor-pointer"
+                            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center transition cursor-pointer"
+                            title="Đóng xem ảnh"
                         >
                             <X className="w-4 h-4" />
                         </button>

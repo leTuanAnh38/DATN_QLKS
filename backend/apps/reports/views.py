@@ -815,6 +815,7 @@ class ReportsAnalyticsView(APIView):
                 'total_bookings': period_bookings_count,
                 'all_time_bookings': all_time_bookings_count,
                 'sold_room_nights': sold_room_nights,
+                'available_room_nights': available_room_nights,
                 'occupancy_rate': occupancy_rate,
                 'occupied_rooms': occupied_rooms_count,
                 'available_rooms': available_rooms_count,

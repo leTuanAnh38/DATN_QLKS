@@ -26,7 +26,7 @@ import {
     SlidersHorizontal,
     BellRing,
     Flame,
-    DollarSign,
+    Wallet,
     Receipt,
     Utensils,
     TrendingUp,
@@ -75,7 +75,45 @@ const PromotionManagement = lazy(() => import('./marketing/PromotionManagement')
 const SystemLog = lazy(() => import('./system/SystemLog'));
 const CorporatePartnerManagement = lazy(() => import('./customers/CorporatePartnerManagement'));
 import { formatDateDisplay, formatDateTimeDisplay, getLocalDateString } from '../../utils/formatters';
-import { BOOKING_STATUSES as STATUS_CONFIGS } from '../../utils/constants';
+
+// Bảng ánh xạ trạng thái đặt phòng thuần Việt đồng nhất kiểu viên thuốc pastel
+const getDashboardBookingStatus = (status) => {
+    switch (status) {
+        case 'completed':
+            return { label: 'Hoàn tất', badgeClass: 'bg-emerald-50 text-emerald-700', dotClass: 'bg-emerald-500' };
+        case 'checked_out':
+            return { label: 'Đã trả phòng', badgeClass: 'bg-emerald-50 text-emerald-700', dotClass: 'bg-emerald-500' };
+        case 'checked_in':
+            return { label: 'Đang ở', badgeClass: 'bg-blue-50 text-blue-700', dotClass: 'bg-blue-500' };
+        case 'confirmed':
+            return { label: 'Đã xác nhận', badgeClass: 'bg-sky-50 text-sky-700', dotClass: 'bg-sky-500' };
+        case 'pending':
+        case 'paid':
+        case 'PAID':
+            return { label: 'Chờ duyệt', badgeClass: 'bg-amber-50 text-amber-700', dotClass: 'bg-amber-500 animate-pulse' };
+        case 'cancelled':
+            return { label: 'Đã hủy', badgeClass: 'bg-rose-50 text-rose-700', dotClass: 'bg-rose-500' };
+        case 'no_show':
+            return { label: 'Vắng mặt', badgeClass: 'bg-slate-100 text-slate-600', dotClass: 'bg-slate-400' };
+        default:
+            return { label: status || 'Khác', badgeClass: 'bg-slate-100 text-slate-600', dotClass: 'bg-slate-400' };
+    }
+};
+
+// Format ngày rút gọn DD/MM để cột Lịch trình gọn gàng không gây tràn bảng
+const formatShortDayMonth = (isoStr) => {
+    if (!isoStr) return '—';
+    const full = formatDateDisplay(isoStr);
+    const parts = String(full).split('/');
+    if (parts.length >= 2) return `${parts[0]}/${parts[1]}`;
+    return full;
+};
+
+// Chuẩn hóa nhãn nguồn đặt phòng (bỏ chú thích Walk-in)
+const cleanSourceLabel = (label) => {
+    if (!label) return '';
+    return String(label).replace(/\s*\(Walk-in\)/gi, '').trim();
+};
 
 // Helper biểu tượng dịch vụ phòng (Concierge)
 const renderServiceCategoryIcon = (categoryName, serviceName) => {
@@ -484,7 +522,7 @@ export default function HotelAdminDashboard({ initialTab }) {
             : (dashboardData.bookings?.status_distribution || []);
     }, [dashboardData, donutView]);
 
-    const circumference = 2 * Math.PI * 38; // 238.761
+    const circumference = 2 * Math.PI * 41; // 257.611 (bán kính trong thoáng rộng hơn)
 
     const donutSegments = useMemo(() => {
         let accumulated = 0;
@@ -1185,137 +1223,160 @@ export default function HotelAdminDashboard({ initialTab }) {
                             {/* ========================================================================= */}
                             {/* TẦNG 1: 4 THẺ TÀI CHÍNH & HIỆU SUẤT KINH DOANH (ĐỔI THEO BỘ LỌC THỜI GIAN) */}
                             {/* ========================================================================= */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
-                                {/* Thẻ 1: Tổng Doanh thu */}
-                                <div
-                                    className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-blue-400 hover:shadow-md transition"
-                                    title="Doanh thu thuần từ hóa đơn đã quyết toán (đã trừ giảm giá & phiếu chi hoàn tiền)"
-                                >
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                                Tổng Doanh Thu Thuần ({dashboardData?.period_label?.toUpperCase() || 'KỲ HIỆN TẠI'})
-                                            </span>
-                                            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs border border-blue-200/60">
-                                                <DollarSign className="w-4 h-4" />
+                            {(() => {
+                                const totalRev = Number(dashboardData?.revenue?.total_revenue) || 0;
+                                const roomRev = Number(dashboardData?.revenue?.room_revenue) || 0;
+                                const serviceRev = Number(dashboardData?.revenue?.service_revenue) || 0;
+                                const paidInvoices = Number(dashboardData?.revenue?.paid_invoices_count) || 0;
+                                const targetRev = Number(dashboardData?.revenue?.target_revenue) || 0;
+                                const achievementRate = Number(dashboardData?.revenue?.achievement_rate) || 0;
+                                const avgInvoice = paidInvoices > 0 ? Math.round(totalRev / paidInvoices) : 0;
+
+                                return (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+                                        {/* Thẻ 1: Tổng Doanh thu + Tiến độ mục tiêu kỳ */}
+                                        <div
+                                            className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-blue-400 hover:shadow-md transition"
+                                            title="Doanh thu thuần từ hóa đơn đã quyết toán (đã trừ giảm giá & phiếu chi hoàn tiền)"
+                                        >
+                                            <div>
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                                        Tổng Doanh Thu Thuần ({dashboardData?.period_label?.toUpperCase() || 'KỲ HIỆN TẠI'})
+                                                    </span>
+                                                    <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xs border border-blue-200/60 shrink-0">
+                                                        <Wallet className="w-4 h-4" />
+                                                    </div>
+                                                </div>
+                                                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
+                                                    {totalRev.toLocaleString('vi-VN')} <span className="text-sm font-bold text-slate-500">đ</span>
+                                                </div>
+                                                <div className="flex items-center text-xs font-bold gap-1.5 pt-0.5">
+                                                    {(dashboardData?.revenue?.growth_rate || 0) >= 0 ? (
+                                                        <span className="inline-flex items-center gap-0.5 text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[11px] tabular-nums">
+                                                            <TrendingUp className="w-3 h-3" /> +{dashboardData?.revenue?.growth_rate || 0}%
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-0.5 text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200/60 text-[11px] tabular-nums">
+                                                            <TrendingDown className="w-3 h-3" /> {dashboardData?.revenue?.growth_rate || 0}%
+                                                        </span>
+                                                    )}
+                                                    <span className="text-[11px] text-slate-400 font-normal truncate">
+                                                        {dashboardData?.revenue?.growth_label || 'so với kỳ trước'}
+                                                    </span>
+                                                </div>
+                                                {/* Thanh tiến độ mục tiêu doanh thu */}
+                                                <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden mt-3">
+                                                    <div
+                                                        className="bg-blue-600 h-1.5 rounded-full transition-all duration-700"
+                                                        style={{ width: `${Math.min(100, achievementRate)}%` }}
+                                                    ></div>
+                                                </div>
                                             </div>
-                                        </div>
-                                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
-                                            {(dashboardData?.revenue?.total_revenue || 0).toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500 font-sans ml-1">VND</span>
-                                        </div>
-                                        <div className="flex items-center text-xs font-bold gap-1.5 pt-0.5">
-                                            {(dashboardData?.revenue?.growth_rate || 0) >= 0 ? (
-                                                <span className="inline-flex items-center gap-0.5 text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[11px]">
-                                                    <TrendingUp className="w-3 h-3" /> +{dashboardData?.revenue?.growth_rate || 0}%
+                                            <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500 tabular-nums">
+                                                <span className="truncate">
+                                                    Mục tiêu kỳ: <strong className="text-slate-700">{targetRev.toLocaleString('vi-VN')} đ</strong>
                                                 </span>
-                                            ) : (
-                                                <span className="inline-flex items-center gap-0.5 text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200/60 text-[11px]">
-                                                    <TrendingDown className="w-3 h-3" /> {dashboardData?.revenue?.growth_rate || 0}%
+                                                <span className="font-semibold text-blue-600 shrink-0">
+                                                    Đạt {achievementRate}%
                                                 </span>
-                                            )}
-                                            <span className="text-[11px] text-slate-400 font-normal truncate">
-                                                {dashboardData?.revenue?.growth_label || 'so với kỳ trước'}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                        <span>Tiến độ kỳ:</span>
-                                        <span className="font-semibold text-blue-600">
-                                            Đạt {dashboardData?.revenue?.achievement_rate || 0}% chỉ tiêu
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* Thẻ 2: Doanh thu Tiền phòng */}
-                                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-emerald-400 hover:shadow-md transition">
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                                Doanh Thu Tiền Phòng
-                                            </span>
-                                            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs border border-emerald-200/60">
-                                                <BedDouble className="w-4 h-4" />
                                             </div>
                                         </div>
-                                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
-                                            {(dashboardData?.revenue?.room_revenue || 0).toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500 font-sans ml-1">VND</span>
-                                        </div>
-                                        <div className="text-xs text-slate-500 pt-0.5 flex items-center gap-1.5">
-                                            <span className="font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[10px]">
-                                                {dashboardData?.revenue?.total_revenue > 0
-                                                    ? `Chiếm ${Math.round(((dashboardData.revenue.room_revenue || 0) / dashboardData.revenue.total_revenue) * 100)}% tổng thu`
-                                                    : 'Chiếm 0% tổng thu'}
-                                            </span>
-                                            <span className="text-[11px] text-slate-400 truncate">Lưu trú buồng phòng</span>
-                                        </div>
-                                    </div>
-                                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                        <span>Nguồn thu cốt lõi</span>
-                                        <strong className="text-emerald-700 font-semibold">PMS Room Charge</strong>
-                                    </div>
-                                </div>
 
-                                {/* Thẻ 3: Doanh thu Dịch vụ & F&B */}
-                                <div 
-                                    onClick={() => setActiveTab('services')}
-                                    className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-purple-400 hover:shadow-md transition cursor-pointer group"
-                                    title="Mở phân hệ Dịch vụ phòng"
-                                >
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-purple-600 transition">
-                                                Doanh Thu Dịch Vụ & F&B
-                                            </span>
-                                            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xs border border-purple-200/60 group-hover:bg-purple-600 group-hover:text-white transition">
-                                                <Utensils className="w-4 h-4" />
+                                        {/* Thẻ 2: Doanh thu Tiền phòng */}
+                                        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-emerald-400 hover:shadow-md transition">
+                                            <div>
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                                                        Doanh Thu Tiền Phòng
+                                                    </span>
+                                                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs border border-emerald-200/60 shrink-0">
+                                                        <BedDouble className="w-4 h-4" />
+                                                    </div>
+                                                </div>
+                                                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
+                                                    {roomRev.toLocaleString('vi-VN')} <span className="text-sm font-bold text-slate-500">đ</span>
+                                                </div>
+                                                <div className="text-xs text-slate-500 pt-0.5 flex items-center gap-1.5">
+                                                    <span className="font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[10px] tabular-nums">
+                                                        {totalRev > 0
+                                                            ? `Chiếm ${Math.round((roomRev / totalRev) * 100)}% tổng thu`
+                                                            : 'Chiếm 0% tổng thu'}
+                                                    </span>
+                                                    <span className="text-[11px] text-slate-400 truncate">Lưu trú buồng phòng</span>
+                                                </div>
+                                            </div>
+                                            <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                                                <span>Nguồn thu cốt lõi</span>
+                                                <strong className="text-emerald-700 font-semibold">Lưu trú buồng phòng</strong>
                                             </div>
                                         </div>
-                                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
-                                            {(dashboardData?.revenue?.service_revenue || 0).toLocaleString('vi-VN')} <span className="text-xs font-semibold text-slate-500 font-sans ml-1">VND</span>
-                                        </div>
-                                        <div className="text-xs text-slate-500 pt-0.5 flex items-center gap-1.5">
-                                            <span className="font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200/60 text-[10px]">
-                                                {dashboardData?.services?.completed_count || 0} yêu cầu xong
-                                            </span>
-                                            <span className="text-[11px] text-slate-400 truncate">Ẩm thực, minibar, tour</span>
-                                        </div>
-                                    </div>
-                                    <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                        <span>Điều phối Kanban</span>
-                                        <strong className="text-purple-600 group-hover:underline">Xem dịch vụ →</strong>
-                                    </div>
-                                </div>
 
-                                {/* Thẻ 4: Hóa đơn Quyết toán & Tiến độ Mục tiêu */}
-                                <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-amber-400 hover:shadow-md transition">
-                                    <div>
-                                        <div className="flex items-center justify-between mb-2">
-                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                                Hóa Đơn Đã Quyết Toán
-                                            </span>
-                                            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xs border border-amber-200/60">
-                                                <Receipt className="w-4 h-4" />
+                                        {/* Thẻ 3: Doanh thu Dịch vụ & F&B */}
+                                        <div
+                                            onClick={() => setActiveTab('services')}
+                                            className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-purple-400 hover:shadow-md transition cursor-pointer group"
+                                            title="Mở phân hệ Dịch vụ phòng"
+                                        >
+                                            <div>
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-purple-600 transition">
+                                                        Doanh Thu Dịch Vụ &amp; F&amp;B
+                                                    </span>
+                                                    <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xs border border-purple-200/60 group-hover:bg-purple-600 group-hover:text-white transition shrink-0">
+                                                        <Utensils className="w-4 h-4" />
+                                                    </div>
+                                                </div>
+                                                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
+                                                    {serviceRev.toLocaleString('vi-VN')} <span className="text-sm font-bold text-slate-500">đ</span>
+                                                </div>
+                                                <div className="text-xs text-slate-500 pt-0.5 flex items-center gap-1.5">
+                                                    <span className="font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200/60 text-[10px] tabular-nums">
+                                                        {dashboardData?.services?.completed_count || 0} yêu cầu xong
+                                                    </span>
+                                                    <span className="text-[11px] text-slate-400 truncate">Ẩm thực, minibar, đưa đón</span>
+                                                </div>
+                                            </div>
+                                            <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                                                <span>Quản lý dịch vụ</span>
+                                                <strong className="text-purple-600 group-hover:underline">Xem dịch vụ →</strong>
                                             </div>
                                         </div>
-                                        <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
-                                            {dashboardData?.revenue?.paid_invoices_count || 0} <span className="text-xs font-semibold text-slate-500 font-sans ml-1">Hóa đơn</span>
-                                        </div>
-                                        {/* Progress bar đạt chỉ tiêu */}
-                                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden mt-2">
-                                            <div
-                                                className="bg-amber-500 h-1.5 rounded-full transition-all duration-700"
-                                                style={{ width: `${Math.min(100, dashboardData?.revenue?.achievement_rate || 0)}%` }}
-                                            ></div>
+
+                                        {/* Thẻ 4: Hóa đơn Đã Quyết Toán */}
+                                        <div
+                                            onClick={() => setActiveTab('invoices')}
+                                            className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:border-amber-400 hover:shadow-md transition cursor-pointer group"
+                                            title="Mở phân hệ Thanh toán & Hóa đơn"
+                                        >
+                                            <div>
+                                                <div className="flex items-center justify-between mb-2">
+                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-amber-600 transition">
+                                                        Hóa Đơn Đã Quyết Toán
+                                                    </span>
+                                                    <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xs border border-amber-200/60 group-hover:bg-amber-500 group-hover:text-white transition shrink-0">
+                                                        <Receipt className="w-4 h-4" />
+                                                    </div>
+                                                </div>
+                                                <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mb-1 font-sans tabular-nums tracking-tight">
+                                                    {paidInvoices} <span className="text-xs font-semibold text-slate-500 font-sans ml-0.5">Hóa đơn</span>
+                                                </div>
+                                                <div className="text-xs text-slate-500 pt-0.5 flex items-center gap-1.5">
+                                                    <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/60 text-[10px]">
+                                                        Tỷ lệ thanh toán: 100%
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 tabular-nums">
+                                                <span>Bình quân / HĐ:</span>
+                                                <strong className="text-slate-800 font-bold">
+                                                    {avgInvoice.toLocaleString('vi-VN')} đ
+                                                </strong>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                        <span>Mục tiêu kỳ:</span>
-                                        <strong className="text-slate-800 font-bold tabular-nums">
-                                            {(dashboardData?.revenue?.target_revenue || 0).toLocaleString('vi-VN')} đ
-                                        </strong>
-                                    </div>
-                                </div>
-                            </div>
+                                );
+                            })()}
 
                             {/* ========================================================================= */}
                             {/* TẦNG 2: VẬN HÀNH TIỀN SẢNH THỜI GIAN THỰC (TODAY'S OPERATIONS PULSE)       */}
@@ -1377,19 +1438,33 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                         {pulse.check_in.arrived}
                                                         <span className="text-xs font-normal text-slate-400 font-sans">/{pulse.check_in.total_expected} phòng</span>
                                                     </div>
-                                                    <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60 font-sans">
-                                                        {pulse.check_in.remaining} phòng chưa đến
-                                                    </span>
+                                                    {pulse.check_in.total_expected > 0 ? (
+                                                        <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200/60 font-sans">
+                                                            {pulse.check_in.remaining} phòng chưa đến
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60 font-sans">
+                                                            Trống lịch
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden mt-2">
-                                                    <div
-                                                        className="bg-blue-600 h-1.5 rounded-full transition-all duration-700"
-                                                        style={{ width: `${Math.min(100, pulse.check_in.progress_pct || 0)}%` }}
-                                                    ></div>
+                                                    {pulse.check_in.total_expected > 0 && (
+                                                        <div
+                                                            className="bg-blue-600 h-1.5 rounded-full transition-all duration-700"
+                                                            style={{ width: `${Math.min(100, pulse.check_in.progress_pct || 0)}%` }}
+                                                        ></div>
+                                                    )}
                                                 </div>
                                                 <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between">
-                                                    <span>Đã hoàn tất check-in:</span>
-                                                    <strong className="text-slate-700">{pulse.check_in.progress_pct}%</strong>
+                                                    {pulse.check_in.total_expected > 0 ? (
+                                                        <>
+                                                            <span>Đã hoàn tất check-in:</span>
+                                                            <strong className="text-slate-700 tabular-nums">{pulse.check_in.progress_pct}%</strong>
+                                                        </>
+                                                    ) : (
+                                                        <span className="italic text-slate-400">Không có lượt hôm nay</span>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -1416,23 +1491,37 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                         {pulse.check_out.departed}
                                                         <span className="text-xs font-normal text-slate-400 font-sans">/{pulse.check_out.total_expected} phòng</span>
                                                     </div>
-                                                    <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200/60 font-sans">
-                                                        {pulse.check_out.remaining} phòng đang ở
-                                                    </span>
+                                                    {pulse.check_out.total_expected > 0 ? (
+                                                        <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200/60 font-sans">
+                                                            {pulse.check_out.remaining} phòng đang ở
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200/60 font-sans">
+                                                            Trống lịch
+                                                        </span>
+                                                    )}
                                                 </div>
                                                 <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden mt-2">
-                                                    <div
-                                                        className="bg-purple-600 h-1.5 rounded-full transition-all duration-700"
-                                                        style={{ width: `${Math.min(100, pulse.check_out.progress_pct || 0)}%` }}
-                                                    ></div>
+                                                    {pulse.check_out.total_expected > 0 && (
+                                                        <div
+                                                            className="bg-purple-600 h-1.5 rounded-full transition-all duration-700"
+                                                            style={{ width: `${Math.min(100, pulse.check_out.progress_pct || 0)}%` }}
+                                                        ></div>
+                                                    )}
                                                 </div>
                                                 <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between">
-                                                    <span>Đã hoàn tất trả phòng:</span>
-                                                    <strong className="text-slate-700">{pulse.check_out.progress_pct}%</strong>
+                                                    {pulse.check_out.total_expected > 0 ? (
+                                                        <>
+                                                            <span>Đã hoàn tất trả phòng:</span>
+                                                            <strong className="text-slate-700 tabular-nums">{pulse.check_out.progress_pct}%</strong>
+                                                        </>
+                                                    ) : (
+                                                        <span className="italic text-slate-400">Không có lượt hôm nay</span>
+                                                    )}
                                                 </div>
                                             </div>
 
-                                            {/* Thẻ 3: Khách đang lưu trú In-house */}
+                                            {/* Thẻ 3: Khách đang lưu trú */}
                                             <div
                                                 onClick={() => setActiveTab('rooms')}
                                                 className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs hover:border-emerald-400 hover:shadow-md transition cursor-pointer group"
@@ -1440,7 +1529,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                                             >
                                                 <div className="flex items-center justify-between mb-2">
                                                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                                                        Đang Lưu Trú (In-House)
+                                                        Đang Lưu Trú
                                                     </span>
                                                     <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition">
                                                         <Users className="w-4 h-4" />
@@ -1643,13 +1732,13 @@ export default function HotelAdminDashboard({ initialTab }) {
 
                                             <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
                                                 <span className="flex items-center gap-1.5">
-                                                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                                                    Tự động làm mới mỗi khi có booking mới hoặc webhook SePay
+                                                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                                                    Tự động đồng bộ khi có đơn đặt phòng hoặc giao dịch thanh toán mới
                                                 </span>
                                                 <button
                                                     type="button"
                                                     onClick={() => loadDashboardStats(true)}
-                                                    className="text-blue-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                                                    className="text-blue-600 font-bold hover:underline flex items-center gap-1 cursor-pointer shrink-0 ml-2"
                                                 >
                                                     <RefreshCw className="w-3 h-3" />
                                                     <span>Quét lại</span>
@@ -1657,7 +1746,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                                             </div>
                                         </div>
 
-                                        {/* CỘT PHẢI (4 CỘT): CỤM THAO TÁC NHANH LỄ TÂN (FRONT-DESK FAST ACTIONS) */}
+                                        {/* CỘT PHẢI (4 CỘT): CỤM THAO TÁC NHANH LỄ TÂN */}
                                         <div className="lg:col-span-4 bg-white rounded-2xl sm:rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-xs flex flex-col justify-between">
                                             <div>
                                                 <div className="flex items-center justify-between pb-3.5 mb-3.5 border-b border-slate-100">
@@ -1680,7 +1769,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                 </div>
 
                                                 <div className="space-y-2.5">
-                                                    {/* Phím 1: Đặt phòng tại quầy Walk-in */}
+                                                    {/* Phím 1: Đặt phòng tại quầy */}
                                                     {canViewBookings && (
                                                         <button
                                                             type="button"
@@ -1693,13 +1782,13 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                         >
                                                             <div className="flex items-center gap-2">
                                                                 <PlusCircle className="w-4 h-4" />
-                                                                <span>Đặt Phòng Tại Quầy (Walk-in)</span>
+                                                                <span>Đặt Phòng Tại Quầy</span>
                                                             </div>
                                                             <ArrowRight className="w-3.5 h-3.5 opacity-80 group-hover:translate-x-0.5 transition-transform" />
                                                         </button>
                                                     )}
 
-                                                    {/* Phím 2: Sơ đồ phòng PMS */}
+                                                    {/* Phím 2: Sơ đồ phòng */}
                                                     {canViewRooms && (
                                                         <button
                                                             type="button"
@@ -1708,13 +1797,13 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                         >
                                                             <div className="flex items-center gap-2">
                                                                 <BedDouble className="w-4 h-4 text-emerald-700" />
-                                                                <span>Sơ Đồ Buồng Phòng (PMS Board)</span>
+                                                                <span>Sơ Đồ Buồng Phòng</span>
                                                             </div>
                                                             <ArrowRight className="w-3.5 h-3.5 text-emerald-600 group-hover:translate-x-0.5 transition-transform" />
                                                         </button>
                                                     )}
 
-                                                    {/* Phím 3: Kanban Dịch vụ Concierge */}
+                                                    {/* Phím 3: Quản lý dịch vụ phòng */}
                                                     {canViewServices && (
                                                         <button
                                                             type="button"
@@ -1723,7 +1812,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                         >
                                                             <div className="flex items-center gap-2">
                                                                 <BellRing className="w-4 h-4 text-purple-700" />
-                                                                <span>Điều Phối Dịch Vụ Phòng (Concierge)</span>
+                                                                <span>Quản Lý Dịch Vụ Phòng</span>
                                                             </div>
                                                             <ArrowRight className="w-3.5 h-3.5 text-purple-600 group-hover:translate-x-0.5 transition-transform" />
                                                         </button>
@@ -1820,9 +1909,9 @@ export default function HotelAdminDashboard({ initialTab }) {
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('rooms')}
-                                            className="text-blue-600 font-bold hover:underline flex items-center gap-1"
+                                            className="text-blue-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
                                         >
-                                            <span>Xem sơ đồ buồng phòng (PMS Board)</span>
+                                            <span>Xem sơ đồ phòng</span>
                                             <span>→</span>
                                         </button>
                                     </div>
@@ -1842,32 +1931,32 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => setDonutView('source')}
-                                                    className={`px-2 py-1 rounded-md transition ${donutView === 'source' ? 'bg-white text-blue-600 shadow-xs' : 'hover:text-slate-900'}`}
+                                                    className={`px-2 py-1 rounded-md transition cursor-pointer ${donutView === 'source' ? 'bg-white text-blue-600 shadow-xs' : 'hover:text-slate-900'}`}
                                                 >
                                                     Kênh
                                                 </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => setDonutView('status')}
-                                                    className={`px-2 py-1 rounded-md transition ${donutView === 'status' ? 'bg-white text-blue-600 shadow-xs' : 'hover:text-slate-900'}`}
+                                                    className={`px-2 py-1 rounded-md transition cursor-pointer ${donutView === 'status' ? 'bg-white text-blue-600 shadow-xs' : 'hover:text-slate-900'}`}
                                                 >
                                                     Trạng thái
                                                 </button>
                                             </div>
                                         </div>
 
-                                        <div className="relative flex items-center justify-center my-2.5">
-                                            <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 100 100">
-                                                <circle cx="50" cy="50" r="38" fill="none" stroke="#f1f5f9" strokeWidth="12" />
+                                        <div className="relative flex items-center justify-center my-3">
+                                            <svg className="w-36 h-36 transform -rotate-90" viewBox="0 0 100 100">
+                                                <circle cx="50" cy="50" r="41" fill="none" stroke="#f1f5f9" strokeWidth="9.5" />
                                                 {donutSegments.map((seg, idx) => (
                                                     <circle
                                                         key={idx}
                                                         cx="50"
                                                         cy="50"
-                                                        r="38"
+                                                        r="41"
                                                         fill="none"
                                                         stroke={seg.color}
-                                                        strokeWidth="12"
+                                                        strokeWidth="9.5"
                                                         strokeDasharray={seg.strokeDasharray}
                                                         strokeDashoffset={seg.strokeDashoffset}
                                                         strokeLinecap="round"
@@ -1875,23 +1964,25 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                     />
                                                 ))}
                                             </svg>
-                                            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                                <span className="text-xl font-black text-slate-900">
+                                            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+                                                <span className="text-xl font-black text-slate-900 leading-none tabular-nums">
                                                     {dashboardData?.bookings?.total_bookings || actualBookingsCount}
                                                 </span>
-                                                <span className="text-[9px] uppercase tracking-wider text-slate-400">Tổng lượt đặt</span>
+                                                <span className="text-[10px] leading-tight text-slate-500 font-medium mt-1">
+                                                    Tổng lượt đặt
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
 
                                     <div className="space-y-2 text-xs border-t border-slate-100 pt-3">
                                         {activeDonutData.map((item, idx) => (
-                                            <div key={idx} className="flex items-center justify-between">
-                                                <span className="flex items-center gap-2 text-slate-600">
+                                            <div key={idx} className="flex items-center justify-between gap-2">
+                                                <span className="flex items-center gap-2 text-slate-600 min-w-0">
                                                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
-                                                    <span>{item.source || item.label}</span>
+                                                    <span className="truncate">{cleanSourceLabel(item.source || item.label)}</span>
                                                 </span>
-                                                <span className="font-bold text-slate-900">
+                                                <span className="font-bold text-slate-900 shrink-0 tabular-nums">
                                                     {item.percentage}% ({item.count})
                                                 </span>
                                             </div>
@@ -1900,9 +1991,9 @@ export default function HotelAdminDashboard({ initialTab }) {
                                 </div>
                             </div>
 
-                            {/* BẢNG DỮ LIỆU ĐẶT PHÒNG MỚI NHẤT */}
+                            {/* BẢNG DỮ LIỆU ĐẶT PHÒNG MỚI NHẤT (6 CỘT GỌN KHÔNG TRÀN TRÊN 1366PX & 1440PX) */}
                             <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                                <div className="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+                                <div className="xl:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
                                     <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                         <div>
                                             <h3 className="text-sm font-bold text-slate-900"> Danh sách Đặt phòng mới nhất </h3>
@@ -1913,7 +2004,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => setBookingFilter('all')}
-                                                    className={`px-2.5 py-1 rounded-md font-semibold transition ${bookingFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+                                                    className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${bookingFilter === 'all' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
                                                         }`}
                                                 >
                                                     Tất cả
@@ -1921,7 +2012,7 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => setBookingFilter('pending')}
-                                                    className={`px-2.5 py-1 rounded-md font-semibold transition ${bookingFilter === 'pending' ? 'bg-white text-amber-600 shadow-xs' : 'text-slate-600'
+                                                    className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${bookingFilter === 'pending' ? 'bg-white text-amber-600 shadow-xs' : 'text-slate-600'
                                                         }`}
                                                 >
                                                     Chờ duyệt
@@ -1929,40 +2020,38 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                 <button
                                                     type="button"
                                                     onClick={() => setBookingFilter('checked_in')}
-                                                    className={`px-2.5 py-1 rounded-md font-semibold transition ${bookingFilter === 'checked_in' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'
+                                                    className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${bookingFilter === 'checked_in' ? 'bg-white text-blue-600 shadow-xs' : 'text-slate-600'
                                                         }`}
                                                 >
-                                                    Đã check-in
+                                                    Đang ở
                                                 </button>
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Table không ép min-w-[700px] */}
-                                    <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
+                                    <div className="overflow-x-auto scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent flex-1">
                                         <table className="w-full text-left border-collapse text-xs">
                                             <thead>
-                                                <tr className="bg-slate-50/70 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                                    <th className="py-2.5 px-2.5 pl-4 whitespace-nowrap">MÃ ĐƠN</th>
-                                                    <th className="py-2.5 px-2.5 whitespace-nowrap">KHÁCH HÀNG</th>
-                                                    <th className="py-2.5 px-2.5 whitespace-nowrap">PHÒNG</th>
-                                                    <th className="py-2.5 px-2.5 whitespace-nowrap">LỊCH TRÌNH</th>
-                                                    <th className="py-2.5 px-2.5 whitespace-nowrap">TỔNG TIỀN</th>
-                                                    <th className="py-2.5 px-2.5 whitespace-nowrap">TRẠNG THÁI</th>
-                                                    <th className="py-2.5 px-2.5 pr-4 text-right whitespace-nowrap">XEM</th>
+                                                <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                                                    <th className="py-2.5 px-3 whitespace-nowrap">MÃ ĐƠN</th>
+                                                    <th className="py-2.5 px-3 whitespace-nowrap">KHÁCH HÀNG</th>
+                                                    <th className="py-2.5 px-3 whitespace-nowrap">PHÒNG</th>
+                                                    <th className="py-2.5 px-3 whitespace-nowrap">LỊCH TRÌNH</th>
+                                                    <th className="py-2.5 px-3 text-right whitespace-nowrap">TỔNG TIỀN</th>
+                                                    <th className="py-2.5 px-3 text-right whitespace-nowrap">TRẠNG THÁI</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100">
                                                 {isLoadingRealBookings && realBookings.length === 0 ? (
                                                     <tr>
-                                                        <td colSpan={7} className="py-10 text-center text-slate-400">
+                                                        <td colSpan={6} className="py-10 text-center text-slate-400">
                                                             <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
                                                             <span>Đang đồng bộ dữ liệu đặt phòng...</span>
                                                         </td>
                                                     </tr>
                                                 ) : filteredBookings.length === 0 ? (
                                                     <tr>
-                                                        <td colSpan={7} className="py-10 text-center text-slate-400">
+                                                        <td colSpan={6} className="py-10 text-center text-slate-400">
                                                             <Inbox className="w-8 h-8 text-slate-300 mx-auto mb-1" />
                                                             <p className="font-semibold text-slate-600">Chưa có đơn đặt phòng nào</p>
                                                             <p className="text-[11px] text-slate-400 mt-0.5">Các đơn đặt phòng mới của khách hàng sẽ xuất hiện tại đây.</p>
@@ -1972,65 +2061,63 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                     filteredBookings.slice(0, 8).map((b) => {
                                                         const guestName = b.guest_name || 'Khách lưu trú';
                                                         const avatarInitial = guestName.charAt(0).toUpperCase();
-                                                        const statusCfg = STATUS_CONFIGS[b.status] || { label: b.status, color: 'bg-slate-100 text-slate-700 border-slate-200' };
+                                                        const statusCfg = getDashboardBookingStatus(b.status);
                                                         const totalAmountNum = Number(b.total_amount) || 0;
 
                                                         return (
-                                                            <tr key={b.id} className="hover:bg-blue-50/20 transition cursor-pointer" onClick={() => setActiveTab('bookings')}>
-                                                                <td className="py-3 px-3 pl-4 sm:pl-5 font-mono font-bold text-blue-600 whitespace-nowrap">
-                                                                    <div>#{b.booking_code}</div>
+                                                            <tr
+                                                                key={b.id}
+                                                                className="hover:bg-blue-50/35 transition cursor-pointer group"
+                                                                title="Bấm để mở Quản lý Đặt phòng"
+                                                                onClick={() => {
+                                                                    setActiveTab('bookings');
+                                                                    setBookingSubFilter('all');
+                                                                    setIsBookingMenuOpen(true);
+                                                                }}
+                                                            >
+                                                                <td className="py-2.5 px-3 font-mono font-bold text-blue-600 whitespace-nowrap">
+                                                                    <div className="group-hover:underline">#{b.booking_code}</div>
                                                                     <span className="text-[10px] text-slate-400 font-normal">{formatDateTimeDisplay(b.created_at)}</span>
                                                                 </td>
-                                                                <td className="py-3 px-3">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <div className="w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-[10px] shrink-0">
+                                                                <td className="py-2.5 px-3">
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <div className="w-6 h-6 rounded-full bg-blue-50 text-blue-700 border border-blue-100 font-bold flex items-center justify-center text-[10px] shrink-0">
                                                                             {avatarInitial}
                                                                         </div>
                                                                         <div className="min-w-0">
-                                                                            <div className="font-semibold text-slate-900 truncate max-w-[130px]">{guestName}</div>
-                                                                            <span className="text-[10px] text-slate-400 block truncate max-w-[130px]">{b.guest_phone || b.guest_email || '—'}</span>
+                                                                            <div className="font-semibold text-slate-900 truncate max-w-[125px]" title={guestName}>{guestName}</div>
+                                                                            <span className="text-[10px] text-slate-400 block truncate max-w-[125px]">{b.guest_phone || b.guest_email || '—'}</span>
                                                                         </div>
                                                                     </div>
                                                                 </td>
-                                                                <td className="py-3 px-3">
-                                                                    <strong className="text-slate-800 block font-medium truncate max-w-[160px]" title={b.room_name}>{b.room_name || 'Hạng phòng'}</strong>
+                                                                <td className="py-2.5 px-3">
+                                                                    <strong className="text-slate-800 block font-medium truncate max-w-[130px]" title={b.room_name}>{b.room_name || 'Hạng phòng'}</strong>
                                                                     <span className="text-[10px] text-slate-500">
                                                                         {b.room_number ? (
-                                                                            <span className="text-emerald-700 font-bold">Phòng {b.room_number}</span>
+                                                                            <span className="text-emerald-700 font-semibold">Phòng {b.room_number}</span>
                                                                         ) : (
-                                                                            <span className="text-slate-400 italic">Chờ gán số phòng</span>
+                                                                            <span className="text-slate-400 italic">Chờ gán phòng</span>
                                                                         )}
                                                                     </span>
                                                                 </td>
-                                                                <td className="py-3 px-3 whitespace-nowrap">
-                                                                    <span className="font-semibold text-slate-800 block text-[11px]">
-                                                                        {formatDateDisplay(b.check_in_date)} → {formatDateDisplay(b.check_out_date)}
+                                                                <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">
+                                                                    <span className="font-semibold text-slate-800 block text-[11px]" title={`${formatDateDisplay(b.check_in_date)} → ${formatDateDisplay(b.check_out_date)}`}>
+                                                                        {formatShortDayMonth(b.check_in_date)} → {formatShortDayMonth(b.check_out_date)}
                                                                     </span>
-                                                                    <span className="text-[10px] text-blue-600 font-bold inline-flex items-center gap-1"><Moon className="w-2.5 h-2.5" />{b.nights || 1} đêm</span>
-                                                                </td>
-                                                                <td className="py-3 px-3 whitespace-nowrap">
-                                                                    <span className="font-bold text-rose-600 block">{totalAmountNum.toLocaleString('vi-VN')} VND</span>
-                                                                </td>
-                                                                <td className="py-3 px-3 whitespace-nowrap">
-                                                                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusCfg.color}`}>
-                                                                        {['pending', 'paid', 'PAID'].includes(b.status) && <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-ping mr-1"></span>}
-                                                                        {statusCfg.label}
+                                                                    <span className="text-[10px] text-blue-600 font-semibold inline-flex items-center gap-1">
+                                                                        <Moon className="w-2.5 h-2.5" />{b.nights || 1} đêm
                                                                     </span>
                                                                 </td>
-                                                                <td className="py-3 px-3 pr-4 sm:pr-5 text-right whitespace-nowrap">
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(e) => {
-                                                                            e.stopPropagation();
-                                                                            setActiveTab('bookings');
-                                                                            setBookingSubFilter('all');
-                                                                            setIsBookingMenuOpen(true);
-                                                                        }}
-                                                                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 font-bold text-[11px] transition shadow-2xs cursor-pointer inline-flex items-center gap-1"
-                                                                    >
-                                                                        <span>Xử lý</span>
-                                                                        <span>→</span>
-                                                                    </button>
+                                                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                                    <span className="font-semibold text-slate-900 tabular-nums">
+                                                                        {totalAmountNum.toLocaleString('vi-VN')} đ
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium whitespace-nowrap ${statusCfg.badgeClass}`}>
+                                                                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusCfg.dotClass}`}></span>
+                                                                        <span>{statusCfg.label}</span>
+                                                                    </span>
                                                                 </td>
                                                             </tr>
                                                         );
@@ -2182,8 +2269,8 @@ export default function HotelAdminDashboard({ initialTab }) {
                                                                         })()}
 
                                                                         {sr.total_price > 0 && (
-                                                                            <div className="text-[10px] text-rose-600 font-bold mt-1 text-right">
-                                                                                +{Number(sr.total_price).toLocaleString('vi-VN')} VND
+                                                                            <div className="text-[11px] text-emerald-600 font-semibold tabular-nums mt-1 text-right">
+                                                                                +{Number(sr.total_price).toLocaleString('vi-VN')} đ
                                                                             </div>
                                                                         )}
                                                                     </div>
@@ -2198,9 +2285,9 @@ export default function HotelAdminDashboard({ initialTab }) {
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('services')}
-                                            className="mt-4 w-full py-2.5 px-3 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl text-slate-700 hover:text-blue-700 font-bold text-xs transition flex items-center justify-center gap-1.5"
+                                            className="mt-4 w-full py-2.5 px-3 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-300 rounded-xl text-slate-700 hover:text-blue-700 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                                         >
-                                            <span>Mở Kanban Điều Phối Dịch Vụ</span>
+                                            <span>Quản lý dịch vụ</span>
                                             <span>→</span>
                                         </button>
                                     </div>

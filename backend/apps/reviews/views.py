@@ -184,7 +184,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
         log_action(
             user=request.user,
             action='UPDATE',
-            module='OTHER',
+            module='REVIEW',
             description=f'Phản hồi đánh giá #{review.id} của khách {review.guest.username if review.guest else "Khách"}',
             request=request
         )
@@ -240,7 +240,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
         log_action(
             user=request.user,
             action='UPDATE',
-            module='OTHER',
+            module='REVIEW',
             description=f'Chuyển trạng thái hiển thị đánh giá #{review.id} sang: {state_text}',
             request=request
         )
@@ -262,7 +262,7 @@ class ReviewViewSet(viewsets.ModelViewSet):
         log_action(
             user=request.user,
             action='DELETE',
-            module='OTHER',
+            module='REVIEW',
             description=f'Xóa đánh giá #{review_id} khỏi hệ thống',
             request=request
         )

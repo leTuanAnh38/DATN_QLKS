@@ -16,7 +16,8 @@ import {
     Edit3,
     Save,
     X,
-    ShieldCheck
+    ShieldCheck,
+    ChevronDown
 } from 'lucide-react';
 import { formatDateTime } from '../../../utils/formatters';
 import { resolveMediaUrl } from '../../../utils/mediaUrl';
@@ -56,7 +57,7 @@ export default function HotelInfoTab({
                             )}
                         </h2>
                         <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
-                            Thông tin chính thức hiển thị trên Hóa đơn in ấn, Chân trang (Footer) và Email xác nhận
+                            Thông tin chính thức hiển thị trên Hóa đơn in ấn, Chân trang và Email xác nhận
                         </p>
                     </div>
                 </div>
@@ -127,8 +128,8 @@ export default function HotelInfoTab({
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 {/* TÊN KHÁCH SẠN */}
                                 <div className="sm:col-span-2 space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Building className="w-3.5 h-3.5 text-blue-600" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Building className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Tên Khách Sạn / Khu Nghỉ Dưỡng</span>
                                         <span className="text-rose-500">*</span>
                                     </label>
@@ -140,7 +141,7 @@ export default function HotelInfoTab({
                                         required
                                         className={`w-full px-4 py-3 rounded-xl border text-sm font-bold transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed select-none'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default select-none'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -148,8 +149,8 @@ export default function HotelInfoTab({
 
                                 {/* KHẨU HIỆU / SLOGAN */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Sparkles className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Khẩu Hiệu / Slogan</span>
                                     </label>
                                     <input
@@ -160,7 +161,7 @@ export default function HotelInfoTab({
                                         placeholder={`VD: ${hotelData.stars || 3}-Star Luxury Resort & Hotel`}
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-medium transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -168,40 +169,45 @@ export default function HotelInfoTab({
 
                                 {/* XẾP HẠNG SAO */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Star className="w-3.5 h-3.5 text-amber-500" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Star className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Tiêu Chuẩn Xếp Hạng</span>
                                     </label>
-                                    <select
-                                        value={hotelData.stars || 3}
-                                        onChange={(e) => {
-                                            const newStars = Number(e.target.value);
-                                            let updatedSlogan = hotelData.hotel_slogan || '';
-                                            if (updatedSlogan) {
-                                                updatedSlogan = updatedSlogan.replace(/\b\d+[- ]*(?:Star|star)\b/gi, `${newStars}-Star`)
-                                                                             .replace(/\b\d+[- ]*(?:Sao|sao)\b/gi, `${newStars} Sao`);
-                                            } else {
-                                                updatedSlogan = `${newStars}-Star Luxury Resort & Hotel`;
-                                            }
-                                            setHotelData({ ...hotelData, stars: newStars, hotel_slogan: updatedSlogan });
-                                        }}
-                                        disabled={!isEditingHotel}
-                                        className={`w-full px-4 py-2.5 rounded-xl border text-xs font-semibold transition shadow-xs ${
-                                            !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
-                                                : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
-                                        }`}
-                                    >
-                                        <option value={3}>★★★ 3 Sao (Standard)</option>
-                                        <option value={4}>★★★★ 4 Sao (Deluxe)</option>
-                                        <option value={5}>★★★★★ 5 Sao (Luxury Flagship)</option>
-                                    </select>
+                                    <div className="relative">
+                                        <select
+                                            value={hotelData.stars || 3}
+                                            onChange={(e) => {
+                                                const newStars = Number(e.target.value);
+                                                let updatedSlogan = hotelData.hotel_slogan || '';
+                                                if (updatedSlogan) {
+                                                    updatedSlogan = updatedSlogan.replace(/\b\d+[- ]*(?:Star|star)\b/gi, `${newStars}-Star`)
+                                                                                 .replace(/\b\d+[- ]*(?:Sao|sao)\b/gi, `${newStars} Sao`);
+                                                } else {
+                                                    updatedSlogan = `${newStars}-Star Luxury Resort & Hotel`;
+                                                }
+                                                setHotelData({ ...hotelData, stars: newStars, hotel_slogan: updatedSlogan });
+                                            }}
+                                            disabled={!isEditingHotel}
+                                            className={`w-full appearance-none px-4 py-2.5 rounded-xl border text-xs font-semibold transition shadow-xs ${
+                                                !isEditingHotel
+                                                    ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
+                                                    : 'bg-white text-slate-900 border-slate-200 pr-9 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+                                            }`}
+                                        >
+                                            <option value={3}>★★★ 3 Sao Tiêu chuẩn</option>
+                                            <option value={4}>★★★★ 4 Sao Cao cấp</option>
+                                            <option value={5}>★★★★★ 5 Sao Thượng lưu</option>
+                                        </select>
+                                        {isEditingHotel && (
+                                            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* MÃ SỐ THUẾ (MST) */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <FileText className="w-3.5 h-3.5 text-blue-600" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <FileText className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Mã Số Thuế (MST Khách sạn)</span>
                                     </label>
                                     <input
@@ -212,7 +218,7 @@ export default function HotelInfoTab({
                                         placeholder="VD: 0401234567"
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-mono font-bold transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -220,8 +226,8 @@ export default function HotelInfoTab({
 
                                 {/* HOTLINE LỄ TÂN */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Phone className="w-3.5 h-3.5 text-blue-600" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Phone className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Hotline Tổng Đài Lễ Tân</span>
                                     </label>
                                     <input
@@ -232,7 +238,7 @@ export default function HotelInfoTab({
                                         placeholder="VD: 1900 8899"
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-semibold transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -240,8 +246,8 @@ export default function HotelInfoTab({
 
                                 {/* EMAIL LIÊN HỆ */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Mail className="w-3.5 h-3.5 text-blue-600" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Mail className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Email CSKH / Đặt Phòng</span>
                                     </label>
                                     <input
@@ -252,7 +258,7 @@ export default function HotelInfoTab({
                                         placeholder="VD: contact@tahotel.vn"
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-medium transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -260,8 +266,8 @@ export default function HotelInfoTab({
 
                                 {/* WEBSITE */}
                                 <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Globe className="w-3.5 h-3.5 text-blue-600" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Globe className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Website Chính Thức</span>
                                     </label>
                                     <input
@@ -272,7 +278,7 @@ export default function HotelInfoTab({
                                         placeholder="VD: https://tahotel.vn"
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-medium transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -280,8 +286,8 @@ export default function HotelInfoTab({
 
                                 {/* ĐỊA CHỈ TRỤ SỞ */}
                                 <div className="sm:col-span-2 space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Địa Chỉ Trụ Sở Khách Sạn</span>
                                     </label>
                                     <input
@@ -292,7 +298,7 @@ export default function HotelInfoTab({
                                         placeholder="VD: 08 Võ Nguyên Giáp, Bãi biển Mỹ Khê, Ngũ Hành Sơn, Đà Nẵng"
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-medium transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -301,7 +307,7 @@ export default function HotelInfoTab({
                                 {/* MÔ TẢ GIỚI THIỆU */}
                                 <div className="sm:col-span-2 space-y-1.5">
                                     <label className="block text-xs font-bold text-slate-800">
-                                        Giới Thiệu Tổng Quan Thương Hiệu (Hiển thị Footer)
+                                        Giới Thiệu Tổng Quan Thương Hiệu (Hiển thị ở chân trang)
                                     </label>
                                     <textarea
                                         rows={3}
@@ -310,7 +316,7 @@ export default function HotelInfoTab({
                                         disabled={!isEditingHotel}
                                         className={`w-full px-4 py-2.5 rounded-xl border text-xs font-normal leading-relaxed transition shadow-xs ${
                                             !isEditingHotel
-                                                ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed'
+                                                ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default'
                                                 : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                         }`}
                                     />
@@ -318,15 +324,15 @@ export default function HotelInfoTab({
 
                                 {/* BỘ NHẬN DIỆN THƯƠNG HIỆU: LOGO & FAVICON */}
                                 <div className="sm:col-span-2 pt-5 border-t border-slate-200 space-y-4">
-                                    <div className="flex items-center justify-between">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
                                         <div className="flex items-center gap-2">
-                                            <Palette className="w-4 h-4 text-indigo-600" />
+                                            <Palette className="w-4 h-4 text-slate-400" />
                                             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                                                Bộ Nhận Diện Thương Hiệu (Logo & Favicon)
+                                                Bộ Nhận Diện Thương Hiệu (Logo &amp; Favicon)
                                             </h3>
                                         </div>
                                         <span className="text-[10px] text-slate-500 italic">
-                                            Tự động hiển thị trên Thanh điều hướng, Chân trang, Tab trình duyệt & Hóa đơn in ấn
+                                            Tự động hiển thị trên Thanh điều hướng, Chân trang, Tab trình duyệt &amp; Hóa đơn in ấn
                                         </span>
                                     </div>
 
@@ -335,7 +341,7 @@ export default function HotelInfoTab({
                                         <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
                                             <div className="flex items-center justify-between">
                                                 <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                                    <ImageIcon className="w-3.5 h-3.5 text-blue-600" />
+                                                    <ImageIcon className="w-3.5 h-3.5 text-slate-400" />
                                                     <span>Logo Khách Sạn</span>
                                                 </label>
                                                 {hotelData.logo_url && (
@@ -420,7 +426,7 @@ export default function HotelInfoTab({
                                         <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
                                             <div className="flex items-center justify-between">
                                                 <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                                    <Globe className="w-3.5 h-3.5 text-indigo-600" />
+                                                    <Globe className="w-3.5 h-3.5 text-slate-400" />
                                                     <span>Favicon Trình Duyệt</span>
                                                 </label>
                                                 {hotelData.favicon_url && (
@@ -515,18 +521,20 @@ export default function HotelInfoTab({
 
                                 <div className="flex items-center justify-between mb-4">
                                     {hotelData.logo_url ? (
-                                        <img
-                                            src={resolveMediaUrl(hotelData.logo_url)}
-                                            alt="Logo"
-                                            className="h-11 max-w-[150px] object-contain rounded-xl bg-white/10 p-1.5 border border-white/20 shadow-sm"
-                                        />
+                                        <div className="w-12 h-12 rounded-full overflow-hidden border border-amber-300/40 bg-white/10 p-0.5 shadow-sm flex items-center justify-center shrink-0">
+                                            <img
+                                                src={resolveMediaUrl(hotelData.logo_url)}
+                                                alt="Logo"
+                                                className="w-full h-full object-cover rounded-full"
+                                            />
+                                        </div>
                                     ) : (
-                                        <div className="w-10 h-10 rounded-xl bg-blue-500 text-white flex items-center justify-center font-serif font-black text-lg shadow-lg">
+                                        <div className="w-12 h-12 rounded-full bg-blue-600 border border-amber-300/40 text-white flex items-center justify-center font-serif font-black text-base shadow-lg shrink-0">
                                             TA
                                         </div>
                                     )}
                                     <div className="flex items-center gap-1 text-amber-400">
-                                        {Array.from({ length: hotelData.stars || 5 }).map((_, i) => (
+                                        {Array.from({ length: hotelData.stars || 3 }).map((_, i) => (
                                             <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
                                         ))}
                                     </div>
@@ -566,9 +574,9 @@ export default function HotelInfoTab({
                                 <div className="bg-white p-4 rounded-xl border border-dashed border-slate-300 text-slate-900 shadow-2xs space-y-1">
                                     <div className="flex items-center gap-2 mb-1">
                                         {hotelData.logo_url ? (
-                                            <img src={resolveMediaUrl(hotelData.logo_url)} alt="Logo" className="h-7 w-auto object-contain rounded" />
+                                            <img src={resolveMediaUrl(hotelData.logo_url)} alt="Logo" className="w-7 h-7 object-cover rounded-full border border-slate-200 shrink-0" />
                                         ) : (
-                                            <div className="w-6 h-6 rounded bg-slate-900 text-white font-serif font-bold text-[10px] flex items-center justify-center">
+                                            <div className="w-6 h-6 rounded-full bg-slate-900 text-white font-serif font-bold text-[10px] flex items-center justify-center shrink-0">
                                                 TA
                                             </div>
                                         )}

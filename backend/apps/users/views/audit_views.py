@@ -1,6 +1,7 @@
 """Nhật ký hoạt động (audit log)."""
 import os
 import logging
+from datetime import timedelta
 
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
@@ -8,6 +9,7 @@ from core_project.pagination import StandardResultsSetPagination
 from django.db.models import Q
 from django.contrib.auth import get_user_model
 from django.conf import settings
+from django.utils import timezone
 
 from rest_framework.exceptions import PermissionDenied
 from ..models import AuditLog
@@ -70,11 +72,31 @@ class AuditLogViewSet(viewsets.ReadOnlyModelViewSet):
 
         filter_module = self.request.query_params.get('module')
         if filter_module:
-            queryset = queryset.filter(module__iexact=filter_module.strip())
+            mod_clean = filter_module.strip().upper()
+            if mod_clean == 'REVIEW':
+                queryset = queryset.filter(
+                    Q(module__iexact='REVIEW') |
+                    (Q(module__iexact='OTHER') & Q(description__icontains='đánh giá'))
+                )
+            elif mod_clean == 'OTHER':
+                queryset = queryset.filter(module__iexact='OTHER').exclude(description__icontains='đánh giá')
+            else:
+                queryset = queryset.filter(module__iexact=mod_clean)
 
         filter_action = self.request.query_params.get('action')
         if filter_action:
             queryset = queryset.filter(action__iexact=filter_action.strip())
+
+        date_range = (self.request.query_params.get('date_range') or '').strip().lower()
+        if date_range in ('today', '7days', '30days'):
+            now_local = timezone.localtime(timezone.now())
+            start_of_today = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+            if date_range == 'today':
+                queryset = queryset.filter(created_at__gte=start_of_today)
+            elif date_range == '7days':
+                queryset = queryset.filter(created_at__gte=start_of_today - timedelta(days=6))
+            elif date_range == '30days':
+                queryset = queryset.filter(created_at__gte=start_of_today - timedelta(days=29))
 
         search_query = self.request.query_params.get('search')
         if search_query:

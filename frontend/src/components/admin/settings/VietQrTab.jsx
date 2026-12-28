@@ -211,7 +211,7 @@ export default function VietQrTab({
                                 Cấu hình Thanh toán VietQR (Napas247)
                             </h2>
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
-                                Động (Dynamic)
+                                Mã QR động
                             </span>
                             {isEditingQr ? (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
@@ -310,7 +310,7 @@ export default function VietQrTab({
                             <div className="space-y-1.5 relative" ref={dropdownRef}>
                                 <div className="flex items-center justify-between gap-2">
                                     <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <Building2 className="w-3.5 h-3.5 text-blue-600" />
+                                        <Building2 className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Ngân Hàng Thụ Hưởng</span>
                                         <span className="text-rose-500">*</span>
                                     </label>
@@ -330,7 +330,7 @@ export default function VietQrTab({
                                     onClick={() => isEditingQr && setIsDropdownOpen((prev) => !prev)}
                                     className={`w-full px-3 py-2 rounded-xl border text-left transition flex items-center justify-between gap-2.5 shadow-2xs ${
                                         !isEditingQr
-                                            ? 'bg-slate-100/75 border-slate-200 cursor-not-allowed'
+                                            ? 'bg-slate-50 border-slate-200 cursor-default'
                                             : isDropdownOpen
                                                 ? 'bg-white border-blue-500 ring-2 ring-blue-500/20 cursor-pointer'
                                                 : 'bg-white border-slate-200 hover:border-blue-400 cursor-pointer'
@@ -365,11 +365,13 @@ export default function VietQrTab({
                                                 {qrFormData.bank_bin}
                                             </span>
                                         )}
-                                        <ChevronDown
-                                            className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-                                                isDropdownOpen ? 'rotate-180 text-blue-600' : ''
-                                            }`}
-                                        />
+                                        {isEditingQr && (
+                                            <ChevronDown
+                                                className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
+                                                    isDropdownOpen ? 'rotate-180 text-blue-600' : ''
+                                                }`}
+                                            />
+                                        )}
                                     </div>
                                 </button>
 
@@ -460,7 +462,7 @@ export default function VietQrTab({
                             <div className="space-y-1">
                                 <div className="flex items-center justify-between gap-2">
                                     <label htmlFor="bank_bin" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <QrCode className="w-3.5 h-3.5 text-blue-600" />
+                                        <QrCode className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Mã BIN Ngân Hàng (Tự điền khi chọn ở trên)</span>
                                         <span className="text-rose-500">*</span>
                                     </label>
@@ -481,7 +483,7 @@ export default function VietQrTab({
                                     required
                                     className={`w-full px-3.5 py-2 rounded-xl border text-sm font-mono font-medium transition shadow-2xs ${
                                         !isEditingQr
-                                            ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed select-none'
+                                            ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default select-none'
                                             : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                     }`}
                                 />
@@ -491,7 +493,7 @@ export default function VietQrTab({
                             <div className="space-y-1">
                                 <div className="flex items-center justify-between">
                                     <label htmlFor="account_no" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <CreditCard className="w-3.5 h-3.5 text-blue-600" />
+                                        <CreditCard className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Số Tài Khoản Thụ Hưởng</span>
                                         <span className="text-rose-500">*</span>
                                     </label>
@@ -523,7 +525,7 @@ export default function VietQrTab({
                                     required
                                     className={`w-full px-3.5 py-2 rounded-xl border text-sm font-mono font-bold tracking-wider transition shadow-2xs ${
                                         !isEditingQr
-                                            ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed select-none'
+                                            ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default select-none'
                                             : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                     }`}
                                 />
@@ -533,7 +535,7 @@ export default function VietQrTab({
                             <div className="space-y-1">
                                 <div className="flex items-center justify-between">
                                     <label htmlFor="account_name" className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                                        <User className="w-3.5 h-3.5 text-blue-600" />
+                                        <User className="w-3.5 h-3.5 text-slate-400" />
                                         <span>Tên Chủ Tài Khoản (In hoa không dấu)</span>
                                         <span className="text-rose-500">*</span>
                                     </label>
@@ -565,7 +567,7 @@ export default function VietQrTab({
                                     required
                                     className={`w-full px-3.5 py-2 rounded-xl border text-sm font-bold uppercase tracking-wide transition shadow-2xs ${
                                         !isEditingQr
-                                            ? 'bg-slate-100/70 text-slate-700 border-slate-200 cursor-not-allowed select-none'
+                                            ? 'bg-slate-50 text-slate-700 border-slate-200 cursor-default select-none'
                                             : 'bg-white text-slate-900 border-slate-200 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
                                     }`}
                                 />

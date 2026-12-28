@@ -328,66 +328,78 @@ export default function AmenityManagement() {
                 </div>
             </div>
 
-            {/* 3 THẺ KPI THỐNG KÊ NHANH */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-blue-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
-                        <Sparkles className="w-6 h-6 stroke-[1.75]" />
+            {/* 3 THẺ KPI THỐNG KÊ NHANH (ĐỒNG BỘ KÍCH THƯỚC & KIỂU VỚI MINIBAR & HẠNG PHÒNG) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-blue-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div>
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Tổng Tiện Ích
                         </span>
-                        <span className="text-2xl font-black text-slate-900">{totalAmenities}</span>
-                        <span className="text-[10px] text-slate-500 block">Sẵn sàng gắn vào hạng phòng</span>
+                        <span className="text-2xl font-bold text-slate-900 tabular-nums leading-tight mt-0.5 block">
+                            {totalAmenities}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Sẵn sàng gắn vào hạng phòng
+                        </span>
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-emerald-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-                        <FileText className="w-6 h-6 stroke-[1.75]" />
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-emerald-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div>
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Đã Có Mô Tả
                         </span>
-                        <span className="text-2xl font-black text-emerald-600">{withDescription}</span>
-                        <span className="text-[10px] text-slate-500 block">Sẵn sàng hiển thị khách hàng</span>
+                        <span className="text-2xl font-bold text-emerald-600 tabular-nums leading-tight mt-0.5 block">
+                            {withDescription}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Sẵn sàng hiển thị khách hàng
+                        </span>
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 hover:border-amber-200 transition">
-                    <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
-                        <Info className="w-6 h-6 stroke-[1.75]" />
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-amber-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                        <Info className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div>
-                        <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
                             Chưa Có Mô Tả
                         </span>
-                        <span className="text-2xl font-black text-amber-600">{withoutDescription}</span>
-                        <span className="text-[10px] text-slate-500 block">Cần bổ sung chi tiết</span>
+                        <span className="text-2xl font-bold text-amber-600 tabular-nums leading-tight mt-0.5 block">
+                            {withoutDescription}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Cần bổ sung chi tiết
+                        </span>
                     </div>
                 </div>
             </div>
 
             {/* THANH TÌM KIẾM & THỐNG KÊ NHANH */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative flex-1 min-w-[240px] max-w-[380px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                         type="text"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Tìm kiếm theo tên tiện nghi, mô tả hoặc ID..."
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 bg-slate-50/50 focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+                        placeholder="Tìm tên tiện nghi, mô tả hoặc ID..."
+                        className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 placeholder-slate-400 bg-slate-50 hover:bg-white focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                     />
                     {searchTerm && (
                         <button
                             type="button"
                             onClick={() => setSearchTerm('')}
-                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                         >
-                            ✕
+                            <X className="w-3.5 h-3.5" />
                         </button>
                     )}
                 </div>
@@ -408,8 +420,8 @@ export default function AmenityManagement() {
                                 <th className="py-2.5 px-3 w-16 text-center">ID</th>
                                 <th className="py-2.5 px-3 w-20 text-center">Icon</th>
                                 <th className="py-2.5 px-3">Tên tiện nghi</th>
-                                <th className="py-2.5 px-3">Mô tả (Description)</th>
-                                <th className="py-2.5 px-3 w-28 text-center">Hành động</th>
+                                <th className="py-2.5 px-3">Mô tả</th>
+                                <th className="py-2.5 px-3 w-28 text-center">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 text-[13px]">
@@ -454,12 +466,15 @@ export default function AmenityManagement() {
                                         </td>
 
                                         <td className="py-2 px-3">
-                                            {item.description ? (
-                                                <p className="text-xs text-slate-600 leading-snug max-w-xl line-clamp-2">
+                                            {item.description && item.description.trim() ? (
+                                                <p
+                                                    className="text-sm text-slate-600 line-clamp-1 max-w-xl"
+                                                    title={item.description}
+                                                >
                                                     {item.description}
                                                 </p>
                                             ) : (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded bg-slate-100 text-slate-400 text-[11px] italic">
+                                                <span className="text-xs text-slate-400 italic">
                                                     Chưa cập nhật mô tả
                                                 </span>
                                             )}
@@ -690,10 +705,10 @@ export default function AmenityManagement() {
                                 </div>
                             </div>
 
-                            {/* Input: Mô tả (Description) */}
+                            {/* Input: Mô tả */}
                             <div className="space-y-1.5">
                                 <label className="block text-xs font-bold text-slate-800">
-                                    Mô tả tiện nghi (Description)
+                                    Mô tả tiện nghi
                                 </label>
                                 <textarea
                                     rows={3}

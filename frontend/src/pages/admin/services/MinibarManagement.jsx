@@ -411,86 +411,101 @@ export default function MinibarManagement() {
                 </div>
             </div>
 
-            {/* 4 Stat KPI Cards */}
+            {/* 4 Stat KPI Cards (đồng bộ form icon bên trái + 3 dòng bên phải với Tiện nghi & Hạng phòng) */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {/* 1. Tổng số món */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-blue-200 transition">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tổng mặt hàng</span>
-                        <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
-                            <Package className="w-5 h-5 stroke-[1.75]" />
-                        </div>
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-blue-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center shrink-0">
+                        <Package className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                        <span className="text-2xl sm:text-3xl font-black text-slate-900">{stats.total}</span>
-                        <span className="text-xs text-slate-400">món đang quản lý</span>
-                    </div>
-                </div>
-
-                {/* 2. Đang kinh doanh */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-emerald-200 transition">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">Đang bán</span>
-                        <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
-                            <CheckCircle2 className="w-5 h-5 stroke-[1.75]" />
-                        </div>
-                    </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                        <span className="text-2xl sm:text-3xl font-black text-emerald-700">{stats.active}</span>
-                        <span className="text-xs text-emerald-600">món hiển thị</span>
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
+                            Tổng mặt hàng
+                        </span>
+                        <span className="text-2xl font-bold text-slate-900 tabular-nums leading-tight mt-0.5 block">
+                            {stats.total}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Món đang quản lý
+                        </span>
                     </div>
                 </div>
 
-                {/* 3. Tạm ẩn / Ngừng bán */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-slate-300 transition">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Tạm ẩn</span>
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center">
-                            <PauseCircle className="w-5 h-5 stroke-[1.75]" />
-                        </div>
+                {/* 2. Đang bán */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-emerald-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                        <CheckCircle2 className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div className="mt-2 flex items-baseline gap-2">
-                        <span className="text-2xl sm:text-3xl font-black text-slate-600">{stats.inactive}</span>
-                        <span className="text-xs text-slate-400">món ngừng bán</span>
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
+                            Đang bán
+                        </span>
+                        <span className="text-2xl font-bold text-emerald-600 tabular-nums leading-tight mt-0.5 block">
+                            {stats.active}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Món đang hiển thị
+                        </span>
+                    </div>
+                </div>
+
+                {/* 3. Tạm ẩn */}
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-slate-300 transition">
+                    <div className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center shrink-0">
+                        <PauseCircle className="w-5 h-5 stroke-[1.75]" />
+                    </div>
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
+                            Tạm ẩn
+                        </span>
+                        <span className="text-2xl font-bold text-slate-700 tabular-nums leading-tight mt-0.5 block">
+                            {stats.inactive}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Món tạm ngừng bán
+                        </span>
                     </div>
                 </div>
 
                 {/* 4. Giá trung bình */}
-                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-amber-200 transition">
-                    <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-amber-600 uppercase tracking-wider">Giá trung bình</span>
-                        <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center">
-                            <Coins className="w-5 h-5 stroke-[1.75]" />
-                        </div>
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3.5 hover:border-amber-200 transition">
+                    <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                        <Coins className="w-5 h-5 stroke-[1.75]" />
                     </div>
-                    <div className="mt-2 flex items-baseline gap-1">
-                        <span className="text-xl sm:text-2xl font-black text-amber-700">
+                    <div className="min-w-0">
+                        <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider block truncate">
+                            Giá trung bình
+                        </span>
+                        <span className="text-xl sm:text-2xl font-bold text-amber-600 tabular-nums leading-tight mt-0.5 block truncate">
                             {formatCurrency(Math.round(stats.avgPrice))}
+                        </span>
+                        <span className="text-xs text-slate-500 block truncate mt-0.5">
+                            Bình quân / mặt hàng
                         </span>
                     </div>
                 </div>
             </div>
 
-            {/* Filter & Search Bar */}
-            <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            {/* Filter & Search Bar — Gộp chung 1 hàng ngang gọn gàng */}
+            <div className="bg-white px-4 py-3 rounded-2xl border border-slate-200 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
                     {/* Search Input */}
-                    <div className="relative flex-1">
-                        <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 text-sm">
+                    <div className="relative flex-1 min-w-[240px] lg:min-w-[260px] max-w-[380px]">
+                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                             <Search className="w-4 h-4" />
                         </span>
                         <input
                             type="text"
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            placeholder="Tìm kiếm theo tên đồ uống, snack, rượu vang..."
-                            className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="Tìm tên đồ uống, snack, rượu vang..."
+                            className="w-full h-9 pl-9 pr-8 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
                         />
                         {searchTerm && (
                             <button
                                 type="button"
                                 onClick={() => setSearchTerm('')}
-                                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 text-xs"
+                                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
                             >
                                 <X className="w-3.5 h-3.5" />
                             </button>
@@ -498,33 +513,31 @@ export default function MinibarManagement() {
                     </div>
 
                     {/* Category Filter */}
-                    <div className="flex items-center gap-2">
-                        <select
-                            value={categoryFilter}
-                            onChange={(e) => setCategoryFilter(e.target.value)}
-                            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                        >
-                            <option value="all">Tất cả phân loại</option>
-                            <option value="drink">Nước ngọt & Nước khoáng</option>
-                            <option value="alcohol">Bia & Rượu</option>
-                            <option value="snack">Đồ ăn vặt & Bánh kẹo</option>
-                            <option value="other">Đồ tiện ích & Khác</option>
-                        </select>
-                    </div>
+                    <select
+                        value={categoryFilter}
+                        onChange={(e) => setCategoryFilter(e.target.value)}
+                        className="h-9 px-3 bg-slate-50 hover:bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 cursor-pointer shrink-0"
+                    >
+                        <option value="all">Tất cả phân loại</option>
+                        <option value="drink">Nước ngọt &amp; Nước khoáng</option>
+                        <option value="alcohol">Bia &amp; Rượu</option>
+                        <option value="snack">Đồ ăn vặt &amp; Bánh kẹo</option>
+                        <option value="other">Đồ tiện ích &amp; Khác</option>
+                    </select>
                 </div>
 
-                {/* Status Tabs */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-slate-100">
+                {/* Status Filter Pills (đồng nhất thuật ngữ với KPI & bảng) */}
+                <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0">
                     {[
                         { key: 'all', label: `Tất cả (${items.length})` },
-                        { key: 'active', label: `Đang kinh doanh (${stats.active})` },
-                        { key: 'inactive', label: `Đã tạm ẩn (${stats.inactive})` }
+                        { key: 'active', label: `Đang bán (${stats.active})` },
+                        { key: 'inactive', label: `Tạm ẩn (${stats.inactive})` }
                     ].map((tab) => (
                         <button
                             key={tab.key}
                             type="button"
                             onClick={() => setStatusFilter(tab.key)}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                            className={`h-9 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                                 statusFilter === tab.key
                                     ? 'bg-blue-600 text-white shadow-xs'
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -610,7 +623,7 @@ export default function MinibarManagement() {
 
                                             {/* Price */}
                                             <td className="py-2 px-3 text-right whitespace-nowrap tabular-nums">
-                                                <span className="font-bold text-amber-700 text-[13px]">
+                                                <span className="font-semibold text-slate-900 text-[13px] tabular-nums">
                                                     {formatCurrency(item.price)}
                                                 </span>
                                             </td>
@@ -620,7 +633,7 @@ export default function MinibarManagement() {
                                                 <span className="inline-block px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold text-xs">
                                                     {item.standard_quantity || 0}
                                                 </span>
-                                                <span className="text-[11px] text-slate-400 ml-1">đv</span>
+                                                <span className="text-[11px] text-slate-500 ml-1">{item.unit || 'đv'}</span>
                                             </td>
 
                                             {/* Active Toggle Switch */}
@@ -727,7 +740,7 @@ export default function MinibarManagement() {
                                             </div>
                                         </div>
 
-                                        <span className="font-bold text-amber-700 text-sm font-mono shrink-0">
+                                        <span className="font-semibold text-slate-900 text-sm tabular-nums shrink-0">
                                             {formatCurrency(item.price)}
                                         </span>
                                     </div>
@@ -735,8 +748,8 @@ export default function MinibarManagement() {
                                     <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
                                         <div className="flex items-center gap-1.5">
                                             <span className="text-[11px] text-slate-400">Định mức:</span>
-                                            <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-bold text-[11px]">
-                                                {item.standard_quantity || 0} món
+                                            <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-bold text-[11px] tabular-nums">
+                                                {item.standard_quantity || 0} {item.unit || 'đv'}
                                             </span>
                                         </div>
 

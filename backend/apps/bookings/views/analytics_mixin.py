@@ -718,7 +718,7 @@ class BookingAnalyticsMixin:
                 'color': '#2563eb'
             },
             {
-                'source': 'Tại quầy Lễ tân (Walk-in)',
+                'source': 'Tại quầy Lễ tân',
                 'count': walkin_count,
                 'percentage': calc_pct(walkin_count, total_bookings),
                 'color': '#0f172a'

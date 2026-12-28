@@ -131,11 +131,12 @@ class OpenShiftView(APIView):
             status='OPEN'
         )
 
+        opening_cash_fmt = f"{opening_cash:,.0f}".replace(',', '.')
         log_action(
             user=user,
             action='CREATE',
             module='INVOICE',
-            description=f"Mở ca làm việc {new_shift.get_shift_type_display()} (#{new_shift.shift_code}) với số dư ban đầu {opening_cash:,.0f} VND",
+            description=f"Mở ca làm việc {new_shift.get_shift_type_display()} (#{new_shift.shift_code}) với số dư ban đầu {opening_cash_fmt} đ",
             request=request
         )
 
@@ -249,12 +250,19 @@ class CloseShiftView(APIView):
                 payment_status='COMPLETED'
             ).update(shift=shift)
 
-        diff_str = f"Thừa {shift.difference:+,.0f} VND" if shift.difference > 0 else (f"Hụt {shift.difference:,.0f} VND" if shift.difference < 0 else "Cân bằng (0 VND)")
+        expected_fmt = f"{shift.expected_cash:,.0f}".replace(',', '.')
+        actual_fmt = f"{shift.actual_cash:,.0f}".replace(',', '.')
+        diff_abs_fmt = f"{abs(shift.difference):,.0f}".replace(',', '.')
+        diff_str = (
+            f"Thừa +{diff_abs_fmt} đ"
+            if shift.difference > 0
+            else (f"Hụt -{diff_abs_fmt} đ" if shift.difference < 0 else "Cân bằng (0 đ)")
+        )
         log_action(
             user=user,
             action='UPDATE',
             module='INVOICE',
-            description=f"Kết ca #{shift.shift_code} ({shift.get_shift_type_display()}): Dự kiến {shift.expected_cash:,.0f} VND, Thực kiểm {shift.actual_cash:,.0f} VND, Chênh lệch {diff_str}",
+            description=f"Kết ca #{shift.shift_code} ({shift.get_shift_type_display()}): Dự kiến {expected_fmt} đ, Thực kiểm {actual_fmt} đ, Chênh lệch {diff_str}",
             request=request
         )
 
