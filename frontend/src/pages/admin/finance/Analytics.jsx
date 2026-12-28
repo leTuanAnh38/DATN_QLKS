@@ -2054,7 +2054,7 @@ export default function Analytics({ onNavigateToCustomer }) {
                                 Doanh Thu Khuyến Mãi
                             </span>
                             <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/60 flex items-center justify-center text-emerald-600 shrink-0">
-                                <DollarSign className="w-4 h-4" />
+                                <Wallet className="w-4 h-4" />
                             </div>
                         </div>
                         <div className="text-xl sm:text-2xl font-extrabold text-slate-900 font-sans tabular-nums">

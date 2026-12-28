@@ -872,7 +872,7 @@ export default function Sidebar({
                                     </button>
                                 )}
 
-                                {/* 11. Marketing & Ưu đãi (Accordion Dropdown — bấm mục cha vào thẳng Khuyến mãi) */}
+                                {/* 11. Khuyến mãi (Nút cha) & Tin tức & Blog (Nút con) */}
                                 {canViewMarketing && (
                                     <div className="space-y-1">
                                         <button
@@ -889,11 +889,11 @@ export default function Sidebar({
                                             }}
                                             onMouseEnter={(e) =>
                                                 openFlyout(e, {
-                                                    title: 'Marketing & Ưu đãi',
+                                                    title: 'Khuyến mãi',
                                                     group: 'Khách hàng & Tiếp thị',
                                                     items: [
                                                         {
-                                                            label: 'Khuyến mãi',
+                                                            label: 'Danh sách Khuyến mãi',
                                                             active: activeTab === 'promotions',
                                                             onClick: () => {
                                                                 setActiveTab('promotions');
@@ -917,21 +917,22 @@ export default function Sidebar({
                                             className={`w-full flex items-center ${
                                                 effectiveCollapsed ? 'lg:justify-center lg:px-0 px-2.5 justify-between' : 'justify-between px-2.5'
                                             } py-1.5 rounded-lg text-left text-xs sm:text-[12.5px] font-medium transition cursor-pointer select-none ${
-                                                ['posts', 'promotions'].includes(activeTab)
-                                                    ? effectiveCollapsed
-                                                        ? 'lg:bg-blue-600 bg-slate-800 text-white lg:shadow-md lg:shadow-blue-600/30'
-                                                        : 'bg-slate-800 text-white'
-                                                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                                                activeTab === 'promotions'
+                                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                                                    : activeTab === 'posts'
+                                                        ? effectiveCollapsed
+                                                            ? 'lg:bg-blue-600 bg-slate-800 text-white lg:shadow-md lg:shadow-blue-600/30'
+                                                            : 'bg-slate-800 text-white'
+                                                        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                                             }`}
                                         >
                                             <div className={`flex items-center gap-3 ${effectiveCollapsed ? 'lg:flex-none' : 'flex-1 min-w-0 overflow-hidden'}`}>
                                                 <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
+                                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                                 </svg>
-                                                <span className={`truncate text-left ${effectiveCollapsed ? 'lg:hidden' : ''}`}>Marketing & Ưu đãi</span>
+                                                <span className={`truncate text-left ${effectiveCollapsed ? 'lg:hidden' : ''}`}>Khuyến mãi</span>
                                             </div>
                                             <div className={`flex items-center gap-1.5 shrink-0 ml-2 ${effectiveCollapsed ? 'lg:hidden' : ''}`}>
-                                                
                                                 <span
                                                     onClick={(e) => {
                                                         e.stopPropagation();
@@ -941,8 +942,8 @@ export default function Sidebar({
                                                     title={isMarketingMenuOpen ? 'Thu gọn menu con' : 'Mở rộng menu con'}
                                                 >
                                                     <svg
-                                                        className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-300 ${
-                                                            isMarketingMenuOpen ? 'rotate-180 text-white' : 'rotate-0'
+                                                        className={`w-3.5 h-3.5 transition-transform duration-300 ${
+                                                            isMarketingMenuOpen ? 'rotate-180 text-white' : activeTab === 'promotions' ? 'rotate-0 text-white/80' : 'rotate-0 text-slate-400'
                                                         }`}
                                                         fill="none"
                                                         stroke="currentColor"
@@ -954,7 +955,7 @@ export default function Sidebar({
                                             </div>
                                         </button>
 
-                                        {/* Danh sách Menu Con: Khuyến mãi, Tin tức & Blog */}
+                                        {/* Danh sách Menu Con: Tin tức & Blog */}
                                         <div
                                             className={`${effectiveCollapsed ? 'lg:hidden' : ''} grid transition-all duration-300 ease-in-out overflow-hidden ${
                                                 isMarketingMenuOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
@@ -962,28 +963,6 @@ export default function Sidebar({
                                         >
                                             <div className="min-h-0">
                                                 <div className="pl-6 pr-1 py-1 space-y-1 border-l-2 border-slate-700/60 ml-4 my-1">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            setActiveTab('promotions');
-                                                            setIsMarketingMenuOpen(true);
-                                                            navigate('/admin/promotions');
-                                                        }}
-                                                        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-left text-xs font-medium transition cursor-pointer ${
-                                                            activeTab === 'promotions'
-                                                                ? 'bg-blue-600 text-white font-bold shadow-xs'
-                                                                : 'text-slate-400 hover:text-white hover:bg-slate-800/70'
-                                                        }`}
-                                                    >
-                                                        <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-hidden">
-                                                            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
-                                                            </svg>
-                                                            <span className="truncate text-left">Khuyến mãi</span>
-                                                        </div>
-                                                        
-                                                    </button>
-
                                                     <button
                                                         type="button"
                                                         onClick={() => {
@@ -1003,7 +982,6 @@ export default function Sidebar({
                                                             </svg>
                                                             <span className="truncate text-left">Tin tức & Blog</span>
                                                         </div>
-                                                        
                                                     </button>
                                                 </div>
                                             </div>
