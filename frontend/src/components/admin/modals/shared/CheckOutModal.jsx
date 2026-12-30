@@ -34,7 +34,8 @@ import {
     Banknote,
     FileText,
     Lock,
-    Camera
+    Camera,
+    ZoomIn
 } from 'lucide-react';
 import { bookingService } from '../../../../services/bookingService';
 import { paymentService } from '../../../../services/paymentService';
@@ -215,6 +216,7 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
         account_name: 'KHACH SAN TA DA NANG'
     });
     const [copiedAccountNo, setCopiedAccountNo] = useState(false);
+    const [showQrLightbox, setShowQrLightbox] = useState(false);
 
     const handleCopyAccountNo = async () => {
         if (!bankConfig.account_no) return;
@@ -805,7 +807,7 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
         if (!bankConfig.bank_bin || !bankConfig.account_no || currentRemainingBalance <= 0) return '';
         const bCode = summary?.booking_code || booking.booking_code || `BK-${booking.id}`;
         const addInfo = encodeURIComponent(`Thanh toan checkout ${bCode}`);
-        return `https://img.vietqr.io/image/${bankConfig.bank_bin}-${bankConfig.account_no}-compact2.jpg?amount=${currentRemainingBalance}&addInfo=${addInfo}&accountName=${encodeURIComponent(bankConfig.account_name)}`;
+        return `https://img.vietqr.io/image/${bankConfig.bank_bin}-${bankConfig.account_no}-qr_only.png?amount=${currentRemainingBalance}&addInfo=${addInfo}&accountName=${encodeURIComponent(bankConfig.account_name)}`;
     }, [bankConfig, currentRemainingBalance, summary, booking]);
 
     // 4. XỬ LÝ XÁC NHẬN THANH TOÁN PHẦN NỢ (REMAINING BALANCE)
@@ -2110,18 +2112,30 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                                         {paymentMethod === 'bank_transfer' && (
                                             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5">
                                                 <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-3 bg-white p-2.5 rounded-xl border border-slate-200/80">
-                                                    {/* Mã QR sắc nét bên trái */}
-                                                    <div className="w-[128px] h-[128px] p-1.5 bg-white rounded-xl border border-slate-200 shrink-0 flex items-center justify-center">
+                                                    {/* Mã QR thuần sắc nét bên trái (bấm để phóng to) */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => qrUrl && setShowQrLightbox(true)}
+                                                        disabled={!qrUrl}
+                                                        title="Bấm để phóng to mã VietQR"
+                                                        className="group relative w-[164px] h-[164px] p-1.5 bg-white rounded-xl border border-slate-200 hover:border-sky-400 shrink-0 flex items-center justify-center cursor-pointer transition shadow-2xs"
+                                                    >
                                                         {qrUrl ? (
-                                                            <img
-                                                                src={qrUrl}
-                                                                alt={`VietQR thanh toán ${formatCurrency(currentRemainingBalance)}`}
-                                                                className="w-full h-full object-contain rounded-lg"
-                                                            />
+                                                            <>
+                                                                <img
+                                                                    src={qrUrl}
+                                                                    alt={`VietQR thanh toán ${formatCurrency(currentRemainingBalance)}`}
+                                                                    className="w-full h-full object-contain rounded-md"
+                                                                />
+                                                                <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-slate-900/75 text-white text-[10px] font-medium inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                                                                    <ZoomIn className="w-3 h-3" />
+                                                                    <span>Phóng to</span>
+                                                                </span>
+                                                            </>
                                                         ) : (
                                                             <div className="text-[11px] text-slate-400 text-center">Đang nạp QR...</div>
                                                         )}
-                                                    </div>
+                                                    </button>
 
                                                     {/* Thông tin chuyển khoản bên phải */}
                                                     <div className="flex-1 min-w-0 w-full flex flex-col justify-between gap-1.5 text-[11.5px]">
@@ -2455,6 +2469,116 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
 
             </div>
         </div>
+
+            {/* Modal Phóng to Mã VietQR để khách quét dễ dàng từ xa */}
+            {showQrLightbox && qrUrl && (
+                <div
+                    className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-150"
+                    onClick={() => setShowQrLightbox(false)}
+                >
+                    <div
+                        className="relative w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-600 border border-sky-200/80 flex items-center justify-center">
+                                    <QrCode className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h4 className="text-sm font-bold text-slate-900">Quét mã VietQR thanh toán</h4>
+                                    <p className="text-[11px] text-slate-500">{getBankNameFromBin(bankConfig.bank_bin)}</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowQrLightbox(false)}
+                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer"
+                                title="Đóng"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-5 flex flex-col items-center gap-3.5">
+                            <div className="w-[290px] h-[290px] sm:w-[310px] sm:h-[310px] p-3 bg-white rounded-2xl border-2 border-slate-200 shadow-xs flex items-center justify-center">
+                                <img
+                                    src={qrUrl}
+                                    alt={`VietQR phóng to ${formatCurrency(currentRemainingBalance)}`}
+                                    className="w-full h-full object-contain"
+                                />
+                            </div>
+                            <div className="w-full bg-slate-50 rounded-xl border border-slate-200/80 p-3 space-y-1.5 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-slate-500">Số tài khoản</span>
+                                    <strong className="font-mono text-slate-900 tabular-nums">{bankConfig.account_no}</strong>
+                                </div>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-slate-500">Chủ tài khoản</span>
+                                    <strong className="text-slate-900">{bankConfig.account_name}</strong>
+                                </div>
+                                <div className="flex items-baseline justify-between gap-2 pt-1.5 border-t border-slate-200/80">
+                                    <span className="font-semibold text-slate-700">Số tiền cần quét</span>
+                                    <strong className="text-lg font-black text-rose-600 tabular-nums whitespace-nowrap">
+                                        {formatCurrency(currentRemainingBalance)}
+                                    </strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Phóng to Mã VietQR để khách quét nhanh */}
+            {isQrZoomed && qrUrl && (
+                <div
+                    className="fixed inset-0 z-[75] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-150"
+                    onClick={() => setIsQrZoomed(false)}
+                >
+                    <div
+                        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="text-left">
+                                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                                    <QrCode className="w-4 h-4 text-sky-600" />
+                                    <span>Quét mã VietQR thanh toán</span>
+                                </h4>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    {getBankNameFromBin(bankConfig.bank_bin)} • {bankConfig.account_no}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsQrZoomed(false)}
+                                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition cursor-pointer shrink-0"
+                                title="Đóng"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-3 bg-white rounded-2xl border-2 border-slate-200 inline-flex items-center justify-center mx-auto">
+                            <img
+                                src={qrUrl}
+                                alt={`VietQR thanh toán ${formatCurrency(currentRemainingBalance)}`}
+                                className="w-[270px] h-[270px] sm:w-[300px] sm:h-[300px] object-contain"
+                            />
+                        </div>
+
+                        <div className="bg-slate-50 rounded-xl border border-slate-200/80 px-4 py-2.5 space-y-1">
+                            <div className="text-xs text-slate-500">{bankConfig.account_name}</div>
+                            <div className="text-xl font-black text-rose-600 tabular-nums">
+                                {formatCurrency(currentRemainingBalance)}
+                            </div>
+                            <div className="text-[11px] text-slate-500 font-mono">
+                                ND: Thanh toan checkout {summary?.booking_code || booking.booking_code || `BK-${booking.id}`}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Modal Phóng to Ảnh Hư hại Đối soát (Lightbox) */}
             {damagePhotoPreview && (
