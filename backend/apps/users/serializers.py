@@ -1147,6 +1147,7 @@ class AuditLogSerializer(serializers.ModelSerializer):
     user_id = serializers.IntegerField(source='user.id', read_only=True)
     username = serializers.CharField(source='user.username', read_only=True)
     user_full_name = serializers.SerializerMethodField()
+    user_avatar = serializers.SerializerMethodField()
     user_role = serializers.CharField(source='user.role', read_only=True)
     user_role_display = serializers.CharField(source='user.get_role_display', read_only=True)
     action_display = serializers.CharField(source='get_action_display', read_only=True)
@@ -1159,6 +1160,7 @@ class AuditLogSerializer(serializers.ModelSerializer):
             'user_id',
             'username',
             'user_full_name',
+            'user_avatar',
             'user_role',
             'user_role_display',
             'action',
@@ -1177,6 +1179,23 @@ class AuditLogSerializer(serializers.ModelSerializer):
         # Hệ thống lưu Họ đệm ở first_name và Tên ở last_name (đồng nhất toàn bộ User/Employee serializers)
         full_name = f"{obj.user.first_name or ''} {obj.user.last_name or ''}".strip()
         return full_name if full_name else obj.user.username
+
+    def get_user_avatar(self, obj):
+        user = getattr(obj, 'user', None)
+        avatar = getattr(user, 'avatar', None) if user else None
+        if not avatar:
+            return None
+        try:
+            url = avatar.url
+        except Exception:
+            return None
+        request = self.context.get('request')
+        if request:
+            try:
+                return request.build_absolute_uri(url)
+            except Exception:
+                pass
+        return url
 
     def get_module_display(self, obj):
         module_code = (getattr(obj, 'module', '') or '').upper().strip()

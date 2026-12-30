@@ -52,9 +52,9 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
     };
 
     const categories = [
-        { key: 'electronics', label: 'Thiết bị điện tử (Điện thoại, Laptop, Tai nghe, Sạc)' },
-        { key: 'valuable', label: 'Đồ giá trị (Tiền mặt, Trang sức, Đồng hồ)' },
-        { key: 'documents', label: 'Giấy tờ tùy thân (Hộ chiếu, CCCD, Ví tiền)' },
+        { key: 'electronics', label: 'Thiết bị điện tử (ĐT, Laptop...)' },
+        { key: 'valuable', label: 'Đồ giá trị (Tiền, Trang sức...)' },
+        { key: 'documents', label: 'Giấy tờ tùy thân (CCCD, Hộ chiếu...)' },
         { key: 'clothing', label: 'Quần áo / Giày dép / Túi xách' },
         { key: 'accessories', label: 'Phụ kiện / Kính mắt / Mỹ phẩm' },
         { key: 'other', label: 'Khác' },
@@ -107,14 +107,14 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
             onClick={(e) => { if (e.target === e.currentTarget && !isSubmitting) onClose?.(); }}
         >
             <div
-                className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[88vh]"
+                className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[92vh]"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* 1. Header (Fixed non-scrolling) */}
-                <div className="p-4 sm:px-6 sm:py-5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
+                <div className="px-5 py-3.5 bg-white border-b border-slate-100 text-slate-900 flex items-center justify-between shrink-0">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-purple-500/10 border border-purple-300 flex items-center justify-center text-purple-700 shrink-0 shadow-xs">
-                            <Luggage className="w-5 h-5 sm:w-6 sm:h-6" />
+                        <div className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-200/80 flex items-center justify-center shrink-0">
+                            <Luggage className="w-5 h-5" />
                         </div>
                         <div>
                             <h3 className="font-bold text-base sm:text-lg text-slate-900 tracking-tight">
@@ -138,9 +138,9 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                 {/* Form Wrapper */}
                 <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
                     {/* 2. Scrollable Body */}
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
+                    <div className="flex-1 overflow-y-auto px-5 py-3.5 space-y-3 text-xs">
                         {errorMessage && (
-                            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 flex items-center gap-2 font-medium">
+                            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 flex items-center gap-2 font-medium">
                                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                                 <span>{errorMessage}</span>
                             </div>
@@ -157,20 +157,20 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                                 value={itemName}
                                 onChange={(e) => setItemName(e.target.value)}
                                 placeholder="VD: Ví da nam Montblanc, Đồng hồ Apple Watch, Củ sạc iPhone 20W..."
-                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                             />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                             {/* Phân loại */}
-                            <div>
+                            <div className="sm:col-span-7">
                                 <label className="block font-bold text-slate-700 mb-1">
                                     Phân loại tài sản
                                 </label>
                                 <select
                                     value={category}
                                     onChange={(e) => setCategory(e.target.value)}
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 cursor-pointer"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                                 >
                                     {categories.map((c) => (
                                         <option key={c.key} value={c.key}>
@@ -181,7 +181,7 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                             </div>
 
                             {/* Vị trí tìm thấy */}
-                            <div>
+                            <div className="sm:col-span-5">
                                 <label className="block font-bold text-slate-700 mb-1">
                                     Vị trí tìm thấy
                                 </label>
@@ -189,8 +189,8 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                                     type="text"
                                     value={locationFound}
                                     onChange={(e) => setLocationFound(e.target.value)}
-                                    placeholder="VD: Phòng 302 - Ngăn kéo tủ quần áo"
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                                    placeholder="VD: Phòng 302 - Tủ quần áo"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 />
                             </div>
                         </div>
@@ -206,7 +206,7 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                                     value={guestName}
                                     onChange={(e) => setGuestName(e.target.value)}
                                     placeholder="Họ tên khách"
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 />
                             </div>
 
@@ -219,7 +219,7 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                                     value={guestPhone}
                                     onChange={(e) => setGuestPhone(e.target.value)}
                                     placeholder="0901234567"
-                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 tabular-nums focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                                 />
                             </div>
                         </div>
@@ -232,7 +232,7 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                             <select
                                 value={storageLocation}
                                 onChange={(e) => setStorageLocation(e.target.value)}
-                                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 cursor-pointer"
+                                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
                             >
                                 <option value="Két an toàn Lễ tân">Két an toàn Lễ tân</option>
                                 <option value="Kho Buồng phòng tầng 1">Kho Buồng phòng tầng 1</option>
@@ -251,58 +251,86 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                                 value={description}
                                 onChange={(e) => setDescription(e.target.value)}
                                 placeholder="Màu sắc, kích thước, vết trầy xước, ốp lưng, tình trạng pin..."
-                                className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                                className="w-full min-h-[60px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
                             />
                         </div>
 
                         {/* Ảnh chụp đồ vật */}
                         <div>
                             <label className="block font-bold text-slate-700 mb-1">
-                                Ảnh chụp đồ vật (nếu có):
+                                Ảnh chụp đồ vật (nếu có)
                             </label>
-                            <div className="flex items-center gap-3">
-                                <label className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200/80 border border-slate-200 rounded-xl font-semibold text-slate-700 cursor-pointer flex items-center gap-1.5 transition">
-                                    <Camera className="w-4 h-4 text-slate-600" />
-                                    <span>{imageFile ? 'Đổi ảnh chụp' : 'Chụp / Chọn ảnh'}</span>
-                                    <input
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={handleImageChange}
-                                        className="hidden"
-                                    />
-                                </label>
+                            <label className="w-full border border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    {imagePreview ? (
+                                        <div className="relative w-10 h-10 rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0">
+                                            <img
+                                                src={imagePreview}
+                                                alt="Ảnh đồ vật thất lạc"
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </div>
+                                    ) : (
+                                        <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 text-slate-500 flex items-center justify-center shrink-0">
+                                            <Camera className="w-4 h-4" />
+                                        </div>
+                                    )}
+                                    <div className="min-w-0">
+                                        {imageFile ? (
+                                            <>
+                                                <p className="text-xs font-semibold text-slate-800 truncate">
+                                                    {imageFile.name}
+                                                </p>
+                                                <p className="text-[11px] text-slate-500">
+                                                    Đã chọn ảnh • Bấm để thay đổi
+                                                </p>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <p className="text-xs font-medium text-slate-700">
+                                                    Tải lên hoặc chụp ảnh đồ vật thất lạc
+                                                </p>
+                                                <p className="text-[11px] text-slate-400">
+                                                    Giúp Lễ tân & khách đối chiếu nhanh chóng
+                                                </p>
+                                            </>
+                                        )}
+                                    </div>
+                                </div>
 
-                                {imagePreview && (
-                                    <div className="relative w-12 h-12 rounded-xl overflow-hidden border border-slate-200 shadow-2xs shrink-0">
-                                        <img
-                                            src={imagePreview}
-                                            alt="Preview"
-                                            className="w-full h-full object-cover"
-                                        />
+                                <div className="flex items-center gap-2 shrink-0">
+                                    {imagePreview && (
                                         <button
                                             type="button"
-                                            onClick={() => {
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
                                                 setImageFile(null);
                                                 setImagePreview(null);
                                             }}
-                                            className="absolute top-0 right-0 w-4 h-4 bg-rose-600 text-white flex items-center justify-center rounded-bl cursor-pointer"
+                                            className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition cursor-pointer"
+                                            title="Gỡ ảnh"
                                         >
-                                            <X className="w-3 h-3" />
+                                            <X className="w-3.5 h-3.5" />
                                         </button>
-                                    </div>
-                                )}
-
-                                {imageFile && (
-                                    <span className="text-[11px] text-slate-500 truncate max-w-[200px]">
-                                        {imageFile.name}
+                                    )}
+                                    <span className="px-3 py-1.5 bg-white border border-slate-200 hover:border-indigo-300 text-slate-700 font-semibold rounded-lg text-xs shadow-2xs">
+                                        {imageFile ? 'Đổi ảnh' : 'Chọn ảnh'}
                                     </span>
-                                )}
-                            </div>
+                                </div>
+
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleImageChange}
+                                    className="hidden"
+                                />
+                            </label>
                         </div>
 
                         {/* Notification info */}
-                        <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-purple-900 flex items-start gap-2.5">
-                            <Bell className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                        <div className="px-3.5 py-2.5 bg-indigo-50/70 border border-indigo-200/80 rounded-xl text-[11px] text-indigo-900 flex items-start gap-2.5">
+                            <Bell className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                             <div className="leading-relaxed">
                                 <strong>Thông báo tự động:</strong> Khi gửi phiếu, hệ thống sẽ tự động thông báo đến bộ phận <strong>Lễ tân & Quản lý</strong> để đối soát với khách hàng và hỗ trợ khách nhận lại đồ sớm nhất.
                             </div>
@@ -310,19 +338,19 @@ export default function ReportLostItemModal({ isOpen, onClose, room, initialData
                     </div>
 
                     {/* 3. Sticky Bottom Action Bar */}
-                    <div className="p-4 sm:px-6 sm:py-3.5 bg-slate-50/90 border-t border-slate-100 backdrop-blur flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
+                    <div className="px-5 py-3 bg-slate-50/90 border-t border-slate-100 backdrop-blur flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
                         <button
                             type="button"
                             onClick={onClose}
                             disabled={isSubmitting}
-                            className="w-full sm:w-auto px-4 py-2.5 bg-white hover:bg-slate-200/70 border border-slate-300 text-slate-700 font-semibold rounded-xl transition cursor-pointer text-center"
+                            className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-medium rounded-xl transition cursor-pointer text-xs text-center"
                         >
                             Hủy bỏ
                         </button>
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 text-center active:scale-95"
+                            className="w-full sm:w-auto px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 text-xs text-center"
                         >
                             {isSubmitting ? (
                                 <>

@@ -5,16 +5,16 @@ import {
     CheckCircle2,
     AlertCircle,
     X,
-    Crown,
     ChevronLeft,
     ChevronRight,
-    SlidersHorizontal,
+    ChevronDown,
     ArrowUpDown,
     Sparkles,
     ThumbsUp
 } from 'lucide-react';
 import UserAvatar from '../../common/UserAvatar';
 import { reviewService } from '../../../services/reviewService';
+import { resolveMediaUrl } from '../../../utils/mediaUrl';
 import { useScrollAfterPageChange } from '../../../utils/scrollUtils';
 import { getBookingReviewMeta, REVIEW_WINDOW_DAYS } from '../../../utils/reviewUtils';
 
@@ -58,21 +58,33 @@ export default function RoomReviewsSection({
     }, [location.search]);
 
     const [currentPage, setCurrentPage] = useState(1);
-    const [selectedStarFilter, setSelectedStarFilter] = useState('all');
+    const [reviewFilter, setReviewFilter] = useState('all'); // 'all' | 'with_comment'
     const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'rating_desc' | 'rating_asc'
+
+    // Số lượng đánh giá có kèm bình luận chữ (tránh hiển thị AI Tóm tắt khi chưa có bình luận thực tế)
+    const commentedReviewsCount = useMemo(
+        () => (Array.isArray(reviews) ? reviews.filter((r) => Boolean(r?.comment && r.comment.trim())).length : 0),
+        [reviews]
+    );
+    const canShowAiSummary = reviews.length >= 2 && commentedReviewsCount >= 1;
 
     // State AI tóm tắt đánh giá khách đã ở cho hạng phòng này
     const [aiRoomSummary, setAiRoomSummary] = useState(null);
     const [isLoadingAiRoomSummary, setIsLoadingAiRoomSummary] = useState(false);
+    const [isAiSummaryExpanded, setIsAiSummaryExpanded] = useState(false);
+    const [hotelLogoError, setHotelLogoError] = useState(false);
+    const hotelLogoUrl = settings?.logo_url ? resolveMediaUrl(settings.logo_url) : '';
 
     useEffect(() => {
         let cancelled = false;
         const catId = room?.id;
-        if (!catId || !reviews || reviews.length === 0) {
+        if (!catId || !canShowAiSummary) {
             setAiRoomSummary(null);
+            setIsLoadingAiRoomSummary(false);
             return () => { cancelled = true; };
         }
         setIsLoadingAiRoomSummary(true);
+        setIsAiSummaryExpanded(false);
         reviewService.getAiSummary({ room_category: catId }).then((res) => {
             if (!cancelled && res?.success && res.total_reviews > 0) {
                 setAiRoomSummary(res);
@@ -81,20 +93,14 @@ export default function RoomReviewsSection({
             if (!cancelled) setIsLoadingAiRoomSummary(false);
         });
         return () => { cancelled = true; };
-    }, [room?.id, reviews.length]);
+    }, [room?.id, canShowAiSummary]);
 
     // Lọc & sắp xếp danh sách đánh giá
     const filteredReviews = useMemo(() => {
         if (!reviews || !Array.isArray(reviews)) return [];
-        const list = selectedStarFilter === 'all'
-            ? [...reviews]
-            : reviews.filter((rev) => {
-                const score = Math.round(parseFloat(rev.overall_rating) || 5);
-                if (selectedStarFilter === '5') return score === 5;
-                if (selectedStarFilter === '4') return score === 4;
-                if (selectedStarFilter === 'below4') return score < 4;
-                return true;
-            });
+        const list = reviewFilter === 'with_comment'
+            ? reviews.filter((rev) => Boolean(rev?.comment && rev.comment.trim()))
+            : [...reviews];
 
         const getTime = (rev) => new Date(rev.created_at || 0).getTime();
         const getRating = (rev) => parseFloat(rev.overall_rating) || 0;
@@ -110,21 +116,21 @@ export default function RoomReviewsSection({
             }
             return getTime(b) - getTime(a);
         });
-    }, [reviews, selectedStarFilter, sortBy]);
+    }, [reviews, reviewFilter, sortBy]);
 
     // Reset về trang 1 khi danh sách, bộ lọc hoặc cách sắp xếp thay đổi (trừ khi đang nhảy tới đánh giá highlight)
     useEffect(() => {
         if (!highlightReviewId) {
             setCurrentPage(1);
         }
-    }, [selectedStarFilter, sortBy, reviews.length, highlightReviewId]);
+    }, [reviewFilter, sortBy, reviews.length, highlightReviewId]);
 
     // Tự động chuyển đúng trang và cuộn thẳng tới đánh giá / phản hồi từ thông báo (?highlight_review=ID)
     useEffect(() => {
         if (!highlightReviewId || isLoadingReviews || !reviews || reviews.length === 0) return;
 
-        if (selectedStarFilter !== 'all') {
-            setSelectedStarFilter('all');
+        if (reviewFilter !== 'all') {
+            setReviewFilter('all');
             return;
         }
 
@@ -146,7 +152,7 @@ export default function RoomReviewsSection({
         }, 300);
 
         return () => clearTimeout(timer);
-    }, [highlightReviewId, isLoadingReviews, reviews, filteredReviews, currentPage, selectedStarFilter]);
+    }, [highlightReviewId, isLoadingReviews, reviews, filteredReviews, currentPage, reviewFilter]);
 
     const totalPages = Math.ceil(filteredReviews.length / REVIEWS_PER_PAGE) || 1;
 
@@ -353,25 +359,25 @@ export default function RoomReviewsSection({
                 </div>
             </div>
 
-            {/* 2B. AI TÓM TẮT TRẢI NGHIỆM KHÁCH ĐÃ Ở (CHỈ HIỆN KHI HẠNG PHÒNG CÓ ĐÁNH GIÁ) */}
-            {(isLoadingAiRoomSummary || aiRoomSummary) && reviews.length > 0 && (
-                <div className="rounded-2xl border border-sky-200/80 bg-gradient-to-br from-sky-50/70 via-white to-amber-50/40 p-4 sm:p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-2">
-                            <span className="w-7 h-7 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                                <Sparkles className="w-3.5 h-3.5" />
+            {/* 2B. AI TÓM TẮT TRẢI NGHIỆM KHÁCH ĐÃ Ở (CHỈ HIỆN KHI CÓ >= 2 ĐÁNH GIÁ VÀ ÍT NHẤT 1 BÌNH LUẬN CHỮ) */}
+            {(isLoadingAiRoomSummary || aiRoomSummary) && canShowAiSummary && (
+                <div className="rounded-2xl border border-sky-200/80 bg-gradient-to-br from-sky-50/70 via-white to-amber-50/40 p-3.5 sm:p-5 space-y-3">
+                    <div className="flex items-start sm:items-center justify-between gap-2.5">
+                        <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5 sm:mt-0">
+                                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             </span>
-                            <div>
-                                <div className="text-xs sm:text-sm font-bold text-slate-900">
+                            <div className="min-w-0 flex-1">
+                                <div className="text-[13px] sm:text-sm font-bold text-slate-900 leading-snug">
                                     AI Tóm tắt đánh giá khách đã lưu trú
                                 </div>
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-[11px] text-slate-500 leading-snug mt-0.5">
                                     Tổng hợp tự động từ {aiRoomSummary?.total_reviews || reviews.length} đánh giá đã xác thực
                                 </div>
                             </div>
                         </div>
                         {aiRoomSummary?.sentiment_label && (
-                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap shrink-0 self-start sm:self-center">
                                 {aiRoomSummary.sentiment_label}
                             </span>
                         )}
@@ -381,18 +387,38 @@ export default function RoomReviewsSection({
                         <div className="h-12 rounded-xl bg-slate-100/80 animate-pulse" />
                     ) : aiRoomSummary ? (
                         <div className="space-y-2.5">
-                            <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
-                                {aiRoomSummary.summary}
-                            </p>
+                            <div className="space-y-1.5">
+                                <p
+                                    className={`text-[13px] text-slate-700 leading-relaxed ${
+                                        !isAiSummaryExpanded ? 'line-clamp-3 sm:line-clamp-none' : ''
+                                    }`}
+                                >
+                                    {aiRoomSummary.summary}
+                                </p>
+                                {aiRoomSummary.summary && aiRoomSummary.summary.length > 150 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsAiSummaryExpanded((prev) => !prev)}
+                                        className="sm:hidden inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-800 cursor-pointer"
+                                    >
+                                        <span>{isAiSummaryExpanded ? 'Thu gọn' : 'Xem thêm'}</span>
+                                        <ChevronDown
+                                            className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                                isAiSummaryExpanded ? 'rotate-180' : ''
+                                            }`}
+                                        />
+                                    </button>
+                                )}
+                            </div>
                             {aiRoomSummary.highlights?.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex flex-wrap gap-1.5 sm:gap-2 pt-0.5">
                                     {aiRoomSummary.highlights.map((hl, idx) => (
                                         <span
                                             key={idx}
-                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold shadow-2xs"
+                                            className="inline-flex items-start sm:items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-xl sm:rounded-full bg-white border border-emerald-200/80 text-emerald-800 text-[11.5px] sm:text-[11px] font-semibold shadow-2xs max-w-full leading-snug"
                                         >
-                                            <ThumbsUp className="w-3 h-3 text-emerald-600 shrink-0" />
-                                            <span>{hl}</span>
+                                            <ThumbsUp className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+                                            <span className="break-words">{hl}</span>
                                         </span>
                                     ))}
                                 </div>
@@ -717,20 +743,27 @@ export default function RoomReviewsSection({
                 const reviewMeta = getBookingReviewMeta(eligibleBooking);
                 if (!reviewMeta.canReview) return null;
                 return (
-                    <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-50/70 via-slate-50 to-orange-50/40 rounded-2xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-                        <div className="flex items-center gap-3">
+                    <div className="p-4 sm:px-5 sm:py-4 bg-gradient-to-r from-amber-50/70 via-slate-50 to-orange-50/40 rounded-2xl border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-orange-500 to-amber-500 text-white flex items-center justify-center text-lg shrink-0 shadow-xs">
                                 <Star className="w-5 h-5 text-white fill-white" />
                             </div>
-                            <div>
-                                <strong className="text-xs sm:text-sm text-slate-900 block font-bold">
-                                    Quý khách vừa hoàn tất kỳ nghỉ tại phòng này (Mã đơn: #{eligibleBooking.booking_code})!
-                                </strong>
-                                <p className="text-[11px] text-slate-600 mt-0.5">
-                                    Hãy chia sẻ cảm nhận trải nghiệm của bạn để giúp cộng đồng du khách và hỗ trợ khách sạn hoàn thiện hơn.
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <strong className="text-xs sm:text-sm text-slate-900 font-bold leading-snug">
+                                        Quý khách vừa hoàn tất kỳ nghỉ tại phòng này!
+                                    </strong>
+                                    {eligibleBooking.booking_code && (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100/80 text-amber-900 border border-amber-200/80 font-mono text-xs font-semibold whitespace-nowrap shrink-0">
+                                            #{eligibleBooking.booking_code}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-[11.5px] text-slate-600 mt-1 leading-relaxed line-clamp-2">
+                                    Chia sẻ cảm nhận kỳ nghỉ để giúp cộng đồng du khách và hỗ trợ khách sạn hoàn thiện hơn.
                                     {reviewMeta.deadlineStr && (
                                         <span className="text-amber-800 font-semibold">
-                                            {' '}• Mở đánh giá đến {reviewMeta.deadlineStr} (trong vòng {REVIEW_WINDOW_DAYS} ngày sau trả phòng).
+                                            {' '}• Mở đến {reviewMeta.deadlineStr} ({REVIEW_WINDOW_DAYS} ngày sau trả phòng).
                                         </span>
                                     )}
                                 </p>
@@ -739,7 +772,7 @@ export default function RoomReviewsSection({
                         <button
                             type="button"
                             onClick={() => setBookingToReview(eligibleBooking)}
-                            className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-black text-xs rounded-xl shadow-md shadow-sky-900/15 hover:shadow-lg transition shrink-0 cursor-pointer flex items-center justify-center gap-2 active:scale-95"
+                            className="w-full sm:w-auto px-5 py-3 sm:py-2.5 bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-black text-xs rounded-xl shadow-md shadow-sky-900/15 hover:shadow-lg transition shrink-0 cursor-pointer flex items-center justify-center gap-2 active:scale-95 whitespace-nowrap"
                         >
                             <Star className="w-4 h-4 fill-white" />
                             <span>Viết Đánh Giá Ngay</span>
@@ -750,52 +783,45 @@ export default function RoomReviewsSection({
 
             {/* 6. DANH SÁCH ĐÁNH GIÁ THỰC TẾ TỪ CƠ SỞ DỮ LIỆU */}
             <div className="space-y-4">
-                {/* BỘ LỌC THEO SỐ SAO & SẮP XẾP ĐÁNH GIÁ (Nằm gọn 1 hàng duy nhất trên Mobile & Desktop) */}
-                {reviews.length >= 2 && (
-                    <div className="flex items-center justify-between gap-2">
-                        {reviews.length >= 3 ? (
-                            <div className="flex items-center gap-1.5 sm:gap-2 flex-1 min-w-0 overflow-x-auto no-scrollbar">
-                                <span className="hidden sm:flex text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 items-center gap-1">
-                                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
-                                    <span>Lọc:</span>
-                                </span>
+                {/* THANH TIÊU ĐỀ, LỌC NHANH & SẮP XẾP ĐÁNH GIÁ (HIỆN KHI CÓ >= 1 ĐÁNH GIÁ) */}
+                {reviews.length >= 1 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <h4 className="text-xs sm:text-sm font-bold text-slate-800 whitespace-nowrap">
+                                Nhận xét từ khách hàng ({reviews.length})
+                            </h4>
+                            <div className="flex items-center gap-1.5">
                                 {[
-                                    { id: 'all', count: reviews.length, label: `Tất cả (${reviews.length})`, shortLabel: `Tất cả (${reviews.length})` },
-                                    { id: '5', count: reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) === 5).length, label: `5 sao (${reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) === 5).length})`, shortLabel: `5★ (${reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) === 5).length})` },
-                                    { id: '4', count: reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) === 4).length, label: `4 sao (${reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) === 4).length})`, shortLabel: `4★ (${reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) === 4).length})` },
-                                    { id: 'below4', count: reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) < 4).length, label: `< 4 sao (${reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) < 4).length})`, shortLabel: `<4★ (${reviews.filter(r => Math.round(parseFloat(r.overall_rating) || 5) < 4).length})` },
-                                ].filter(f => f.id === 'all' || f.count > 0)
-                                .map((tab) => (
+                                    { id: 'all', label: 'Tất cả' },
+                                    { id: 'with_comment', label: `Có bình luận (${commentedReviewsCount})` },
+                                ].map((tab) => (
                                     <button
                                         key={tab.id}
                                         type="button"
-                                        onClick={() => setSelectedStarFilter(tab.id)}
-                                        className={`px-2.5 sm:px-3.5 py-1.5 min-h-[36px] sm:min-h-0 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer shrink-0 ${
-                                            selectedStarFilter === tab.id
-                                                ? 'bg-slate-900 text-white shadow-xs'
-                                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900'
+                                        onClick={() => setReviewFilter(tab.id)}
+                                        className={`px-3 py-1 rounded-full text-xs font-semibold transition whitespace-nowrap cursor-pointer border ${
+                                            reviewFilter === tab.id
+                                                ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
                                         }`}
                                     >
-                                        <span className="sm:hidden">{tab.shortLabel}</span>
-                                        <span className="hidden sm:inline">{tab.label}</span>
+                                        {tab.label}
                                     </button>
                                 ))}
                             </div>
-                        ) : (
-                            <div className="flex-1" />
-                        )}
+                        </div>
 
-                        <div className="flex items-center gap-1 sm:gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2 sm:px-2.5 py-1.5 min-h-[36px] sm:min-h-0 shrink-0 max-w-[132px] sm:max-w-none">
-                            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0 hidden sm:block" />
+                        <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 min-h-[34px] shrink-0">
+                            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             <select
                                 value={sortBy}
                                 onChange={(e) => setSortBy(e.target.value)}
                                 aria-label="Sắp xếp đánh giá phòng"
-                                className="bg-transparent text-base sm:text-xs font-bold text-slate-700 focus:outline-none cursor-pointer w-full sm:w-auto truncate"
+                                className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer"
                             >
                                 <option value="newest">Mới nhất</option>
-                                <option value="rating_desc">Sao cao</option>
-                                <option value="rating_asc">Sao thấp</option>
+                                <option value="rating_desc">Điểm cao nhất</option>
+                                <option value="rating_asc">Điểm thấp nhất</option>
                             </select>
                         </div>
                     </div>
@@ -820,10 +846,10 @@ export default function RoomReviewsSection({
                     </div>
                 ) : filteredReviews.length === 0 ? (
                     <div className="py-10 px-4 bg-slate-50 rounded-2xl border border-slate-200/80 text-center space-y-2">
-                        <p className="text-xs text-slate-500 font-medium">Không có đánh giá nào phù hợp với bộ lọc số sao đã chọn.</p>
+                        <p className="text-xs text-slate-500 font-medium">Chưa có đánh giá nào kèm bình luận chữ.</p>
                         <button
                             type="button"
-                            onClick={() => setSelectedStarFilter('all')}
+                            onClick={() => setReviewFilter('all')}
                             className="text-xs font-bold text-sky-700 hover:underline cursor-pointer"
                         >
                             Xem tất cả {reviews.length} đánh giá
@@ -881,8 +907,7 @@ export default function RoomReviewsSection({
                                             <span className="block text-[10.5px] sm:text-[11px] text-slate-400 truncate mt-0.5">
                                                 {reviewDateStr
                                                     ? `Đánh giá ngày ${reviewDateStr}`
-                                                    : 'Đánh giá đã xác thực'}{' '}
-                                                • {room?.name}
+                                                    : 'Đánh giá đã xác thực'}
                                             </span>
                                         </div>
                                     </div>
@@ -947,22 +972,47 @@ export default function RoomReviewsSection({
                                 )}
 
                                 {/* Phản hồi từ Ban quản lý khách sạn nếu có */}
-                                {rev.admin_reply && (
-                                    <div className="mt-3 p-3.5 sm:p-4 bg-amber-50/60 border border-amber-200/70 rounded-2xl space-y-1.5 ml-0 sm:ml-6">
-                                        <div className="flex items-start gap-2 text-xs font-bold text-amber-900">
-                                            <div className="w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
-                                                <Crown className="w-3 h-3 text-white" />
+                                {rev.admin_reply && (() => {
+                                    const repliedDateStr = rev.replied_at
+                                        ? new Date(rev.replied_at).toLocaleDateString('vi-VN', {
+                                              day: '2-digit',
+                                              month: '2-digit',
+                                              year: 'numeric'
+                                          })
+                                        : '';
+                                    return (
+                                        <div className="mt-3 ml-3 sm:ml-4 md:ml-10 mr-0 w-auto bg-slate-50/90 border border-slate-200/70 border-l-[3px] border-l-[#C59D5F] rounded-r-xl rounded-l-sm px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                                            <div className="flex items-start sm:items-center justify-between gap-2.5">
+                                                <div className="flex items-center gap-2 min-w-0">
+                                                    {hotelLogoUrl && !hotelLogoError ? (
+                                                        <img
+                                                            src={hotelLogoUrl}
+                                                            alt={settings?.hotel_name || 'Khách Sạn TA Đà Nẵng'}
+                                                            onError={() => setHotelLogoError(true)}
+                                                            className="w-7 h-7 rounded-full object-contain border border-slate-200 bg-white p-0.5 shrink-0"
+                                                        />
+                                                    ) : (
+                                                        <div className="w-7 h-7 rounded-full bg-slate-900 text-[#C59D5F] border border-[#C59D5F]/40 flex items-center justify-center text-[11px] font-serif font-bold shrink-0">
+                                                            TA
+                                                        </div>
+                                                    )}
+                                                    <span className="text-xs sm:text-sm font-semibold text-slate-800 leading-snug">
+                                                        Phản hồi từ Ban Quản Lý{' '}
+                                                        {settings?.hotel_name || 'Khách Sạn TA Đà Nẵng'}
+                                                    </span>
+                                                </div>
+                                                {repliedDateStr && (
+                                                    <span className="text-xs text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                                                        {repliedDateStr}
+                                                    </span>
+                                                )}
                                             </div>
-                                            <span className="leading-snug">
-                                                Phản hồi từ Ban Quản Lý{' '}
-                                                {settings?.hotel_name || 'Khách Sạn TA Đà Nẵng'}
-                                            </span>
+                                            <p className="mt-2 not-italic text-xs sm:text-sm text-slate-600 leading-relaxed sm:pl-9 whitespace-pre-line">
+                                                {rev.admin_reply}
+                                            </p>
                                         </div>
-                                        <p className="text-xs text-slate-800 leading-relaxed italic pl-0 sm:pl-7">
-                                            "{rev.admin_reply}"
-                                        </p>
-                                    </div>
-                                )}
+                                    );
+                                })()}
                             </div>
                         );
                     })

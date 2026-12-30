@@ -63,19 +63,19 @@ export default function RoomBookingWidget({
                             </span>
                         </div>
 
-                        <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-black text-slate-900">
-                                {totalPricePerNight.toLocaleString('vi-VN')}
+                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                            <span className="text-3xl font-black text-slate-900 tabular-nums whitespace-nowrap">
+                                {totalPricePerNight.toLocaleString('vi-VN')} đ
                             </span>
-                            <span className="text-xs font-bold text-slate-500 uppercase">VND / đêm</span>
+                            <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">/ đêm</span>
                         </div>
 
                         {hasPromo && (
                             <div className="flex items-center gap-2 mt-1">
-                                <span className="text-xs text-slate-400 line-through">
-                                    {basePriceNum.toLocaleString('vi-VN')} VND
+                                <span className="text-xs text-slate-400 line-through tabular-nums whitespace-nowrap">
+                                    {basePriceNum.toLocaleString('vi-VN')} đ
                                 </span>
-                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
+                                <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold whitespace-nowrap">
                                     Tiết kiệm {discountPercent}%
                                 </span>
                             </div>
@@ -169,28 +169,27 @@ export default function RoomBookingWidget({
                     <div className="p-3.5 sm:p-4 bg-slate-50 rounded-2xl border border-slate-100 space-y-2 text-xs tabular-nums">
                         <div className="flex justify-between gap-2 text-slate-600">
                             <span className="min-w-0">
-                                {totalPricePerNight.toLocaleString('vi-VN')} VND x {nights} đêm
+                                {totalPricePerNight.toLocaleString('vi-VN')} đ × {nights} đêm
                             </span>
-                            <span className="whitespace-nowrap shrink-0 font-medium text-slate-800">{roomSubtotal.toLocaleString('vi-VN')} VND</span>
+                            <span className="whitespace-nowrap shrink-0 font-medium text-slate-800">{roomSubtotal.toLocaleString('vi-VN')} đ</span>
                         </div>
                         <div className="flex justify-between gap-2 text-slate-600">
                             <span>Thuế VAT & Phí phục vụ</span>
                             <span className="text-emerald-600 font-semibold whitespace-nowrap shrink-0">Đã bao gồm</span>
                         </div>
-                        <div className="flex justify-between gap-2 text-sky-700 font-semibold pt-1 border-t border-slate-200">
-                            <span className="flex items-center gap-1.5 min-w-0">
-                                <Award className="w-3.5 h-3.5 text-sky-600 shrink-0" /> Tích lũy điểm thưởng
-                            </span>
-                            <span className="whitespace-nowrap shrink-0">+{earnedPoints.toLocaleString('vi-VN')} điểm</span>
-                        </div>
-                        <div className="flex justify-between items-baseline gap-2 pt-2 border-t border-slate-200">
-                            <span className="font-bold text-slate-900 text-sm">Tổng thanh toán dự kiến</span>
-                            <div className="text-right shrink-0">
-                                <span className="font-black text-xl text-slate-900 whitespace-nowrap">
-                                    {finalTotal.toLocaleString('vi-VN')}
+                        {Number(earnedPoints) > 0 && (
+                            <div className="flex justify-between gap-2 text-sky-700 font-semibold pt-1 border-t border-slate-200">
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                    <Award className="w-3.5 h-3.5 text-sky-600 shrink-0" /> Tích lũy điểm thưởng
                                 </span>
-                                <span className="text-[11px] text-slate-500 font-bold block">VND</span>
+                                <span className="whitespace-nowrap shrink-0 tabular-nums">+{Number(earnedPoints).toLocaleString('vi-VN')} điểm</span>
                             </div>
+                        )}
+                        <div className="flex justify-between items-baseline gap-3 pt-2 border-t border-slate-200">
+                            <span className="font-bold text-slate-900 text-sm min-w-0">Tổng thanh toán dự kiến</span>
+                            <span className="font-black text-lg sm:text-xl text-slate-900 whitespace-nowrap shrink-0 tabular-nums">
+                                {finalTotal.toLocaleString('vi-VN')} đ
+                            </span>
                         </div>
                     </div>
 
@@ -270,10 +269,10 @@ export default function RoomBookingWidget({
                         Giá phòng trực tiếp
                     </span>
                     <div className="flex items-baseline gap-1">
-                        <span className="text-lg xs:text-xl font-black text-slate-900 truncate tabular-nums">
-                            {totalPricePerNight.toLocaleString('vi-VN')}
+                        <span className="text-lg xs:text-xl font-black text-slate-900 truncate tabular-nums whitespace-nowrap">
+                            {totalPricePerNight.toLocaleString('vi-VN')} đ
                         </span>
-                        <span className="text-[10.5px] font-bold text-slate-500 whitespace-nowrap shrink-0">VND/đêm</span>
+                        <span className="text-[10.5px] font-semibold text-slate-500 whitespace-nowrap shrink-0">/ đêm</span>
                     </div>
                 </div>
 

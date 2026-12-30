@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAuth } from '../../../store/authStore';
 import { auditLogService } from '../../../services/auditLogService';
 import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
+import { resolveMediaUrl } from '../../../utils/mediaUrl';
 import {
   ShieldAlert,
   Search,
@@ -120,6 +121,30 @@ const resolveModuleLabel = (moduleCode, moduleDisplay, description) => {
     return moduleDisplay;
   }
   return MODULE_DISPLAY_MAP[code] || 'Khác';
+};
+
+const LogActorAvatar = ({ avatar, displayName, role }) => {
+  const [imgError, setImgError] = useState(false);
+  const avatarUrl = resolveMediaUrl(avatar, null);
+
+  if (avatarUrl && !imgError) {
+    return (
+      <img
+        src={avatarUrl}
+        alt={displayName}
+        onError={() => setImgError(true)}
+        className="w-8 h-8 rounded-full object-cover border border-slate-200 bg-white shrink-0"
+      />
+    );
+  }
+
+  return (
+    <div
+      className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold border shrink-0 select-none ${getRoleAvatarStyle(role)}`}
+    >
+      {getDisplayInitials(displayName)}
+    </div>
+  );
 };
 
 export default function SystemLog() {
@@ -512,8 +537,6 @@ export default function SystemLog() {
               ) : (
                 logs.map((log) => {
                   const displayName = log.user_full_name || log.username || 'Hệ thống';
-                  const initials = getDisplayInitials(displayName);
-                  const avatarTheme = getRoleAvatarStyle(log.user_role);
                   const normalizedDesc = normalizeLogDescription(log.description);
 
                   return (
@@ -530,11 +553,12 @@ export default function SystemLog() {
                       {/* Cột 2: Người thực hiện */}
                       <td className="py-2.5 px-3 whitespace-nowrap">
                         <div className="flex items-center gap-2.5">
-                          <div
-                            className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold border shrink-0 select-none ${avatarTheme}`}
-                          >
-                            {initials}
-                          </div>
+                          <LogActorAvatar
+                            key={`${log.id}-${log.user_avatar || ''}`}
+                            avatar={log.user_avatar}
+                            displayName={displayName}
+                            role={log.user_role}
+                          />
                           <div>
                             <p className="font-bold text-slate-800 leading-tight text-xs">
                               {displayName}
@@ -585,8 +609,6 @@ export default function SystemLog() {
           ) : (
             logs.map((log) => {
               const displayName = log.user_full_name || log.username || 'Hệ thống';
-              const initials = getDisplayInitials(displayName);
-              const avatarTheme = getRoleAvatarStyle(log.user_role);
               const normalizedDesc = normalizeLogDescription(log.description);
 
               return (
@@ -594,11 +616,12 @@ export default function SystemLog() {
                   {/* Header: User & Action */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold border shrink-0 select-none ${avatarTheme}`}
-                      >
-                        {initials}
-                      </div>
+                      <LogActorAvatar
+                        key={`m-${log.id}-${log.user_avatar || ''}`}
+                        avatar={log.user_avatar}
+                        displayName={displayName}
+                        role={log.user_role}
+                      />
                       <div className="min-w-0">
                         <p className="font-bold text-xs text-slate-800 truncate">
                           {displayName}

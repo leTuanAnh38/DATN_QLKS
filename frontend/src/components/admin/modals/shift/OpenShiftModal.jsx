@@ -69,10 +69,10 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
     // Nút chọn nhanh tiền thối ban đầu
     const QUICK_AMOUNTS = [1000000, 2000000, 3000000, 5000000];
 
-    // Format tiền tệ hiển thị
+    // Format tiền tệ thống nhất đơn vị "đ" có khoảng trắng
     const formatCurrency = (val) => {
         const num = Number(val) || 0;
-        return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
+        return `${num.toLocaleString('vi-VN')} đ`;
     };
 
     const handleOpeningCashChange = (e) => {
@@ -86,7 +86,7 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
 
         const cashNum = Number(openingCash);
         if (isNaN(cashNum) || cashNum < 0) {
-            setError('Vui lòng nhập số tiền mặt đầu ca hợp lệ (tối thiểu 0đ).');
+            setError('Vui lòng nhập số tiền mặt đầu ca hợp lệ (tối thiểu 0 đ).');
             return;
         }
 
@@ -121,19 +121,19 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in"
             onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
         >
-            <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[88vh] flex flex-col">
+            <div className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
                 {/* 1. Header (Fixed non-scrolling) */}
-                <div className="flex items-center justify-between p-4 sm:px-6 sm:py-5 border-b border-slate-100 bg-white shrink-0">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-emerald-500/10 border border-emerald-300 text-emerald-700 flex items-center justify-center shadow-xs shrink-0">
-                            <Clock className="w-5 h-5 sm:w-6 sm:h-6" />
+                <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-white shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                            <Clock className="w-5 h-5" />
                         </div>
-                        <div>
-                            <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                        <div className="min-w-0">
+                            <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
                                 Mở Ca Làm Việc Thu Ngân
                             </h3>
                             <p className="text-xs text-slate-500 mt-0.5">
-                                Khởi tạo ca trực & ghi nhận quỹ tiền mặt ban đầu
+                                Khởi tạo ca trực &amp; ghi nhận quỹ tiền mặt ban đầu
                             </p>
                         </div>
                     </div>
@@ -141,7 +141,7 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
                         type="button"
                         onClick={onClose}
                         disabled={loading}
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition shrink-0 cursor-pointer font-bold text-sm"
+                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition shrink-0 cursor-pointer"
                         title="Đóng"
                     >
                         <X className="w-4 h-4" />
@@ -150,11 +150,11 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
 
                 {/* Form Wrapper */}
                 <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
-                    {/* 2. Scrollable Body */}
-                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5 text-xs">
+                    {/* 2. Body (gọn trong 1 khung hình trên laptop, dự phòng overflow-y-auto cho màn rất nhỏ) */}
+                    <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-4 text-xs">
                         {/* Thông báo lỗi nếu có */}
                         {error && (
-                            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2.5 font-medium">
+                            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2 font-medium">
                                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
                                 <span>{error}</span>
                             </div>
@@ -174,7 +174,7 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
                                             key={item.key}
                                             type="button"
                                             onClick={() => setShiftType(item.key)}
-                                            className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 cursor-pointer ${
+                                            className={`p-2.5 sm:p-3 rounded-xl border text-left transition flex items-center gap-3 cursor-pointer ${
                                                 isSelected
                                                     ? 'border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-500/20'
                                                     : 'border-slate-200 hover:border-slate-300 bg-white'
@@ -187,7 +187,7 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
                                                 <div className="text-xs font-bold text-slate-800 leading-tight">
                                                     {item.name}
                                                 </div>
-                                                <div className="text-[10px] text-slate-400 mt-0.5 font-medium">
+                                                <div className="text-[10.5px] text-slate-400 mt-0.5 font-medium tabular-nums">
                                                     {item.time}
                                                 </div>
                                             </div>
@@ -197,10 +197,10 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
                             </div>
                         </div>
 
-                        {/* 2. Tiền mặt ban đầu trong két (Tiền thối) */}
+                        {/* 2. Tiền mặt ban đầu trong két (Quỹ tiền lẻ) */}
                         <div>
                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                                2. Tiền Mặt Bàn Giao Đầu Ca (Tiền Thối)
+                                2. Tiền Mặt Bàn Giao Đầu Ca (Quỹ Tiền Lẻ)
                             </label>
                             <div className="relative">
                                 <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -211,67 +211,67 @@ export default function OpenShiftModal({ isOpen, onClose, onShiftOpened }) {
                                     value={openingCash ? Number(openingCash).toLocaleString('vi-VN') : ''}
                                     onChange={handleOpeningCashChange}
                                     placeholder="0"
-                                    className="w-full pl-11 pr-14 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-base font-black text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition"
+                                    className="w-full pl-11 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-base font-black text-slate-900 tabular-nums focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition"
                                 />
                                 <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-xs font-bold text-slate-400">
-                                    VNĐ
+                                    đ
                                 </div>
                             </div>
 
-                            {/* Chọn nhanh số tiền */}
-                            <div className="flex items-center gap-2 mt-2 flex-wrap">
-                                <span className="text-[11px] text-slate-400 font-medium">Chọn nhanh:</span>
-                                {QUICK_AMOUNTS.map((amt) => (
-                                    <button
-                                        key={amt}
-                                        type="button"
-                                        onClick={() => setOpeningCash(String(amt))}
-                                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-xl border transition cursor-pointer ${
-                                            Number(openingCash) === amt
-                                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
-                                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 border-slate-200'
-                                        }`}
-                                    >
-                                        {formatCurrency(amt)}
-                                    </button>
-                                ))}
+                            {/* Chọn nhanh số tiền: xếp gọn 4 mức trên đúng 1 hàng ngang */}
+                            <div className="mt-2.5">
+                                <span className="text-[11px] text-slate-500 font-medium block mb-1.5">Chọn nhanh:</span>
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    {QUICK_AMOUNTS.map((amt) => (
+                                        <button
+                                            key={amt}
+                                            type="button"
+                                            onClick={() => setOpeningCash(String(amt))}
+                                            className={`text-xs font-semibold px-2 py-1.5 rounded-xl border transition cursor-pointer whitespace-nowrap tabular-nums text-center ${
+                                                Number(openingCash) === amt
+                                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                                    : 'bg-slate-50 text-slate-700 hover:bg-slate-100 border-slate-200'
+                                            }`}
+                                        >
+                                            {formatCurrency(amt)}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
-                            <p className="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                                * Tiền lẻ dự trữ trong két sắt để thối lại cho khách khi thanh toán tiền mặt.
+                            <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
+                                * Quỹ tiền lẻ dự trữ trong két sắt để thối lại cho khách khi thanh toán tiền mặt.
                             </p>
                         </div>
 
                         {/* 3. Ghi chú tiếp nhận ca */}
                         <div>
-                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                                 3. Ghi Chú Tiếp Nhận Ca (Tùy chọn)
                             </label>
-                            <div className="relative">
-                                <textarea
-                                    value={notes}
-                                    onChange={(e) => setNotes(e.target.value)}
-                                    rows={2}
-                                    placeholder="VD: Nhận đủ tiền thối từ két sắt, máy POS hoạt động bình thường, 1 biên lai hoàn cọc đang giữ..."
-                                    className="w-full p-3 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 transition resize-none"
-                                />
-                            </div>
+                            <textarea
+                                value={notes}
+                                onChange={(e) => setNotes(e.target.value)}
+                                rows={2}
+                                placeholder="VD: Nhận đủ quỹ tiền lẻ từ két sắt, máy POS hoạt động bình thường..."
+                                className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition resize-none"
+                            />
                         </div>
                     </div>
 
                     {/* 3. Sticky Bottom Action Bar */}
-                    <div className="p-4 sm:px-6 sm:py-3.5 bg-slate-50/90 border-t border-slate-100 backdrop-blur flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
+                    <div className="px-5 sm:px-6 py-3.5 bg-slate-50/90 border-t border-slate-200 backdrop-blur flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
                         <button
                             type="button"
                             onClick={onClose}
                             disabled={loading}
-                            className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold transition text-center cursor-pointer"
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-xs font-semibold transition text-center cursor-pointer"
                         >
                             Hủy bỏ
                         </button>
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-xs shadow-emerald-600/30 transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-95"
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold shadow-sm shadow-emerald-600/20 transition flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer active:scale-95"
                         >
                             {loading ? (
                                 <>

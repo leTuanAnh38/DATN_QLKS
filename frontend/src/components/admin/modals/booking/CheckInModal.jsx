@@ -30,16 +30,47 @@ import {
     UtensilsCrossed,
     Bed,
     ChevronDown,
-    Moon
+    Moon,
+    Check,
+    Copy
 } from 'lucide-react';
 import { bookingService } from '../../../../services/bookingService';
 import { paymentService } from '../../../../services/paymentService';
 import api from '../../../../services/api';
+import { POPULAR_BANKS } from '../../../../utils/constants';
 
-// Helper format tiền tệ VNĐ
+// Ánh xạ mã BIN NAPAS sang tên ngân hàng đầy đủ (đồng bộ với CheckOutModal)
+const BANK_BIN_LABELS = {
+    '970422': 'MB Bank (Ngân hàng Quân đội)',
+    '970436': 'Vietcombank',
+    '970415': 'VietinBank',
+    '970418': 'BIDV',
+    '970407': 'Techcombank',
+    '970423': 'TPBank',
+    '970416': 'ACB',
+    '970432': 'VPBank',
+    '970403': 'Sacombank',
+    '970405': 'Agribank',
+    '970443': 'SHB',
+    '970437': 'HDBank',
+    '970426': 'MSB',
+    '970448': 'OCB',
+    '970441': 'VIB'
+};
+
+const getBankNameFromBin = (bin) => {
+    if (!bin) return '—';
+    const key = String(bin).trim();
+    if (BANK_BIN_LABELS[key]) return BANK_BIN_LABELS[key];
+    const matched = POPULAR_BANKS.find((b) => String(b.bin) === key);
+    if (matched) return matched.shortName || matched.fullName || key;
+    return key;
+};
+
+// Helper format tiền tệ thống nhất đơn vị "đ" có khoảng trắng
 const formatCurrency = (amount) => {
     const num = Number(amount) || 0;
-    return `${num.toLocaleString('vi-VN')}đ`;
+    return `${num.toLocaleString('vi-VN')} đ`;
 };
 
 // Helper format ngày hiển thị (VD: 14/10/2026)
@@ -168,6 +199,18 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
         account_no: '0344997778',
         account_name: 'KHACH SAN TA DA NANG'
     });
+    const [copiedAccountNo, setCopiedAccountNo] = useState(false);
+
+    const handleCopyAccountNo = async () => {
+        if (!bankConfig.account_no) return;
+        try {
+            await navigator.clipboard.writeText(bankConfig.account_no);
+            setCopiedAccountNo(true);
+            setTimeout(() => setCopiedAccountNo(false), 2000);
+        } catch {
+            // Ignore clipboard errors in restricted contexts
+        }
+    };
 
     // Tự động tải cấu hình tài khoản thụ hưởng & Cài đặt hệ thống từ Backend
     useEffect(() => {
@@ -880,28 +923,28 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
     if (!isOpen || !booking) return null;
 
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl border border-slate-200/90 max-w-4xl w-full shadow-2xl text-left max-h-[88vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 animate-in fade-in duration-200">
+            <div className="bg-white rounded-2xl border border-slate-200/90 w-[1160px] max-w-[95vw] shadow-2xl text-left max-h-[90vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
                 {/* ========================================================================= */}
                 {/* 1. FIXED HEADER                                                           */}
                 {/* ========================================================================= */}
-                <div className="p-4 sm:px-6 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0 bg-white">
-                    <div className="flex items-center gap-3">
+                <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/90 flex items-center justify-between gap-4 shrink-0 bg-white">
+                    <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100">
                             <KeyRound className="w-5 h-5" />
                         </div>
-                        <div>
-                            <div className="flex items-center gap-2">
-                                <span className="font-mono text-xs font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-xs font-black text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-200 whitespace-nowrap">
                                     #{booking.booking_code}
                                 </span>
                                 <span className="text-xs text-slate-300">•</span>
-                                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 uppercase">
+                                <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold border border-blue-200 uppercase whitespace-nowrap">
                                     {booking.status_display || 'Chờ nhận phòng'}
                                 </span>
                             </div>
-                            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 tracking-tight">
-                                Thủ Tục Check-in & Khai Báo Lưu Trú
+                            <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tracking-tight truncate">
+                                Thủ Tục Check-in &amp; Khai Báo Lưu Trú
                             </h3>
                         </div>
                     </div>
@@ -910,178 +953,22 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                         type="button"
                         disabled={isSubmitting || isProcessingPayment}
                         onClick={onClose}
-                        className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition flex items-center justify-center cursor-pointer disabled:opacity-50"
-                        title="Đóng modal"
+                        className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 transition flex items-center justify-center cursor-pointer disabled:opacity-50 shrink-0"
+                        title="Đóng cửa sổ"
                     >
                         <X className="w-5 h-5" />
                     </button>
                 </div>
 
                 {/* ========================================================================= */}
-                {/* 2. SCROLLABLE BODY CONTENT                                                */}
+                {/* 2. BỐ CỤC 2 CỘT ĐỒNG BỘ VỚI MODAL CHECK-OUT                               */}
                 {/* ========================================================================= */}
-                <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-4 text-xs">
-                    {/* TÓM TẮT TÀI CHÍNH (FOLIO BALANCE SUMMARY) */}
-                    <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 shadow-2xs space-y-3">
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
-                                <CreditCard className="w-4 h-4 text-slate-500" />
-                                <span>Tóm tắt tài chính trước nhận phòng (Folio Balance)</span>
-                            </div>
-                            <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                                    isGroupRoom
-                                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                                        : isFullyPaid
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                                }`}
-                            >
-                                {isGroupRoom ? (
-                                    <span className="flex items-center gap-1">
-                                        <Building2 className="w-3 h-3" />
-                                        <span>Gộp đoàn #{booking.group_booking_code || ''}</span>
-                                    </span>
-                                ) : isFullyPaid ? (
-                                    <span className="flex items-center gap-1">
-                                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                        <span>Đã thanh toán 100%</span>
-                                    </span>
-                                ) : (
-                                    <span>Chưa thanh toán đủ</span>
-                                )}
-                            </span>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {/* Tiền phòng / Tổng chi phí */}
-                            <div className="p-3 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
-                                <span className="text-[10px] text-slate-400 block font-medium">
-                                    {preOrderedServicesTotal > 0
-                                        ? `Tổng chi phí (${booking.nights || 1} đêm):`
-                                        : `Tiền phòng (${booking.nights || 1} đêm):`}
-                                </span>
-                                <strong className="text-sm font-bold text-slate-900 block mt-0.5 font-mono">
-                                    {formatCurrency(totalExpectedCharges)}
-                                </strong>
-                                {preOrderedServicesTotal > 0 && (
-                                    <span className="text-[10px] text-indigo-600 font-semibold block mt-0.5">
-                                        (Gồm {formatCurrency(effectiveRoomCharge)} phòng + {formatCurrency(preOrderedServicesTotal)} DV)
-                                    </span>
-                                )}
-                                {isEarlyCheckIn && applyEarlyCharge && (
-                                    <span className="text-[10px] text-emerald-600 font-semibold block mt-0.5">
-                                        (Đã gồm +{formatCurrency(estimatedEarlyCharge)} ở sớm)
-                                    </span>
-                                )}
-                                {sameDayEarlySurcharge > 0 && (
-                                    <span className="text-[10px] text-amber-700 font-semibold block mt-0.5">
-                                        (Đã gồm +{formatCurrency(sameDayEarlySurcharge)} nhận sớm hôm nay)
-                                    </span>
-                                )}
-                            </div>
-
-                            {/* Đã thanh toán / Hình thức */}
-                            {isGroupRoom ? (
-                                <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-200 shadow-2xs">
-                                    <span className="text-[10px] text-indigo-600 block font-medium">Hình thức quyết toán:</span>
-                                    <strong
-                                        className="text-xs font-bold text-indigo-800 block mt-0.5 truncate flex items-center gap-1"
-                                        title={`Hóa đơn đoàn #${booking.group_booking_code || ''}`}
-                                    >
-                                        <Building2 className="w-3.5 h-3.5" />
-                                        <span>HĐ đoàn #{booking.group_booking_code || ''}</span>
-                                    </strong>
-                                    <span className="text-[10px] text-emerald-600 font-bold block mt-0.5">
-                                        {booking.group_deposit_status ||
-                                            (booking.is_group_fully_paid ||
-                                            (booking.is_group_deposit_paid &&
-                                                Number(booking.group_deposit_amount || 0) >=
-                                                    Number(booking.group_total_amount || 0))
-                                                ? 'Đã thanh toán 100% đoàn'
-                                                : booking.is_group_deposit_paid
-                                                ? 'Đã cọc 50% đoàn'
-                                                : 'Chờ cọc đoàn')}
-                                    </span>
-                                </div>
-                            ) : (
-                                <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200 shadow-2xs">
-                                    <span className="text-[10px] text-emerald-600 block font-medium">Đã thanh toán trước:</span>
-                                    <strong className="text-sm font-bold text-emerald-700 block mt-0.5 font-mono">
-                                        {formatCurrency(paidAmount)}
-                                    </strong>
-                                    {paidAmount > totalExpectedCharges && (
-                                        <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5">
-                                            (Đã thanh toán dư +{formatCurrency(paidAmount - totalExpectedCharges)})
-                                        </span>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Còn thiếu / Remaining Balance */}
-                            <div
-                                className={`p-3 rounded-xl border shadow-2xs ${
-                                    isGroupRoom
-                                        ? 'bg-emerald-50/50 border-emerald-200'
-                                        : isFullyPaid
-                                        ? 'bg-slate-50 border-slate-200'
-                                        : 'bg-rose-50 border-rose-200'
-                                }`}
-                            >
-                                <span
-                                    className={`text-[10px] block font-medium ${
-                                        isGroupRoom
-                                            ? 'text-emerald-700'
-                                            : isFullyPaid
-                                            ? 'text-slate-500'
-                                            : 'text-rose-600'
-                                    }`}
-                                >
-                                    {isGroupRoom ? 'Cần thu khách lẻ:' : 'Còn thiếu (Cần thu):'}
-                                </span>
-                                <strong
-                                    className={`text-base font-black block mt-0.5 font-mono ${
-                                        isGroupRoom
-                                            ? 'text-emerald-700'
-                                            : isFullyPaid
-                                            ? 'text-emerald-700'
-                                            : 'text-rose-600'
-                                    }`}
-                                >
-                                    {isGroupRoom
-                                        ? '0đ (HĐ Đoàn)'
-                                        : isFullyPaid
-                                        ? '0đ (Đã đủ)'
-                                        : formatCurrency(effectiveRemainingBalance)}
-                                </strong>
-                            </div>
-                        </div>
-
-                        {/* Thông báo thông minh theo trường hợp */}
-                        {isGroupRoom ? (
-                            <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-900 text-xs flex items-start gap-2">
-                                <Building2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
-                                <div className="leading-relaxed">
-                                    <strong>Chính sách Master-Billing (Đoàn {booking.group_booking_name ? `"${booking.group_booking_name}"` : 'Doanh nghiệp'}):</strong> Chi phí tiền phòng được quyết toán trên Hóa đơn tổng của Doanh nghiệp. Lễ tân gán phòng, tiếp nhận CCCD khách lưu trú và bàn giao chìa khóa mà <strong>không thu tiền phòng của khách</strong>.
-                                </div>
-                            </div>
-                        ) : isFullyPaid ? (
-                            <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs flex items-start gap-2">
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                                <div className="leading-relaxed">
-                                    <strong>Trường hợp Pre-paid:</strong> Khách đã thanh toán 100% online trước đó. Lễ tân chỉ cần gán phòng và bàn giao thẻ từ cho khách.
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-900 text-xs flex items-start gap-2">
-                                <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                                <div className="leading-relaxed">
-                                    <strong>Trường hợp Post-paid:</strong> Khách còn nợ <strong>{formatCurrency(effectiveRemainingBalance)}</strong>. Bạn có thể thu ngay qua Tiền mặt / VietQR / Quẹt thẻ POS hoặc chọn <em>"Cho nợ & Check-in"</em> để thu khi Check-out.
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
+                <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 sm:p-5 text-xs">
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:h-full">
+                        {/* ================================================================= */}
+                        {/* CỘT TRÁI (7/12): PHÒNG, KHÁCH LƯU TRÚ & GHI CHÚ LỄ TÂN            */}
+                        {/* ================================================================= */}
+                        <div className="lg:col-span-7 lg:overflow-y-auto lg:pr-1.5 space-y-4">
                     {/* CẢNH BÁO QUÁ HẠN LƯU TRÚ / NHẬN PHÒNG SỚM / NHẬN PHÒNG TRỄ */}
                     {isExpiredCheckIn && (
                         <div className="p-3.5 rounded-xl border-2 border-rose-300 bg-rose-50/50 text-rose-800 space-y-1.5 animate-in fade-in">
@@ -1097,12 +984,12 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
 
                     {isEarlyCheckIn && (
                         <div className="p-3.5 rounded-xl border border-emerald-300 bg-emerald-50/40 space-y-2.5 animate-in fade-in">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <h4 className="font-bold text-emerald-950 text-xs uppercase flex items-center gap-1.5">
-                                    <Zap className="w-4 h-4 text-emerald-600" />
+                                    <Zap className="w-4 h-4 text-emerald-600 shrink-0" />
                                     <span>Khách đến sớm hơn dự kiến: {earlyDaysCount} ngày</span>
                                 </h4>
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300">
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold border border-emerald-300 whitespace-nowrap">
                                     Lịch cũ: {formatDateDisplay(booking.check_in_date)}
                                 </span>
                             </div>
@@ -1121,7 +1008,7 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                     />
                                     <span className="text-[11px]">
                                         Tự động tính thêm tiền phòng cho {earlyDaysCount} đêm ở sớm (
-                                        <strong className="text-emerald-700 font-mono">+{formatCurrency(estimatedEarlyCharge)}</strong>)
+                                        <strong className="text-emerald-700 tabular-nums whitespace-nowrap">+{formatCurrency(estimatedEarlyCharge)}</strong>)
                                     </span>
                                 </label>
 
@@ -1140,44 +1027,14 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                         </div>
                     )}
 
-                    {sameDayEarlyCheckInInfo && (
-                        <div className="p-3.5 rounded-xl bg-white border border-slate-200 shadow-2xs">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div className="space-y-1">
-                                    <div className="flex items-center gap-2 font-bold text-xs text-slate-900">
-                                        <Clock className="w-4 h-4 text-amber-600" />
-                                        <span>Nhận phòng sớm trong ngày (Early Check-in) lúc {sameDayEarlyCheckInInfo.currentTime}</span>
-                                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                                            {sameDayEarlyCheckInInfo.rule}
-                                        </span>
-                                    </div>
-                                    <p className="text-[11px] text-slate-600 leading-relaxed">
-                                        Giờ nhận phòng chuẩn: <strong>{hotelSettings.check_in_time || '14:00'}</strong>. Phụ thu <strong>+{sameDayEarlyCheckInInfo.percent}%</strong> tiền phòng (~<strong className="text-slate-900 font-mono">{formatCurrency(sameDayEarlyCheckInInfo.amount)}</strong>).
-                                    </p>
-                                </div>
-                                <label className="flex items-center gap-2 cursor-pointer select-none bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs self-start sm:self-auto shrink-0 transition">
-                                    <input
-                                        type="checkbox"
-                                        checked={applySameDayEarlyCharge}
-                                        onChange={(e) => setApplySameDayEarlyCharge(e.target.checked)}
-                                        className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
-                                    />
-                                    <span className="text-xs font-bold text-slate-800">
-                                        {applySameDayEarlyCharge ? 'Áp dụng phụ thu' : 'Miễn phụ thu (Waive)'}
-                                    </span>
-                                </label>
-                            </div>
-                        </div>
-                    )}
-
                     {isLateCheckIn && (
                         <div className="p-3.5 rounded-xl border border-amber-300 bg-amber-50/40 space-y-2.5 animate-in fade-in">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <h4 className="font-bold text-amber-950 text-xs uppercase flex items-center gap-1.5">
-                                    <Clock className="w-4 h-4 text-amber-600" />
+                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
                                     <span>Khách đến trễ: {lateDaysCount} ngày</span>
                                 </h4>
-                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300 whitespace-nowrap">
                                     Lịch cũ: {formatDateDisplay(booking.check_in_date)}
                                 </span>
                             </div>
@@ -1620,10 +1477,10 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                         )}
                                     </div>
 
-                                    <div className="grid grid-cols-1 sm:grid-cols-6 gap-2 text-[11px]">
-                                        {/* Họ và tên */}
-                                        <div className="sm:col-span-2 space-y-0.5">
-                                            <label className="text-[10px] font-semibold text-slate-600">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-[11px]">
+                                        {/* Hàng 1: Họ và tên */}
+                                        <div className="space-y-1">
+                                            <label className="text-[10.5px] font-semibold text-slate-600 block">
                                                 Họ và tên <span className="text-rose-500">*</span>
                                             </label>
                                             <input
@@ -1632,20 +1489,20 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                                 value={guest.full_name}
                                                 onChange={(e) => handleGuestChange(idx, 'full_name', e.target.value)}
                                                 disabled={isSubmitting || isProcessingPayment}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                                             />
                                         </div>
 
-                                        {/* Loại giấy tờ */}
-                                        <div className="space-y-0.5">
-                                            <label className="text-[10px] font-semibold text-slate-600">
+                                        {/* Hàng 1: Loại giấy tờ */}
+                                        <div className="space-y-1">
+                                            <label className="text-[10.5px] font-semibold text-slate-600 block">
                                                 Loại giấy tờ
                                             </label>
                                             <select
                                                 value={guest.id_type}
                                                 onChange={(e) => handleGuestChange(idx, 'id_type', e.target.value)}
                                                 disabled={isSubmitting || isProcessingPayment}
-                                                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+                                                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 cursor-pointer"
                                             >
                                                 <option value="CCCD">CCCD / CMND</option>
                                                 <option value="PASSPORT">Hộ chiếu</option>
@@ -1653,9 +1510,9 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                             </select>
                                         </div>
 
-                                        {/* Số giấy tờ */}
-                                        <div className="sm:col-span-2 space-y-0.5">
-                                            <label className="text-[10px] font-semibold text-slate-600">
+                                        {/* Hàng 1: Số CCCD / Hộ chiếu */}
+                                        <div className="space-y-1">
+                                            <label className="text-[10.5px] font-semibold text-slate-600 block">
                                                 Số CCCD / Hộ chiếu {guest.id_type !== 'OTHER' && <span className="text-rose-500">*</span>}
                                             </label>
                                             <input
@@ -1664,20 +1521,20 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                                 value={guest.id_number}
                                                 onChange={(e) => handleGuestChange(idx, 'id_number', e.target.value)}
                                                 disabled={isSubmitting || isProcessingPayment}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 font-mono"
+                                                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 font-mono"
                                             />
                                         </div>
 
-                                        {/* Giới tính */}
-                                        <div className="space-y-0.5">
-                                            <label className="text-[10px] font-semibold text-slate-600">
+                                        {/* Hàng 2: Giới tính */}
+                                        <div className="space-y-1">
+                                            <label className="text-[10.5px] font-semibold text-slate-600 block">
                                                 Giới tính
                                             </label>
                                             <select
                                                 value={guest.gender || 'Nam'}
                                                 onChange={(e) => handleGuestChange(idx, 'gender', e.target.value)}
                                                 disabled={isSubmitting || isProcessingPayment}
-                                                className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+                                                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 cursor-pointer"
                                             >
                                                 <option value="Nam">Nam</option>
                                                 <option value="Nữ">Nữ</option>
@@ -1685,9 +1542,9 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                             </select>
                                         </div>
 
-                                        {/* Ngày sinh */}
-                                        <div className="sm:col-span-2 space-y-0.5">
-                                            <label className="text-[10px] font-semibold text-slate-600">
+                                        {/* Hàng 2: Ngày sinh */}
+                                        <div className="space-y-1">
+                                            <label className="text-[10.5px] font-semibold text-slate-600 block">
                                                 Ngày sinh
                                             </label>
                                             <input
@@ -1695,13 +1552,13 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                                 value={guest.date_of_birth || ''}
                                                 onChange={(e) => handleGuestChange(idx, 'date_of_birth', e.target.value)}
                                                 disabled={isSubmitting || isProcessingPayment}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+                                                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 cursor-pointer"
                                             />
                                         </div>
 
-                                        {/* Quốc tịch */}
-                                        <div className="sm:col-span-2 space-y-0.5">
-                                            <label className="text-[10px] font-semibold text-slate-600">
+                                        {/* Hàng 2: Quốc tịch */}
+                                        <div className="space-y-1">
+                                            <label className="text-[10.5px] font-semibold text-slate-600 block">
                                                 Quốc tịch
                                             </label>
                                             <input
@@ -1710,7 +1567,7 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                                 value={guest.nationality || 'Việt Nam'}
                                                 onChange={(e) => handleGuestChange(idx, 'nationality', e.target.value)}
                                                 disabled={isSubmitting || isProcessingPayment}
-                                                className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                                                className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500"
                                             />
                                         </div>
                                     </div>
@@ -1719,141 +1576,14 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                         </div>
                     </div>
 
-                    {/* FORM THU TIỀN NHANH */}
-                    {showPaymentForm && !isFullyPaid && (
-                        <div className="p-4 rounded-xl border border-amber-300 bg-amber-50/40 space-y-3.5 animate-in fade-in duration-200">
-                            <div className="flex items-center justify-between">
-                                <h4 className="font-bold text-slate-900 text-xs uppercase flex items-center gap-1.5">
-                                    <Banknote className="w-4 h-4 text-amber-600" />
-                                    <span>Thu nốt phần tiền phòng còn thiếu:</span>
-                                    <span className="text-rose-600 text-sm font-extrabold font-mono">
-                                        {formatCurrency(effectiveRemainingBalance)}
-                                    </span>
-                                </h4>
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPaymentForm(false)}
-                                    className="text-[11px] text-slate-500 hover:text-slate-800 font-semibold underline cursor-pointer"
-                                >
-                                    Đóng form thu tiền
-                                </button>
-                            </div>
-
-                            {/* CHỌN HÌNH THỨC THU TIỀN */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setPaymentMethod('cash')}
-                                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                                        paymentMethod === 'cash'
-                                            ? 'bg-amber-100/70 border-amber-500 ring-2 ring-amber-500/20 text-slate-900 shadow-2xs'
-                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                >
-                                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-                                        <Banknote className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <div className="font-bold text-xs">Tiền mặt tại quầy</div>
-                                        <div className="text-[10px] text-slate-500">Lễ tân thu trực tiếp</div>
-                                    </div>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setPaymentMethod('transfer')}
-                                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                                        paymentMethod === 'transfer'
-                                            ? 'bg-blue-100/70 border-blue-500 ring-2 ring-blue-500/20 text-slate-900 shadow-2xs'
-                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                >
-                                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200">
-                                        <QrCode className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <div className="font-bold text-xs">Chuyển khoản VietQR</div>
-                                        <div className="text-[10px] text-slate-500">Quét mã chuyển nhanh</div>
-                                    </div>
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => setPaymentMethod('credit_card')}
-                                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center gap-2.5 ${
-                                        paymentMethod === 'credit_card'
-                                            ? 'bg-purple-100/70 border-purple-500 ring-2 ring-purple-500/20 text-slate-900 shadow-2xs'
-                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                >
-                                    <div className="w-8 h-8 rounded-lg bg-purple-50 text-purple-700 flex items-center justify-center shrink-0 border border-purple-200">
-                                        <CreditCard className="w-4 h-4" />
-                                    </div>
-                                    <div>
-                                        <div className="font-bold text-xs">Quẹt thẻ POS</div>
-                                        <div className="text-[10px] text-slate-500">Visa / Master / ATM</div>
-                                    </div>
-                                </button>
-                            </div>
-
-                            {/* KHU VỰC HIỂN THỊ POS */}
-                            {paymentMethod === 'credit_card' && (
-                                <div className="p-3 bg-white rounded-xl border border-purple-200 flex items-center gap-3 text-xs text-purple-950">
-                                    <div className="w-9 h-9 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center shrink-0 text-purple-600">
-                                        <CreditCard className="w-4 h-4" />
-                                    </div>
-                                    <div className="space-y-0.5">
-                                        <div className="font-bold">Quẹt thẻ qua máy POS tại quầy lễ tân</div>
-                                        <div className="text-[11px] text-purple-800/80">
-                                            Số tiền cần quẹt: <strong className="text-rose-600 font-mono">{formatCurrency(effectiveRemainingBalance)}</strong>. Hãy giữ liên hóa đơn POS trước khi bấm xác nhận.
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* KHU VỰC HIỂN THỊ VIETQR */}
-                            {paymentMethod === 'transfer' && (
-                                <div className="p-3 bg-white rounded-xl border border-blue-200 flex flex-col sm:flex-row items-center gap-4">
-                                    <div className="w-32 h-32 p-1.5 bg-white border-2 border-dashed border-blue-400 rounded-xl shrink-0 aspect-square flex items-center justify-center">
-                                        {qrUrl ? (
-                                            <img
-                                                src={qrUrl}
-                                                alt="Mã VietQR thu tiền Check-in"
-                                                className="w-full h-full object-contain"
-                                            />
-                                        ) : (
-                                            <span className="text-[10px] text-slate-400">Đang tạo mã QR...</span>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-1 text-[11px] text-slate-700 flex-1">
-                                        <div>Ngân hàng: <strong>{bankConfig.bank_bin}</strong></div>
-                                        <div>Số tài khoản: <strong className="font-mono text-xs">{bankConfig.account_no}</strong></div>
-                                        <div>Chủ tài khoản: <strong>{bankConfig.account_name}</strong></div>
-                                        <div>
-                                            Số tiền cần quét:{' '}
-                                            <strong className="text-rose-600 font-bold text-sm font-mono">
-                                                {formatCurrency(effectiveRemainingBalance)}
-                                            </strong>
-                                        </div>
-                                        <div className="text-[10px] text-blue-700 bg-blue-50 p-1.5 rounded-lg border border-blue-200 font-mono">
-                                            Nội dung: <strong>Thanh toan checkin {booking.booking_code}</strong>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            <p className="text-[10px] text-slate-500 italic">
-                                * Lễ tân vui lòng nhận tiền mặt, quẹt thẻ POS hoặc đợi khách quét mã VietQR thành công, sau đó bấm nút <strong>"Xác nhận Đã thu & Check-in"</strong> để hoàn tất.
-                            </p>
-                        </div>
-                    )}
-
-                    {/* GHI CHÚ BÀN GIAO CHECK-IN */}
-                    <div className="space-y-1">
-                        <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
-                            <MessageSquare className="w-3 h-3 text-slate-500" />
-                            <span>Ghi chú nhận phòng (Lễ tân):</span>
+                    {/* GHI CHÚ BÀN GIAO CHECK-IN (CUỐI CỘT TRÁI) */}
+                    <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+                            <span className="inline-flex items-center gap-1.5">
+                                <MessageSquare className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                                <span>Ghi chú nhận phòng (Lễ tân)</span>
+                            </span>
+                            <span className="text-[10px] text-slate-400 font-normal normal-case">Không bắt buộc</span>
                         </label>
                         <input
                             type="text"
@@ -1861,33 +1591,409 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                             value={checkInNote}
                             onChange={(e) => setCheckInNote(e.target.value)}
                             disabled={isSubmitting || isProcessingPayment}
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
+                            className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
                         />
+                    </div>
+                        </div>
+
+                        {/* ================================================================= */}
+                        {/* CỘT PHẢI (5/12): TÓM TẮT TÀI CHÍNH, PHỤ THU & THANH TOÁN          */}
+                        {/* ================================================================= */}
+                        <div className="lg:col-span-5 lg:overflow-y-auto lg:pl-1 space-y-4">
+                            {/* 1. THẺ TÓM TẮT TÀI CHÍNH NHẬN PHÒNG */}
+                            <div className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 shadow-2xs space-y-3">
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/60">
+                                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5 min-w-0">
+                                        <CreditCard className="w-4 h-4 text-slate-500 shrink-0" />
+                                        <span className="truncate">Tóm tắt tài chính nhận phòng</span>
+                                    </div>
+                                    <span
+                                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap shrink-0 ${
+                                            isGroupRoom
+                                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                                : isFullyPaid
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                        }`}
+                                    >
+                                        {isGroupRoom ? (
+                                            <span className="flex items-center gap-1">
+                                                <Building2 className="w-3 h-3" />
+                                                <span>Gộp đoàn #{booking.group_booking_code || ''}</span>
+                                            </span>
+                                        ) : isFullyPaid ? (
+                                            <span className="flex items-center gap-1">
+                                                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                                <span>Đã thanh toán 100%</span>
+                                            </span>
+                                        ) : (
+                                            <span>Chưa thanh toán đủ</span>
+                                        )}
+                                    </span>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    {/* Tiền phòng / Tổng chi phí */}
+                                    <div className="p-2.5 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
+                                        <span className="text-[10px] text-slate-400 block font-medium">
+                                            {preOrderedServicesTotal > 0
+                                                ? `Tổng chi phí (${booking.nights || 1} đêm)`
+                                                : `Tiền phòng (${booking.nights || 1} đêm)`}
+                                        </span>
+                                        <strong className="text-[13px] font-bold text-slate-900 block mt-0.5 tabular-nums whitespace-nowrap">
+                                            {formatCurrency(totalExpectedCharges)}
+                                        </strong>
+                                        {preOrderedServicesTotal > 0 && (
+                                            <span className="text-[10px] text-indigo-600 font-semibold block mt-0.5 tabular-nums">
+                                                Phòng {formatCurrency(effectiveRoomCharge)} + DV {formatCurrency(preOrderedServicesTotal)}
+                                            </span>
+                                        )}
+                                        {isEarlyCheckIn && applyEarlyCharge && (
+                                            <span className="text-[10px] text-emerald-600 font-semibold block mt-0.5 tabular-nums">
+                                                Gồm +{formatCurrency(estimatedEarlyCharge)} ở sớm
+                                            </span>
+                                        )}
+                                        {sameDayEarlySurcharge > 0 && (
+                                            <span className="text-[10px] text-amber-700 font-semibold block mt-0.5 tabular-nums">
+                                                Gồm +{formatCurrency(sameDayEarlySurcharge)} nhận sớm
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* Đã thanh toán trước / Hình thức */}
+                                    {isGroupRoom ? (
+                                        <div className="p-2.5 bg-indigo-50/60 rounded-xl border border-indigo-200 shadow-2xs">
+                                            <span className="text-[10px] text-indigo-600 block font-medium">Quyết toán</span>
+                                            <strong
+                                                className="text-xs font-bold text-indigo-800 mt-0.5 truncate flex items-center gap-1"
+                                                title={`Hóa đơn đoàn #${booking.group_booking_code || ''}`}
+                                            >
+                                                <Building2 className="w-3.5 h-3.5 shrink-0" />
+                                                <span className="truncate">HĐ #{booking.group_booking_code || ''}</span>
+                                            </strong>
+                                            <span className="text-[10px] text-emerald-600 font-bold block mt-0.5">
+                                                {booking.group_deposit_status ||
+                                                    (booking.is_group_fully_paid ||
+                                                    (booking.is_group_deposit_paid &&
+                                                        Number(booking.group_deposit_amount || 0) >=
+                                                            Number(booking.group_total_amount || 0))
+                                                        ? 'Đã thanh toán 100% đoàn'
+                                                        : booking.is_group_deposit_paid
+                                                        ? 'Đã cọc 50% đoàn'
+                                                        : 'Chờ cọc đoàn')}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="p-2.5 bg-emerald-50/60 rounded-xl border border-emerald-200 shadow-2xs">
+                                            <span className="text-[10px] text-emerald-600 block font-medium">Đã thanh toán trước</span>
+                                            <strong className="text-[13px] font-bold text-emerald-700 block mt-0.5 tabular-nums whitespace-nowrap">
+                                                {formatCurrency(paidAmount)}
+                                            </strong>
+                                            {paidAmount > totalExpectedCharges && (
+                                                <span className="text-[10px] text-emerald-700 font-semibold block mt-0.5 tabular-nums">
+                                                    Dư +{formatCurrency(paidAmount - totalExpectedCharges)}
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Còn cần thu */}
+                                    <div
+                                        className={`p-2.5 rounded-xl border shadow-2xs ${
+                                            isGroupRoom
+                                                ? 'bg-emerald-50/50 border-emerald-200'
+                                                : isFullyPaid
+                                                ? 'bg-white border-slate-200'
+                                                : 'bg-rose-50 border-rose-200'
+                                        }`}
+                                    >
+                                        <span
+                                            className={`text-[10px] block font-medium ${
+                                                isGroupRoom
+                                                    ? 'text-emerald-700'
+                                                    : isFullyPaid
+                                                    ? 'text-slate-500'
+                                                    : 'text-rose-600'
+                                            }`}
+                                        >
+                                            {isGroupRoom ? 'Thu khách lẻ' : 'Còn cần thu'}
+                                        </span>
+                                        <strong
+                                            className={`text-sm font-black block mt-0.5 tabular-nums whitespace-nowrap ${
+                                                isGroupRoom
+                                                    ? 'text-emerald-700'
+                                                    : isFullyPaid
+                                                    ? 'text-emerald-700'
+                                                    : 'text-rose-600'
+                                            }`}
+                                        >
+                                            {isGroupRoom
+                                                ? '0 đ'
+                                                : isFullyPaid
+                                                ? '0 đ'
+                                                : formatCurrency(effectiveRemainingBalance)}
+                                        </strong>
+                                        {(isGroupRoom || isFullyPaid) && (
+                                            <span className="text-[10px] font-semibold text-emerald-600 block mt-0.5">
+                                                {isGroupRoom ? 'HĐ đoàn bảo lãnh' : 'Đã đủ 100%'}
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Ghi chú trạng thái thanh toán */}
+                                {isGroupRoom ? (
+                                    <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-900 text-[11.5px] flex items-start gap-2">
+                                        <Building2 className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                                        <div className="leading-relaxed">
+                                            <strong>Hóa đơn đoàn ({booking.group_booking_name || 'Doanh nghiệp'}):</strong> Chi phí tiền phòng quyết toán theo hóa đơn tổng. Lễ tân gán phòng, khai báo CCCD và bàn giao thẻ phòng mà <strong>không thu tiền phòng của khách</strong>.
+                                        </div>
+                                    </div>
+                                ) : isFullyPaid ? (
+                                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-[11.5px] flex items-start gap-2">
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                        <div className="leading-relaxed">
+                                            <strong>Đã thanh toán trước:</strong> Khách đã tất toán 100% tiền phòng. Lễ tân gán phòng và bàn giao thẻ từ cho khách.
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="p-2.5 rounded-xl bg-amber-50/80 border border-amber-200/80 text-amber-900 text-[11.5px] flex items-start gap-2">
+                                        <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                        <div className="leading-relaxed">
+                                            <strong>Thanh toán sau:</strong> Khách chưa thanh toán{' '}
+                                            <strong className="tabular-nums whitespace-nowrap">{formatCurrency(effectiveRemainingBalance)}</strong>. Lễ tân có thể thu ngay tại quầy hoặc chọn <em>&ldquo;Thanh toán khi Check-out&rdquo;</em>.
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* 2. HỘP PHỤ THU NHẬN PHÒNG SỚM TRONG NGÀY */}
+                            {sameDayEarlyCheckInInfo && (
+                                <div className="p-3.5 rounded-2xl bg-amber-50/40 border border-amber-200/80 shadow-2xs space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="space-y-1 min-w-0 flex-1">
+                                            <div className="flex items-center gap-1.5 flex-wrap font-bold text-xs text-slate-900">
+                                                <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                                <span>Nhận phòng sớm trong ngày lúc {sameDayEarlyCheckInInfo.currentTime}</span>
+                                                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-100/80 text-amber-900 border border-amber-200 whitespace-nowrap shrink-0">
+                                                    {sameDayEarlyCheckInInfo.rule}
+                                                </span>
+                                            </div>
+                                            <p className="text-[11px] text-slate-600 leading-relaxed">
+                                                Giờ nhận phòng chuẩn: <strong>{hotelSettings.check_in_time || '14:00'}</strong>. Phụ thu <strong>+{sameDayEarlyCheckInInfo.percent}%</strong> tiền phòng (~<strong className="text-slate-900 tabular-nums whitespace-nowrap">+{formatCurrency(sameDayEarlyCheckInInfo.amount)}</strong>).
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <label className="flex items-center justify-between gap-2 cursor-pointer select-none bg-white hover:bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 shadow-2xs transition">
+                                        <span className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                                            <input
+                                                type="checkbox"
+                                                checked={applySameDayEarlyCharge}
+                                                onChange={(e) => setApplySameDayEarlyCharge(e.target.checked)}
+                                                className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
+                                            />
+                                            <span>{applySameDayEarlyCharge ? 'Áp dụng phụ thu' : 'Miễn phụ thu'}</span>
+                                        </span>
+                                        <span className={`text-xs font-bold tabular-nums whitespace-nowrap ${applySameDayEarlyCharge ? 'text-amber-700' : 'text-slate-400 line-through'}`}>
+                                            +{formatCurrency(sameDayEarlyCheckInInfo.amount)}
+                                        </span>
+                                    </label>
+                                </div>
+                            )}
+
+                            {/* 3. THẺ THANH TOÁN TIỀN PHÒNG TẠI QUẦY */}
+                            {showPaymentForm && !isFullyPaid && (
+                                <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs space-y-3.5 animate-in fade-in duration-200">
+                                    <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                                        <h4 className="font-bold text-slate-900 text-[12.5px] flex items-center gap-1.5 min-w-0">
+                                            <Banknote className="w-4 h-4 text-slate-700 shrink-0" />
+                                            <span className="uppercase tracking-wide truncate">Thanh toán tiền phòng tại quầy:</span>
+                                        </h4>
+                                        <div className="flex items-center gap-2.5 shrink-0">
+                                            <span className="text-rose-600 text-sm font-black tabular-nums whitespace-nowrap">
+                                                {formatCurrency(effectiveRemainingBalance)}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowPaymentForm(false)}
+                                                className="text-[11px] text-slate-400 hover:text-slate-700 font-semibold cursor-pointer p-1 rounded-lg hover:bg-slate-100 transition"
+                                                title="Đóng khung thanh toán"
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* 3 TAB PHƯƠNG THỨC THANH TOÁN GỌN 1 HÀNG */}
+                                    <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-200 bg-slate-100 p-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('cash')}
+                                            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                                                paymentMethod === 'cash'
+                                                    ? 'bg-white text-emerald-700 shadow-xs'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Banknote className="w-3.5 h-3.5 shrink-0" />
+                                            <span>Tiền mặt</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('transfer')}
+                                            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                                                paymentMethod === 'transfer'
+                                                    ? 'bg-white text-slate-900 shadow-xs'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <QrCode className="w-3.5 h-3.5 shrink-0" />
+                                            <span>VietQR</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setPaymentMethod('credit_card')}
+                                            className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap ${
+                                                paymentMethod === 'credit_card'
+                                                    ? 'bg-white text-purple-700 shadow-xs'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <CreditCard className="w-3.5 h-3.5 shrink-0" />
+                                            <span>Thẻ POS</span>
+                                        </button>
+                                    </div>
+
+                                    {/* TIỀN MẶT TẠI QUẦY */}
+                                    {paymentMethod === 'cash' && (
+                                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-start gap-2.5 text-xs text-slate-700">
+                                            <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 text-emerald-600">
+                                                <Banknote className="w-4 h-4" />
+                                            </div>
+                                            <div className="space-y-0.5">
+                                                <div className="font-bold text-slate-900">Thu tiền mặt trực tiếp tại quầy</div>
+                                                <div className="text-[11px] text-slate-600 leading-relaxed">
+                                                    Số tiền cần thu: <strong className="text-rose-600 tabular-nums whitespace-nowrap">{formatCurrency(effectiveRemainingBalance)}</strong>. Kiểm đếm đủ tiền trước khi xác nhận hoàn tất Check-in.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* KHU VỰC HIỂN THỊ POS */}
+                                    {paymentMethod === 'credit_card' && (
+                                        <div className="p-3 bg-purple-50/40 rounded-xl border border-purple-200 flex items-start gap-2.5 text-xs text-purple-950">
+                                            <div className="w-8 h-8 rounded-lg bg-purple-50 border border-purple-200 flex items-center justify-center shrink-0 text-purple-600">
+                                                <CreditCard className="w-4 h-4" />
+                                            </div>
+                                            <div className="space-y-0.5">
+                                                <div className="font-bold">Quẹt thẻ qua máy POS tại quầy lễ tân</div>
+                                                <div className="text-[11px] text-purple-900/80 leading-relaxed">
+                                                    Số tiền cần quẹt: <strong className="text-rose-600 tabular-nums whitespace-nowrap">{formatCurrency(effectiveRemainingBalance)}</strong>. Giữ liên hóa đơn POS trước khi bấm xác nhận.
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* KHU VỰC HIỂN THỊ VIETQR (ĐỒNG BỘ VỚI CHECK-OUT MODAL) */}
+                                    {paymentMethod === 'transfer' && (
+                                        <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                                            <div className="flex flex-col items-center gap-2">
+                                                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white text-slate-700 text-[10px] font-bold border border-slate-200 shadow-2xs">
+                                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                                    <span>VietQR Chuyển khoản tức thì</span>
+                                                </div>
+                                                <div className="w-44 h-44 sm:w-48 sm:h-48 p-2 bg-white border border-slate-200 rounded-2xl shrink-0 flex items-center justify-center shadow-2xs">
+                                                    {qrUrl ? (
+                                                        <img
+                                                            src={qrUrl}
+                                                            alt="Mã VietQR thu tiền Check-in"
+                                                            className="w-full h-full object-contain rounded-xl"
+                                                        />
+                                                    ) : (
+                                                        <span className="text-[10px] text-slate-400">Đang tạo mã QR...</span>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1.5 text-xs bg-white p-3 rounded-xl border border-slate-200/80">
+                                                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-1.5">
+                                                    <span className="text-slate-500 shrink-0">Ngân hàng</span>
+                                                    <strong className="text-slate-900 text-right leading-snug">
+                                                        {getBankNameFromBin(bankConfig.bank_bin)}
+                                                    </strong>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                                                    <span className="text-slate-500 shrink-0">Số tài khoản</span>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <strong className="font-mono text-slate-900 tabular-nums">
+                                                            {bankConfig.account_no}
+                                                        </strong>
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleCopyAccountNo}
+                                                            className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
+                                                            title={copiedAccountNo ? 'Đã sao chép số tài khoản' : 'Sao chép số tài khoản'}
+                                                        >
+                                                            {copiedAccountNo ? (
+                                                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                            ) : (
+                                                                <Copy className="w-3.5 h-3.5" />
+                                                            )}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
+                                                    <span className="text-slate-500 shrink-0">Chủ tài khoản</span>
+                                                    <strong className="text-slate-900 text-right">
+                                                        {bankConfig.account_name}
+                                                    </strong>
+                                                </div>
+                                                <div className="flex items-baseline justify-between gap-2 border-b border-slate-100 pb-1.5">
+                                                    <span className="font-semibold text-slate-700 shrink-0">Số tiền cần quét</span>
+                                                    <strong className="text-base text-rose-600 font-black tabular-nums whitespace-nowrap">
+                                                        {formatCurrency(effectiveRemainingBalance)}
+                                                    </strong>
+                                                </div>
+                                                <div className="text-[10.5px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80 font-mono">
+                                                    Nội dung: <strong className="text-slate-900">Thanh toan checkin {booking.booking_code}</strong>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <p className="text-[10.5px] text-slate-500 leading-relaxed">
+                                        Sau khi xác nhận đã nhận đủ tiền, bấm <strong>&ldquo;Xác nhận Đã thu &amp; Check-in&rdquo;</strong> ở chân cửa sổ để hoàn tất bàn giao phòng.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
 
                 {/* ========================================================================= */}
                 {/* 3. FIXED FOOTER ACTION BAR                                                */}
                 {/* ========================================================================= */}
-                <div className="p-4 sm:px-6 bg-slate-50 border-t border-slate-200/80 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
+                <div className="px-4 py-3.5 sm:px-6 bg-slate-50 border-t border-slate-200/90 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 shrink-0">
                     {/* Live Balance / Cần thu */}
                     <div className="flex items-center gap-2">
                         <span className="text-xs text-slate-500 font-medium">Cần thu tại quầy:</span>
                         <span
-                            className={`font-mono font-black text-base sm:text-lg ${
+                            className={`font-black text-base sm:text-lg tabular-nums whitespace-nowrap ${
                                 isGroupRoom || isFullyPaid ? 'text-emerald-700' : 'text-rose-600'
                             }`}
                         >
-                            {isGroupRoom ? '0đ (HĐ Đoàn)' : isFullyPaid ? '0đ (Đã đủ)' : formatCurrency(effectiveRemainingBalance)}
+                            {isGroupRoom ? '0 đ (HĐ Đoàn)' : isFullyPaid ? '0 đ (Đã đủ)' : formatCurrency(effectiveRemainingBalance)}
                         </span>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2.5">
+                    <div className="flex items-center justify-end gap-2.5 flex-wrap">
                         <button
                             type="button"
                             disabled={isSubmitting || isProcessingPayment}
                             onClick={onClose}
-                            className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 disabled:opacity-50 text-slate-700 font-semibold text-xs rounded-xl transition cursor-pointer text-center"
+                            className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 disabled:opacity-50 text-slate-700 font-semibold text-xs rounded-xl transition cursor-pointer text-center"
                         >
                             Hủy bỏ
                         </button>
@@ -1940,7 +2046,7 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                 ) : (
                                     <>
                                         <KeyRound className="w-4 h-4" />
-                                        <span>Hoàn tất Check-in & Bàn giao phòng</span>
+                                        <span>Hoàn tất Check-in &amp; Bàn giao phòng</span>
                                     </>
                                 )}
                             </button>
@@ -1958,11 +2064,11 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                         (isLateCheckIn && !confirmLateCheckIn)
                                     }
                                     onClick={handleDebtAndCheckIn}
-                                    className="w-full sm:w-auto px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl border border-amber-300 transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-                                    title="Cho khách nhận phòng trước, ghi nhận nợ tiền phòng vào Folio và thu khi check-out"
+                                    className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
+                                    title="Bàn giao phòng trước, chuyển phần tiền phòng vào Folio để thu khi Check-out"
                                 >
-                                    <CreditCard className="w-3.5 h-3.5" />
-                                    <span>Cho nợ & Check-in</span>
+                                    <CreditCard className="w-3.5 h-3.5 text-slate-500" />
+                                    <span>Thanh toán khi Check-out</span>
                                 </button>
 
                                 <button
@@ -1977,17 +2083,17 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                         (isLateCheckIn && !confirmLateCheckIn)
                                     }
                                     onClick={handleConfirmPaymentAndCheckIn}
-                                    className="w-full sm:w-auto px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                                    className="w-full sm:w-auto px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
                                 >
                                     {isProcessingPayment ? (
                                         <>
                                             <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                            <span>Đang xử lý thanh toán & Check-in...</span>
+                                            <span>Đang xử lý thanh toán &amp; Check-in...</span>
                                         </>
                                     ) : (
                                         <>
-                                            <Banknote className="w-4 h-4" />
-                                            <span>Xác nhận Đã thu {formatCurrency(effectiveRemainingBalance)} & Check-in</span>
+                                            <Banknote className="w-4 h-4 shrink-0" />
+                                            <span className="tabular-nums">Xác nhận Đã thu {formatCurrency(effectiveRemainingBalance)} &amp; Check-in</span>
                                         </>
                                     )}
                                 </button>
@@ -2006,11 +2112,11 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                         (isLateCheckIn && !confirmLateCheckIn)
                                     }
                                     onClick={handleDebtAndCheckIn}
-                                    className="w-full sm:w-auto px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-xs rounded-xl border border-amber-300 transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
-                                    title="Cho khách nhận phòng trước, ghi nhận nợ tiền phòng vào Folio và thu khi check-out"
+                                    className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 transition flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
+                                    title="Bàn giao phòng trước, chuyển phần tiền phòng vào Folio để thu khi Check-out"
                                 >
-                                    <CreditCard className="w-3.5 h-3.5" />
-                                    <span>Cho nợ & Check-in</span>
+                                    <CreditCard className="w-3.5 h-3.5 text-slate-500" />
+                                    <span>Thanh toán khi Check-out</span>
                                 </button>
 
                                 <button
@@ -2025,10 +2131,10 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                         (isLateCheckIn && !confirmLateCheckIn)
                                     }
                                     onClick={() => setShowPaymentForm(true)}
-                                    className="w-full sm:w-auto px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-md shadow-amber-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                                    className="w-full sm:w-auto px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 whitespace-nowrap"
                                 >
-                                    <Banknote className="w-4 h-4" />
-                                    <span>Thu tiền & Check-in ({formatCurrency(effectiveRemainingBalance)})</span>
+                                    <Banknote className="w-4 h-4 shrink-0" />
+                                    <span className="tabular-nums">Thu tiền &amp; Check-in ({formatCurrency(effectiveRemainingBalance)})</span>
                                 </button>
                             </>
                         )}
@@ -2090,7 +2196,7 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                 </div>
             )}
 
-            {/* MODAL XÁC NHẬN CHO NỢ & CHECK-IN */}
+            {/* MODAL XÁC NHẬN THANH TOÁN KHI CHECK-OUT */}
             {showDebtConfirmModal && (
                 <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
                     <div className="bg-white rounded-2xl p-6 sm:p-7 shadow-2xl max-w-md w-full border border-slate-100 space-y-4 animate-in zoom-in-95 duration-200">
@@ -2100,10 +2206,10 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                             </div>
                             <div>
                                 <h3 className="text-base font-bold text-slate-900 tracking-tight">
-                                    Xác Nhận Cho Nợ Tiền Phòng
+                                    Xác Nhận Thanh Toán Khi Check-out
                                 </h3>
                                 <p className="text-xs text-slate-500">
-                                    Ghi nhận số nợ vào Folio để thu khi Check-out
+                                    Chuyển số tiền phòng vào Folio để quyết toán khi trả phòng
                                 </p>
                             </div>
                         </div>
@@ -2122,8 +2228,8 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                 <span className="font-bold text-indigo-600">P.{targetRoomNumber || 'Chưa gán'}</span>
                             </div>
                             <div className="flex justify-between items-center text-amber-800 bg-amber-50/80 p-2.5 rounded-lg border border-amber-200">
-                                <span className="font-medium">Số tiền còn thiếu:</span>
-                                <span className="font-black text-sm text-rose-600 font-mono">
+                                <span className="font-medium">Số tiền thanh toán sau:</span>
+                                <span className="font-black text-sm text-rose-600 tabular-nums whitespace-nowrap">
                                     {formatCurrency(effectiveRemainingBalance)}
                                 </span>
                             </div>
@@ -2132,8 +2238,8 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                         <div className="text-[11px] text-slate-600 leading-relaxed bg-amber-50/50 p-3 rounded-xl border border-amber-100 flex items-start gap-2">
                             <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                             <span>
-                                Khách chưa thanh toán đủ tiền phòng nhưng được phép lên phòng trước. Toàn bộ số nợ{' '}
-                                <strong className="font-mono">{formatCurrency(effectiveRemainingBalance)}</strong> sẽ tự động được dồn vào <strong>Folio</strong> để thu khi khách làm thủ tục Check-out.
+                                Khách được bàn giao phòng trước. Khoản tiền phòng{' '}
+                                <strong className="tabular-nums whitespace-nowrap">{formatCurrency(effectiveRemainingBalance)}</strong> sẽ được ghi nhận vào <strong>Folio</strong> để thu khi khách làm thủ tục Check-out.
                             </span>
                         </div>
 
@@ -2144,7 +2250,7 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                 onClick={() => setShowDebtConfirmModal(false)}
                                 className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold text-xs hover:bg-slate-50 transition cursor-pointer"
                             >
-                                Hủy Bỏ
+                                Hủy bỏ
                             </button>
                             <button
                                 type="button"
@@ -2152,12 +2258,12 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                 onClick={() => {
                                     setShowDebtConfirmModal(false);
                                     executeCheckIn(
-                                        `[Lễ tân cho nợ tiền phòng]: Còn thiếu ${formatCurrency(
+                                        `[Thanh toán khi Check-out]: Còn cần thu ${formatCurrency(
                                             effectiveRemainingBalance
-                                        )} khi Check-in, sẽ thu khi Check-out`
+                                        )} khi Check-in, sẽ quyết toán khi Check-out`
                                     );
                                 }}
-                                className="px-5 py-2 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
+                                className="px-5 py-2 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white font-bold text-xs rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5"
                             >
                                 {isSubmitting ? (
                                     <>
@@ -2167,7 +2273,7 @@ export default function CheckInModal({ booking: initialBooking, isOpen = true, o
                                 ) : (
                                     <>
                                         <CheckCircle2 className="w-4 h-4" />
-                                        <span>Cho Nợ & Hoàn Tất Check-in</span>
+                                        <span>Xác nhận &amp; Hoàn tất Check-in</span>
                                     </>
                                 )}
                             </button>

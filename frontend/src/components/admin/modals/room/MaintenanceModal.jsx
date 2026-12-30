@@ -37,9 +37,9 @@ const COMMON_EQUIPMENTS = [
 
 const ISSUE_TYPES = [
     { value: 'ac', label: 'Điều hòa / Thông gió', icon: Snowflake },
-    { value: 'plumbing', label: 'Hệ thống nước / Vệ sinh', icon: Droplets },
-    { value: 'electric', label: 'Điện / Chiếu sáng', icon: Zap },
-    { value: 'electronics', label: 'Điện tử (TV, Két, Tủ lạnh)', icon: Tv },
+    { value: 'plumbing', label: 'Nước & Vệ sinh', icon: Droplets },
+    { value: 'electric', label: 'Điện & Chiếu sáng', icon: Zap },
+    { value: 'electronics', label: 'Điện tử (TV, Két...)', icon: Tv },
     { value: 'furniture', label: 'Nội thất & Khóa cửa', icon: DoorOpen },
     { value: 'other', label: 'Khác', icon: Wrench },
 ];
@@ -100,6 +100,9 @@ export default function MaintenanceModal({
     if (!isOpen || !room) return null;
 
     const currentBooking = room.current_booking;
+    const isOccupied = Boolean(currentBooking || room?.status === 'occupied');
+    const parsedCost = parseInt(String(cost).replace(/\D/g, ''), 10) || 0;
+    const isMissingGuestFaultCost = isGuestFault && parsedCost <= 0;
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -110,10 +113,14 @@ export default function MaintenanceModal({
             return;
         }
 
+        const numCost = parseInt(String(cost).replace(/\D/g, ''), 10) || 0;
+        if (isGuestFault && numCost <= 0) {
+            setErrorMessage('Vui lòng nhập chi phí bồi thường lớn hơn 0 đ hoặc bỏ tích mục khách hàng bồi thường trước khi gửi phiếu.');
+            return;
+        }
+
         setIsSubmitting(true);
         try {
-            const numCost = parseInt(String(cost).replace(/\D/g, ''), 10) || 0;
-
             if (mode === 'create') {
                 const payload = {
                     room_id: room.id,
@@ -158,20 +165,20 @@ export default function MaintenanceModal({
             onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
         >
             <div
-                className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[88vh] flex flex-col"
+                className="relative w-full max-w-[600px] bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden max-h-[90vh] flex flex-col"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* 1. Header (Fixed non-scrolling) */}
-                <div className={`p-4 sm:px-6 sm:py-5 border-b shrink-0 flex items-center justify-between ${mode === 'create'
+                <div className={`px-5 py-4 border-b shrink-0 flex items-center justify-between ${mode === 'create'
                         ? 'bg-white border-slate-100'
-                        : 'bg-gradient-to-r from-blue-50 to-indigo-50 border-blue-200'
+                        : 'bg-gradient-to-r from-blue-50/70 to-indigo-50/60 border-blue-200/80'
                     }`}>
                     <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-xl sm:text-2xl shadow-xs border shrink-0 ${mode === 'create'
-                                ? 'bg-amber-500/10 border-amber-300 text-amber-700'
-                                : 'bg-blue-500/10 border-blue-300 text-blue-700'
+                        <div className={`w-11 h-11 rounded-xl flex items-center justify-center border shrink-0 ${mode === 'create'
+                                ? 'bg-amber-50 text-amber-600 border-amber-200/80'
+                                : 'bg-blue-50 text-blue-600 border-blue-200/80'
                             }`}>
-                            <Wrench className="w-5 h-5 sm:w-6 sm:h-6" />
+                            <Wrench className="w-5 h-5" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2 flex-wrap">
@@ -180,9 +187,9 @@ export default function MaintenanceModal({
                                         ? `Bảo Trì Phòng ${room.room_number}`
                                         : `Hoàn Tất Sửa Chữa P.${room.room_number}`}
                                 </h3>
-                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${mode === 'create'
-                                        ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                        : 'bg-blue-100 text-blue-800 border-blue-300'
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${mode === 'create'
+                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                        : 'bg-blue-50 text-blue-700 border-blue-200'
                                     }`}>
                                     {mode === 'create' ? (
                                         <>
@@ -215,7 +222,7 @@ export default function MaintenanceModal({
                 {/* Form wrapper */}
                 <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
                     {/* 2. Scrollable Body */}
-                    <div className="p-4 sm:p-6 space-y-4 text-xs text-slate-800 overflow-y-auto flex-1">
+                    <div className="p-4 sm:px-5 sm:py-4 space-y-4 text-xs text-slate-800 overflow-y-auto flex-1">
                         {errorMessage && (
                             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center gap-2 font-medium">
                                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
@@ -225,29 +232,29 @@ export default function MaintenanceModal({
 
                         {/* Hướng dẫn vận hành khi phòng đang có khách lưu trú */}
                         {currentBooking && (
-                            <div className="p-3.5 bg-white border border-amber-300 rounded-2xl flex items-start gap-3 shadow-2xs">
-                                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                            <div className="p-3.5 bg-amber-50/40 border border-amber-200 rounded-xl flex items-start gap-3">
+                                <div className="w-8 h-8 rounded-lg bg-amber-100/80 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
                                     <User className="w-4 h-4" />
                                 </div>
                                 <div className="flex-1 text-xs">
-                                    <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                                         <span className="font-bold text-slate-900">
                                             Phòng có khách đang ở: <span className="text-amber-900">{currentBooking.guest_name}</span>
                                         </span>
-                                        <span className="font-mono text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                                        <span className="font-mono text-[11px] font-semibold text-amber-800 bg-white px-2 py-0.5 rounded border border-amber-200">
                                             #{currentBooking.booking_code}
                                         </span>
                                     </div>
                                     <div className="text-[11px] text-slate-600 mt-1 space-y-0.5 leading-relaxed">
                                         <p>
-                                            • <strong>Sửa nhanh tại chỗ:</strong> Kỹ thuật vào xử lý. Sau khi dọn dẹp xong, hệ thống tự động giữ nguyên trạng thái <em>Có khách (Occupied)</em>.
+                                            • <strong>Sửa nhanh tại chỗ:</strong> Kỹ thuật vào xử lý. Sau khi dọn dẹp xong, hệ thống tự động giữ nguyên trạng thái <strong>Đang ở</strong>.
                                         </p>
                                         <p>
-                                            • <strong>Sự cố nặng:</strong> Vui lòng sử dụng tính năng <em>Đổi phòng (Room Move)</em> cho khách trước khi cách ly phòng dài ngày.
+                                            • <strong>Sự cố nặng:</strong> Vui lòng sử dụng tính năng <strong>Đổi phòng</strong> cho khách trước khi cách ly phòng dài ngày.
                                         </p>
                                     </div>
                                     {onOpenChangeRoom && (
-                                        <div className="pt-2">
+                                        <div className="pt-2.5">
                                             <button
                                                 type="button"
                                                 onClick={() => {
@@ -260,7 +267,7 @@ export default function MaintenanceModal({
                                                         equipment: equipmentName
                                                     });
                                                 }}
-                                                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold text-xs shadow-xs transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+                                                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-2xs transition inline-flex items-center gap-1.5 cursor-pointer"
                                             >
                                                 <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
                                                 <span>Sự cố nặng? Đổi phòng cho khách ngay</span>
@@ -309,7 +316,7 @@ export default function MaintenanceModal({
                                     <label className="block font-bold text-slate-700 mb-1.5">
                                         Phân loại sự cố kỹ thuật
                                     </label>
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                                         {ISSUE_TYPES.map((t) => {
                                             const IconComp = t.icon;
                                             const isSelected = issueType === t.value;
@@ -318,13 +325,13 @@ export default function MaintenanceModal({
                                                     type="button"
                                                     key={t.value}
                                                     onClick={() => setIssueType(t.value)}
-                                                    className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition cursor-pointer ${isSelected
-                                                            ? 'bg-amber-50 border-amber-300 text-amber-900 font-bold ring-2 ring-amber-400/20'
+                                                    className={`px-2.5 py-2.5 rounded-xl border text-left flex items-center gap-2 transition cursor-pointer ${isSelected
+                                                            ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold ring-2 ring-amber-400/20'
                                                             : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                                                         }`}
                                                 >
                                                     <IconComp className={`w-4 h-4 shrink-0 ${isSelected ? 'text-amber-700' : 'text-slate-500'}`} />
-                                                    <span className="text-[11px] truncate">{t.label}</span>
+                                                    <span className="text-[11.5px] leading-snug sm:whitespace-nowrap">{t.label}</span>
                                                 </button>
                                             );
                                         })}
@@ -347,15 +354,15 @@ export default function MaintenanceModal({
 
                                 {/* Giao sẵn cho Kỹ thuật viên khi lập phiếu (Chỉ Lễ tân / Quản lý / Admin) */}
                                 {canAssignTechnician && assignableTechnicians.length > 0 && (
-                                    <div className="p-3 rounded-xl bg-teal-50/60 border border-teal-200/80 space-y-1.5">
-                                        <label className="block text-xs font-bold text-teal-900 flex items-center gap-1.5">
-                                            <UserPlus className="w-3.5 h-3.5 text-teal-600" />
+                                    <div className="p-3.5 rounded-xl bg-white border border-slate-200 space-y-1.5">
+                                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                                            <UserPlus className="w-3.5 h-3.5 text-slate-500" />
                                             <span>Phân công Kỹ thuật viên xử lý (Tùy chọn)</span>
                                         </label>
                                         <select
                                             value={selectedTechId}
                                             onChange={(e) => setSelectedTechId(e.target.value)}
-                                            className="w-full px-3 py-2 bg-white border border-teal-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/20 cursor-pointer"
+                                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:outline-none focus:bg-white focus:border-amber-500 cursor-pointer"
                                         >
                                             <option value="">-- Để trống (Kỹ thuật viên tự tiếp nhận trên App) --</option>
                                             {assignableTechnicians.map((s) => (
@@ -390,27 +397,27 @@ export default function MaintenanceModal({
                                 )}
 
                                 {/* Kỹ thuật viên tiếp nhận + Giao / Chuyển giao KTV */}
-                                <div className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200/80 space-y-2">
+                                <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
                                     <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="text-teal-900 font-semibold flex items-center gap-1.5">
+                                        <span className="text-slate-700 font-semibold flex items-center gap-1.5">
                                             {ticket?.technician_name ? (
-                                                <UserCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                                                <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                                             ) : (
                                                 <UserPlus className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                             )}
                                             <span>Kỹ thuật viên tiếp nhận:</span>
                                         </span>
-                                        <strong className={ticket?.technician_name ? 'text-teal-950 font-bold' : 'text-slate-500 italic font-medium'}>
+                                        <strong className={ticket?.technician_name ? 'text-slate-900 font-bold' : 'text-slate-500 italic font-medium'}>
                                             {ticket?.technician_name || 'Chưa có KTV nhận'}
                                         </strong>
                                     </div>
                                     {canAssignTechnician && ticket?.id && onAssignTechnician && assignableTechnicians.length > 0 && (
-                                        <div className="flex items-center gap-2 pt-1.5 border-t border-teal-200/60">
+                                        <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
                                             <select
                                                 value={selectedTechId}
                                                 onChange={(e) => setSelectedTechId(e.target.value)}
                                                 disabled={isAssigningTech}
-                                                className="flex-1 px-2.5 py-1.5 bg-white border border-teal-300 rounded-lg text-[11px] font-semibold text-slate-800 focus:outline-none cursor-pointer"
+                                                className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] font-medium text-slate-800 focus:outline-none focus:bg-white focus:border-blue-500 cursor-pointer"
                                             >
                                                 <option value="">-- Chọn KTV để giao / đổi người --</option>
                                                 {assignableTechnicians.map((s) => (
@@ -434,7 +441,7 @@ export default function MaintenanceModal({
                                                         setIsAssigningTech(false);
                                                     }
                                                 }}
-                                                className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                                                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold transition cursor-pointer inline-flex items-center gap-1 shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
                                             >
                                                 {isAssigningTech ? <Loader2 className="w-3 h-3 animate-spin" /> : <UserCheck className="w-3 h-3" />}
                                                 <span>{ticket?.technician ? 'Đổi KTV' : 'Giao KTV'}</span>
@@ -465,23 +472,36 @@ export default function MaintenanceModal({
                         </div>
 
                         {/* Chi phí & Trách nhiệm đền bù */}
-                        <div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200 space-y-3">
+                        <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-3">
                             <div className="flex items-center justify-between gap-3">
                                 <div className="flex-1">
                                     <label className="block font-bold text-slate-700 mb-1">
-                                        Chi phí thay thế / Sửa chữa (VND)
+                                        Chi phí thay thế / Sửa chữa (đ)
                                     </label>
                                     <div className="relative">
                                         <input
                                             type="text"
                                             placeholder="0"
                                             value={formatCurrencyInput(cost)}
-                                            onChange={(e) => setCost(e.target.value)}
-                                            className="w-full pl-8 pr-12 py-2 bg-white border border-slate-200 rounded-xl font-bold text-slate-900 text-sm focus:outline-none focus:border-blue-600"
+                                            onChange={(e) => {
+                                                setCost(e.target.value);
+                                                if (errorMessage) setErrorMessage('');
+                                            }}
+                                            className={`w-full pl-3.5 pr-9 py-2 bg-white border rounded-xl font-bold text-slate-900 text-sm tabular-nums focus:outline-none ${isMissingGuestFaultCost
+                                                    ? 'border-amber-400 focus:border-amber-500'
+                                                    : 'border-slate-200 focus:border-blue-600'
+                                                }`}
                                         />
-                                        <span className="absolute left-3 top-2.5 text-slate-400 font-bold">₫</span>
-                                        <span className="absolute right-3 top-2.5 text-[10px] text-slate-400 font-bold">VND</span>
+                                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-semibold pointer-events-none">
+                                            đ
+                                        </span>
                                     </div>
+                                    {isMissingGuestFaultCost && (
+                                        <p className="mt-1.5 text-[11px] font-medium text-amber-700 flex items-center gap-1">
+                                            <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                            <span>Vui lòng nhập chi phí bồi thường lớn hơn 0 đ.</span>
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -556,17 +576,26 @@ export default function MaintenanceModal({
                         {/* Thông báo quy trình chuẩn */}
                         <div className="p-3 bg-blue-50/70 border border-blue-200/80 rounded-xl text-[11px] text-blue-800 leading-relaxed flex items-start gap-2">
                             {mode === 'create' ? (
-                                <>
-                                    <ShieldAlert className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                                    <span>
-                                        <strong>Cách ly phòng:</strong> Sau khi xác nhận, phòng {room.room_number} sẽ tự động chuyển sang trạng thái <strong>Bảo trì (maintenance)</strong> và bị loại trừ khỏi quỹ phòng bán để tránh khách đặt nhầm.
-                                    </span>
-                                </>
+                                isOccupied ? (
+                                    <>
+                                        <ShieldAlert className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                                        <span>
+                                            <strong>Xử lý sự cố tại phòng:</strong> Hệ thống sẽ tạo phiếu kỹ thuật ưu tiên cho phòng {room.room_number} và giữ nguyên trạng thái <strong>Đang ở</strong>. Chỉ cách ly phòng khỏi quỹ bán sau khi khách đổi phòng hoặc trả phòng.
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <ShieldAlert className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                                        <span>
+                                            <strong>Cách ly phòng:</strong> Sau khi xác nhận, phòng {room.room_number} sẽ tự động chuyển sang trạng thái <strong>Bảo trì</strong> và bị loại trừ khỏi quỹ phòng bán để tránh khách đặt nhầm.
+                                        </span>
+                                    </>
+                                )
                             ) : (
                                 <>
                                     <Sparkles className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                                     <span>
-                                        <strong>Quy trình bàn giao:</strong> Sau khi hoàn tất, phòng {room.room_number} sẽ tự động chuyển sang trạng thái <strong>Đang dọn dẹp (cleaning)</strong> để nhân viên Buồng phòng vệ sinh bụi bẩn trước khi mở bán trở lại.
+                                        <strong>Quy trình bàn giao:</strong> Sau khi hoàn tất, phòng {room.room_number} sẽ tự động chuyển sang trạng thái <strong>Đang dọn dẹp</strong> để nhân viên Buồng phòng vệ sinh bụi bẩn trước khi mở bán trở lại.
                                     </span>
                                 </>
                             )}
@@ -574,20 +603,20 @@ export default function MaintenanceModal({
                     </div>
 
                     {/* 3. Sticky Bottom Action Bar */}
-                    <div className="p-4 sm:px-6 sm:py-3.5 border-t border-slate-100 bg-slate-50/90 backdrop-blur shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                    <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/90 backdrop-blur shrink-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="w-full sm:w-auto px-4 py-2.5 text-slate-600 font-bold hover:bg-slate-200/70 rounded-xl transition cursor-pointer text-xs text-center"
+                            className="w-full sm:w-auto px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl font-medium transition cursor-pointer text-xs text-center"
                         >
                             Hủy bỏ
                         </button>
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className={`w-full sm:w-auto px-5 py-2.5 text-white font-bold rounded-xl shadow-md transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2 text-xs text-center ${mode === 'create'
-                                    ? 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 shadow-amber-600/20'
-                                    : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-blue-600/20'
+                            className={`w-full sm:w-auto px-5 py-2 text-white font-semibold rounded-xl shadow-sm transition disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2 text-xs text-center ${mode === 'create'
+                                    ? 'bg-amber-600 hover:bg-amber-700'
+                                    : 'bg-blue-600 hover:bg-blue-700'
                                 }`}
                         >
                             {isSubmitting ? (
@@ -595,7 +624,9 @@ export default function MaintenanceModal({
                             ) : mode === 'create' ? (
                                 <>
                                     <Wrench className="w-4 h-4 shrink-0" />
-                                    <span>Xác nhận & Chuyển sang Bảo trì</span>
+                                    <span>
+                                        {isOccupied ? 'Xác nhận & Gửi phiếu kỹ thuật' : 'Xác nhận & Chuyển sang Bảo trì'}
+                                    </span>
                                 </>
                             ) : (
                                 <>

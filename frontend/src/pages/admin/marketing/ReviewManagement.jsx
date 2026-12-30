@@ -17,9 +17,12 @@ import {
     ArrowUpDown,
     Sparkles,
     ThumbsUp,
-    Wrench
+    Wrench,
+    Pencil
 } from 'lucide-react';
 import { reviewService } from '../../../services/reviewService';
+import { useHotelSettings } from '../../../store/hotelSettingStore';
+import { resolveMediaUrl } from '../../../utils/mediaUrl';
 import UserAvatar from '../../../components/common/UserAvatar';
 import Pagination from '../../../components/common/Pagination';
 import { AdminRefreshButton } from '../../../components/admin/AdminActionButtons';
@@ -67,13 +70,37 @@ export default function ReviewManagement() {
     const [replyingReviewId, setReplyingReviewId] = useState(null);
     const [replyDraft, setReplyDraft] = useState('');
     const [isSubmittingReply, setIsSubmittingReply] = useState(false);
+    const [expandedReplies, setExpandedReplies] = useState({});
+
+    // Logo thương hiệu khách sạn cho hộp Phản hồi (đồng bộ Sidebar & Trang Chi Tiết Phòng)
+    const { settings } = useHotelSettings();
+    const [hotelLogoError, setHotelLogoError] = useState(false);
+    const hotelLogoUrl = settings?.logo_url ? resolveMediaUrl(settings.logo_url) : '';
+
+    const toggleReplyExpand = (reviewId) => {
+        setExpandedReplies((prev) => ({
+            ...prev,
+            [reviewId]: !prev[reviewId],
+        }));
+    };
 
     // State AI Soạn phản hồi & AI Tổng hợp đánh giá
     const [aiReplyTone, setAiReplyTone] = useState('professional');
     const [isGeneratingAiReply, setIsGeneratingAiReply] = useState(false);
     const [aiSummary, setAiSummary] = useState(null);
+    const [aiSummaryError, setAiSummaryError] = useState('');
     const [isLoadingAiSummary, setIsLoadingAiSummary] = useState(false);
     const [showAiSummaryPanel, setShowAiSummaryPanel] = useState(false);
+
+    // Đóng Drawer AI Tổng hợp Đánh giá khi nhấn phím Escape
+    useEffect(() => {
+        if (!showAiSummaryPanel) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowAiSummaryPanel(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showAiSummaryPanel]);
 
     const showAlert = (type, text) => {
         setAlertMessage({ type, text });
@@ -228,13 +255,20 @@ export default function ReviewManagement() {
     const handleLoadAiSummary = async (forceRefresh = false) => {
         setShowAiSummaryPanel(true);
         setIsLoadingAiSummary(true);
+        setAiSummaryError('');
         try {
             const res = await reviewService.getAiSummary(forceRefresh ? { refresh: 1 } : {});
             if (res?.success) {
                 setAiSummary(res);
             } else {
-                showAlert('error', res?.message || 'Không thể tải phân tích AI cho đánh giá.');
+                const msg = res?.message || 'Không thể tải phân tích AI cho đánh giá.';
+                setAiSummaryError(msg);
+                showAlert('error', msg);
             }
+        } catch (err) {
+            const msg = err?.message || 'Lỗi kết nối khi gọi phân tích AI.';
+            setAiSummaryError(msg);
+            showAlert('error', msg);
         } finally {
             setIsLoadingAiSummary(false);
         }
@@ -342,6 +376,81 @@ export default function ReviewManagement() {
         }
     };
 
+    // Render hộp Phản hồi từ Khách sạn đồng bộ với Trang Chi Tiết Phòng
+    const renderHotelReplyBox = (review) => {
+        const replyText = (review.admin_reply || '').trim();
+        if (!replyText) return null;
+        const isLongReply = replyText.length > 160;
+        const isExpanded = Boolean(expandedReplies[review.id]);
+        const repliedDateStr = review.replied_at
+            ? new Date(review.replied_at).toLocaleDateString('vi-VN', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+              })
+            : '';
+
+        return (
+            <div className="mt-2 px-3 py-2.5 bg-slate-50 border border-slate-200/80 border-l-[3px] border-l-[#C59D5F] rounded-r-lg rounded-l-sm space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                        {hotelLogoUrl && !hotelLogoError ? (
+                            <img
+                                src={hotelLogoUrl}
+                                alt={settings?.hotel_name || 'Khách Sạn TA Đà Nẵng'}
+                                onError={() => setHotelLogoError(true)}
+                                className="w-5 h-5 rounded-full object-contain border border-slate-200 bg-white p-0.5 shrink-0"
+                            />
+                        ) : (
+                            <div className="w-5 h-5 rounded-full bg-slate-900 text-[#C59D5F] border border-[#C59D5F]/40 flex items-center justify-center text-[9px] font-serif font-bold shrink-0">
+                                TA
+                            </div>
+                        )}
+                        <span className="text-xs font-semibold text-slate-800 truncate">
+                            Phản hồi từ Khách sạn
+                        </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        {repliedDateStr && (
+                            <span className="text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+                                {repliedDateStr}
+                            </span>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => handleStartReply(review)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline cursor-pointer whitespace-nowrap"
+                            title="Chỉnh sửa câu trả lời"
+                        >
+                            <Pencil className="w-3 h-3 shrink-0" />
+                            <span>Sửa</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <p
+                        className={`text-xs text-slate-600 leading-relaxed whitespace-pre-line ${
+                            isLongReply && !isExpanded ? 'line-clamp-3' : ''
+                        }`}
+                    >
+                        {replyText}
+                    </p>
+                    {isLongReply && (
+                        <button
+                            type="button"
+                            onClick={() => toggleReplyExpand(review.id)}
+                            className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline mt-1 cursor-pointer inline-block"
+                        >
+                            {isExpanded ? 'Thu gọn' : 'Xem thêm'}
+                        </button>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
     // Render Ngôi sao vàng dựa trên điểm overall_rating
     const renderStarIcons = (rating) => {
         const rounded = Math.round(Number(rating) || 0);
@@ -423,7 +532,7 @@ export default function ReviewManagement() {
                         }`}
                         title={
                             showAiSummaryPanel
-                                ? 'Ẩn khung phân tích cảm xúc AI'
+                                ? 'Đóng ngăn phân tích cảm xúc AI'
                                 : 'AI tổng hợp điểm khen & góp ý cần khắc phục từ tất cả đánh giá'
                         }
                     >
@@ -505,111 +614,153 @@ export default function ReviewManagement() {
                 </div>
             </div>
 
-            {/* PANEL AI TỔNG HỢP ĐIỂM KHEN / ĐIỂM CẦN CẢI THIỆN (NẰM DƯỚI HÀNG KPI) */}
+            {/* DRAWER AI TỔNG HỢP ĐÁNH GIÁ TRƯỢT TỪ CẠNH PHẢI (ĐỒNG BỘ VỚI AI CỐ VẤN BÁO CÁO) */}
             {showAiSummaryPanel && (
-                <div className="bg-gradient-to-br from-indigo-50/80 via-white to-sky-50/70 rounded-2xl border border-indigo-200/80 p-4 shadow-xs space-y-2.5 animate-in fade-in duration-200">
-                    <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
-                                <Sparkles className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                    <h3 className="text-sm font-bold text-slate-900">
-                                        AI Phân tích Cảm xúc &amp; Trải nghiệm Khách hàng
-                                    </h3>
-                                    {aiSummary?.sentiment_label && (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                            {aiSummary.sentiment_label} • {aiSummary.average_rating}/5
-                                        </span>
-                                    )}
-                                    {aiSummary?.engine && (
-                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-indigo-700 border border-indigo-200">
-                                            {aiSummary.engine === 'gemini' ? 'Gemini AI' : 'Phân tích nhanh'}
-                                        </span>
-                                    )}
+                <div
+                    className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-[1px] flex justify-end print:hidden animate-in fade-in duration-150"
+                    onClick={() => setShowAiSummaryPanel(false)}
+                >
+                    <div
+                        className="w-full max-w-[760px] sm:w-[92vw] h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col animate-in slide-in-from-right duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Drawer Header cố định */}
+                        <div className="px-5 py-4 border-b border-slate-200 bg-gradient-to-r from-indigo-50/70 via-white to-violet-50/50 flex items-start justify-between gap-3 shrink-0">
+                            <div className="flex items-start gap-3 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                                    <Sparkles className="w-4 h-4" />
                                 </div>
-                                <p className="text-xs text-slate-600 mt-0.5">
-                                    {aiSummary?.headline || 'Đang tổng hợp dữ liệu từ toàn bộ đánh giá thực tế...'}
-                                </p>
+                                <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                                            AI Phân tích Cảm xúc &amp; Trải nghiệm Khách hàng
+                                        </h2>
+                                        {aiSummary?.engine && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white text-violet-700 border border-violet-200">
+                                                {aiSummary.engine === 'gemini' ? 'Gemini AI' : 'Phân tích nhanh'}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        {aiSummary?.headline || 'Tổng hợp tự động điểm khen nổi bật và góp ý cần cải thiện từ toàn bộ đánh giá khách hàng'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => handleLoadAiSummary(true)}
+                                    disabled={isLoadingAiSummary}
+                                    className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                                    title="Chạy lại phân tích AI mới nhất"
+                                >
+                                    <RotateCw className={`w-3.5 h-3.5 ${isLoadingAiSummary ? 'animate-spin' : ''}`} />
+                                    <span>Phân tích lại</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAiSummaryPanel(false)}
+                                    className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition"
+                                    title="Đóng"
+                                    aria-label="Đóng AI Tổng hợp Đánh giá"
+                                >
+                                    <X className="w-4 h-4" />
+                                </button>
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                                type="button"
-                                onClick={() => handleLoadAiSummary(true)}
-                                disabled={isLoadingAiSummary}
-                                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                                title="Chạy lại phân tích AI mới nhất"
-                            >
-                                <RotateCw className={`w-3 h-3 ${isLoadingAiSummary ? 'animate-spin' : ''}`} />
-                                <span>Cập nhật</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setShowAiSummaryPanel(false)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white/80 cursor-pointer"
-                                title="Đóng khung phân tích AI"
-                            >
-                                <X className="w-4 h-4" />
-                            </button>
+                        {/* Drawer Body cuộn độc lập */}
+                        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                            {isLoadingAiSummary ? (
+                                <div className="py-16 flex flex-col items-center justify-center gap-3 text-xs font-semibold text-indigo-700 text-center">
+                                    <Loader2 className="w-6 h-6 animate-spin" />
+                                    <span>AI đang đọc và tổng hợp điểm mạnh / điểm cần cải thiện từ toàn bộ đánh giá...</span>
+                                </div>
+                            ) : aiSummaryError ? (
+                                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-semibold flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                                        <span>{aiSummaryError}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleLoadAiSummary(true)}
+                                        className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold hover:bg-rose-700 cursor-pointer shrink-0"
+                                    >
+                                        Thử lại
+                                    </button>
+                                </div>
+                            ) : aiSummary ? (
+                                <>
+                                    {/* Dải chỉ số cảm xúc tổng quan */}
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        {aiSummary.sentiment_label && (
+                                            <div className="px-3 py-1.5 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 bg-emerald-50 text-emerald-800 border-emerald-200 tabular-nums">
+                                                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                                                <span>{aiSummary.sentiment_label}</span>
+                                                <span className="font-semibold opacity-80">• {aiSummary.average_rating}/5.0</span>
+                                            </div>
+                                        )}
+                                        <div className="text-[11px] text-slate-500 font-medium tabular-nums">
+                                            Tổng hợp từ <strong className="text-slate-700">{stats.total}</strong> đánh giá • Đã phản hồi{' '}
+                                            <strong className="text-slate-700">
+                                                {stats.total > 0 ? Math.round((stats.repliedCount / stats.total) * 100) : 0}%
+                                            </strong>
+                                        </div>
+                                    </div>
+
+                                    {/* Tóm tắt tổng quan từ AI */}
+                                    <p className="text-xs sm:text-[13px] text-slate-800 leading-relaxed bg-indigo-50/40 p-3.5 rounded-xl border border-indigo-100">
+                                        {aiSummary.summary}
+                                    </p>
+
+                                    {/* 2 cột: Điểm khách khen nổi bật & Điểm cần cải thiện */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div className="bg-emerald-50/40 rounded-xl border border-emerald-200/80 p-3.5 space-y-2">
+                                            <div className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
+                                                <ThumbsUp className="w-4 h-4 text-emerald-600 shrink-0" />
+                                                <span>Điểm khách khen nổi bật</span>
+                                            </div>
+                                            {aiSummary.highlights?.length > 0 ? (
+                                                <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                                                    {aiSummary.highlights.map((item, idx) => (
+                                                        <li key={idx} className="flex items-start gap-2">
+                                                            <span className="text-emerald-600 font-black mt-0.5">•</span>
+                                                            <span>{item}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <p className="text-xs text-slate-500 italic">Chưa đủ dữ liệu nhận xét.</p>
+                                            )}
+                                        </div>
+
+                                        <div className="bg-amber-50/40 rounded-xl border border-amber-200/80 p-3.5 space-y-2">
+                                            <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                                                <Wrench className="w-4 h-4 text-amber-600 shrink-0" />
+                                                <span>Điểm cần cải thiện / Lưu ý</span>
+                                            </div>
+                                            {aiSummary.improvements?.length > 0 ? (
+                                                <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                                                    {aiSummary.improvements.map((item, idx) => (
+                                                        <li key={idx} className="flex items-start gap-2">
+                                                            <span className="text-amber-600 font-black mt-0.5">•</span>
+                                                            <span>{item}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            ) : (
+                                                <p className="text-xs text-emerald-700 font-medium leading-relaxed">
+                                                    Chưa ghi nhận điểm phàn nàn nổi bật nào — tiếp tục duy trì phong độ!
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </>
+                            ) : null}
                         </div>
                     </div>
-
-                    {isLoadingAiSummary ? (
-                        <div className="py-4 flex items-center justify-center gap-2 text-xs font-semibold text-indigo-700">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>AI đang đọc và tổng hợp điểm mạnh / điểm cần cải thiện...</span>
-                        </div>
-                    ) : aiSummary ? (
-                        <div className="space-y-2.5">
-                            <p className="text-xs text-slate-700 leading-relaxed bg-white/90 px-3 py-2.5 rounded-xl border border-slate-200/70">
-                                {aiSummary.summary}
-                            </p>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                                <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5 space-y-1">
-                                    <div className="text-[11px] font-bold text-emerald-900 flex items-center gap-1.5">
-                                        <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>Điểm khách khen nổi bật</span>
-                                    </div>
-                                    {aiSummary.highlights?.length > 0 ? (
-                                        <ul className="space-y-1 text-xs text-emerald-950 leading-snug">
-                                            {aiSummary.highlights.map((item, idx) => (
-                                                <li key={idx} className="flex items-start gap-1.5">
-                                                    <span className="text-emerald-600 font-bold">•</span>
-                                                    <span>{item}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="text-xs text-slate-500 italic">Chưa đủ dữ liệu nhận xét.</p>
-                                    )}
-                                </div>
-
-                                <div className="bg-amber-50/70 border border-amber-200/80 rounded-xl p-2.5 space-y-1">
-                                    <div className="text-[11px] font-bold text-amber-900 flex items-center gap-1.5">
-                                        <Wrench className="w-3.5 h-3.5 text-amber-600" />
-                                        <span>Điểm cần cải thiện / Lưu ý</span>
-                                    </div>
-                                    {aiSummary.improvements?.length > 0 ? (
-                                        <ul className="space-y-1 text-xs text-amber-950 leading-snug">
-                                            {aiSummary.improvements.map((item, idx) => (
-                                                <li key={idx} className="flex items-start gap-1.5">
-                                                    <span className="text-amber-600 font-bold">•</span>
-                                                    <span>{item}</span>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : (
-                                        <p className="text-xs text-emerald-700 font-medium">
-                                            Chưa ghi nhận điểm phàn nàn nổi bật nào — tiếp tục duy trì phong độ!
-                                        </p>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    ) : null}
                 </div>
             )}
 
@@ -817,27 +968,7 @@ export default function ReviewManagement() {
                                                         )}
                                                     </p>
 
-                                                    {review.admin_reply && !isReplying && (
-                                                        <div className="p-2.5 bg-amber-50/70 border-l-3 border-amber-500 rounded-r-xl text-xs space-y-1 group relative">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <span className="font-bold text-amber-950 text-[11px] flex items-center gap-1">
-                                                                    <Building2 className="w-3 h-3 text-amber-600" />
-                                                                    <span>Phản hồi KS:</span>
-                                                                </span>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleStartReply(review)}
-                                                                    className="text-[10.5px] text-blue-600 hover:text-blue-800 font-semibold underline cursor-pointer"
-                                                                    title="Chỉnh sửa câu trả lời"
-                                                                >
-                                                                    Sửa
-                                                                </button>
-                                                            </div>
-                                                            <p className="text-slate-800 leading-snug text-xs">
-                                                                {review.admin_reply}
-                                                            </p>
-                                                        </div>
-                                                    )}
+                                                    {review.admin_reply && !isReplying && renderHotelReplyBox(review)}
 
                                                     {!review.admin_reply && !isReplying && (
                                                         <div className="flex items-center gap-3 flex-wrap">
@@ -1109,26 +1240,7 @@ export default function ReviewManagement() {
                                     </div>
 
                                     {/* Phản hồi từ khách sạn */}
-                                    {review.admin_reply && !isReplying && (
-                                        <div className="p-3 bg-amber-50/70 border-l-4 border-amber-500 rounded-r-2xl text-xs space-y-1.5 shadow-2xs">
-                                            <div className="flex items-center justify-between">
-                                                <span className="font-bold text-amber-950 text-[11px] flex items-center gap-1.5">
-                                                    <Building2 className="w-3.5 h-3.5 text-amber-600" />
-                                                    <span>Khách sạn phản hồi:</span>
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleStartReply(review)}
-                                                    className="text-[11px] text-blue-600 hover:text-blue-800 font-semibold underline cursor-pointer"
-                                                >
-                                                    Chỉnh sửa
-                                                </button>
-                                            </div>
-                                            <p className="text-slate-800 leading-relaxed font-normal">
-                                                {review.admin_reply}
-                                            </p>
-                                        </div>
-                                    )}
+                                    {review.admin_reply && !isReplying && renderHotelReplyBox(review)}
 
                                     {!review.admin_reply && !isReplying && (
                                         <div className="flex items-center gap-2.5 flex-wrap">

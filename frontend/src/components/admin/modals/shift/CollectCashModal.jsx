@@ -212,7 +212,7 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
 
         const amountNum = Number(collectAmount);
         if (isNaN(amountNum) || amountNum <= 0) {
-            setErrorMsg('Số tiền thu phải lớn hơn 0 VND.');
+            setErrorMsg('Số tiền thu phải lớn hơn 0 đ.');
             return;
         }
 
@@ -250,18 +250,18 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
             className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-2.5 sm:p-3.5 backdrop-blur-xs animate-in fade-in duration-200"
             onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
         >
-            <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full shadow-2xl flex flex-col max-h-[88vh] overflow-hidden animate-in zoom-in-95 duration-200 text-left">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full shadow-2xl flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200 text-left">
                 {/* 1. HEADER MODAL (Fixed Non-Scrolling) */}
-                <div className="shrink-0 px-6 py-5 border-b border-slate-200 bg-white flex items-start justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/30 shrink-0">
-                            <Banknote className="w-6 h-6" />
+                <div className="shrink-0 px-5 sm:px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200/80 flex items-center justify-center shrink-0">
+                            <Banknote className="w-5 h-5" />
                         </div>
-                        <div>
-                            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                        <div className="min-w-0">
+                            <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
                                 Lập Phiếu Thu / Thu Tiền Tại Quầy
                             </h2>
-                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            <p className="text-xs text-slate-500 mt-0.5">
                                 Ghi nhận dòng tiền thanh toán trực tiếp của khách hàng vào sổ quỹ khách sạn
                             </p>
                         </div>
@@ -270,7 +270,7 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                         type="button"
                         onClick={onClose}
                         disabled={isSubmitting}
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition cursor-pointer shrink-0"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -279,10 +279,10 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                 {/* FORM enclosing Body + Sticky Footer */}
                 <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
                     {/* 2. BODY (Scrollable) */}
-                    <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-6">
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
                         {errorMsg && (
-                            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-rose-800 text-xs sm:text-sm animate-shake">
-                                <AlertCircle className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
+                            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-rose-800 text-xs animate-shake">
+                                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
                                 <div>
                                     <span className="font-bold">Lỗi xử lý: </span>
                                     <span>{errorMsg}</span>
@@ -297,7 +297,7 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                             </label>
 
                             {!selectedBooking ? (
-                                <div className="space-y-3">
+                                <div className="space-y-2.5">
                                     {/* Thanh Tab Lọc Nhanh */}
                                     <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl text-xs font-bold">
                                         <button
@@ -310,7 +310,7 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                                             }`}
                                         >
                                             <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
-                                            <span>Còn nợ / Cần thu</span>
+                                            <span>Chờ thanh toán</span>
                                         </button>
                                         <button
                                             type="button"
@@ -344,13 +344,13 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                                             type="text"
                                             value={searchKeyword}
                                             onChange={(e) => setSearchKeyword(e.target.value)}
-                                            placeholder="Tìm theo Mã đơn (BK-...), Tên khách, SĐT, Số phòng (VD: 101, 202)..."
-                                            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+                                            placeholder="Tìm theo mã đơn (BK-...), tên khách, SĐT, số phòng..."
+                                            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:bg-white transition"
                                         />
                                     </div>
 
-                                    {/* Danh sách kết quả gợi ý */}
-                                    <div className="border border-slate-200 rounded-2xl max-h-60 overflow-y-auto divide-y divide-slate-100 bg-white shadow-2xs">
+                                    {/* Danh sách kết quả gợi ý (giới hạn chiều cao gọn 210px) */}
+                                    <div className="border border-slate-200 rounded-2xl max-h-[210px] overflow-y-auto divide-y divide-slate-100 bg-white shadow-2xs">
                                         {isLoadingBookings ? (
                                             <div className="p-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
                                                 <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
@@ -451,104 +451,106 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                                     </div>
                                 </div>
                             ) : (
-                                /* Thẻ thông tin đơn đã chọn */
-                                <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/80 to-teal-50/50 border border-emerald-200 relative">
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedBooking(null)}
-                                        className="absolute top-3.5 right-3.5 text-xs text-slate-400 hover:text-rose-600 font-bold px-2 py-1 rounded-lg hover:bg-white border border-transparent hover:border-slate-200 transition cursor-pointer"
-                                        title="Chọn đơn khác"
-                                    >
-                                        Đổi đơn khác
-                                    </button>
-
-                                    <div className="space-y-2.5">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="font-mono font-bold text-xs bg-emerald-600 text-white px-2.5 py-0.5 rounded-lg shadow-2xs">
-                                                #{selectedBooking.booking_code}
-                                            </span>
-                                            <span className="font-bold text-sm text-slate-900">
-                                                {selectedBooking.guest_name || selectedBooking.guest?.get_full_name || selectedBooking.guest?.username || 'Khách vãng lai'}
-                                            </span>
-                                            {(selectedBooking.guest_phone || selectedBooking.guest?.phone_number) && (
-                                                <span className="text-xs text-slate-500 inline-flex items-center gap-1">
-                                                    <Phone className="w-3.5 h-3.5 text-slate-400" />
-                                                    <span>{selectedBooking.guest_phone || selectedBooking.guest?.phone_number}</span>
+                                /* Thẻ tóm tắt gọn đơn đã chọn */
+                                <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="space-y-1 min-w-0">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className="font-mono font-bold text-xs bg-emerald-600 text-white px-2 py-0.5 rounded-md shadow-2xs">
+                                                    #{selectedBooking.booking_code}
                                                 </span>
-                                            )}
-                                            {selectedBooking.status === 'checked_in' && (
-                                                <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-300">
-                                                    Khách đang ở
+                                                <span className="font-bold text-sm text-slate-900 truncate">
+                                                    {selectedBooking.guest_name || selectedBooking.guest?.get_full_name || selectedBooking.guest?.username || 'Khách vãng lai'}
                                                 </span>
-                                            )}
-                                        </div>
-
-                                        <div className="text-xs text-slate-600 flex items-center gap-3 flex-wrap">
-                                            {selectedBooking.room_number ? (
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-                                                    <DoorOpen className="w-3.5 h-3.5 text-emerald-600" />
-                                                    <span>Phòng {selectedBooking.room_number} ({selectedBooking.room_name || 'Phòng tiêu chuẩn'})</span>
-                                                </span>
-                                            ) : (
-                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-medium border border-amber-200">
-                                                    <DoorOpen className="w-3.5 h-3.5 text-amber-600" />
-                                                    <span>Chưa gán phòng ({selectedBooking.room_name || 'Phòng tiêu chuẩn'})</span>
-                                                </span>
-                                            )}
-                                            <span className="inline-flex items-center gap-1">
-                                                <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                                                <span>Lưu trú: <strong>{formatDate(selectedBooking.check_in_date)}</strong> <ArrowRight className="w-3 h-3 inline text-slate-400 mx-0.5" /> <strong>{formatDate(selectedBooking.check_out_date)}</strong></span>
-                                            </span>
-                                        </div>
-
-                                        {/* Bảng cân đối tài chính */}
-                                        {bookingFinancials && (
-                                            <div className="grid grid-cols-3 gap-2 pt-2 border-t border-emerald-200/60 text-xs">
-                                                <div className="bg-white/80 p-2.5 rounded-xl border border-emerald-100">
-                                                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Tổng tiền đơn</span>
-                                                    <strong className="text-slate-900 font-mono text-xs sm:text-sm">
-                                                        {formatVND(bookingFinancials.total)}
-                                                    </strong>
-                                                </div>
-                                                <div className="bg-white/80 p-2.5 rounded-xl border border-emerald-100">
-                                                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Đã thanh toán</span>
-                                                    <strong className="text-blue-600 font-mono text-xs sm:text-sm">
-                                                        {formatVND(bookingFinancials.paid)}
-                                                    </strong>
-                                                </div>
-                                                <div className="bg-white/80 p-2.5 rounded-xl border border-emerald-100">
-                                                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Còn thiếu (Cần thu)</span>
-                                                    <strong className={`font-mono text-xs sm:text-sm ${bookingFinancials.remaining > 0 ? 'text-amber-600 font-black' : 'text-emerald-600'}`}>
-                                                        {formatVND(bookingFinancials.remaining)}
-                                                    </strong>
-                                                </div>
+                                                {(selectedBooking.guest_phone || selectedBooking.guest?.phone_number) && (
+                                                    <span className="text-xs text-slate-500 inline-flex items-center gap-1 tabular-nums">
+                                                        <Phone className="w-3 h-3 text-slate-400" />
+                                                        <span>{selectedBooking.guest_phone || selectedBooking.guest?.phone_number}</span>
+                                                    </span>
+                                                )}
+                                                {selectedBooking.status === 'checked_in' && (
+                                                    <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[10px] border border-emerald-300">
+                                                        Đang ở
+                                                    </span>
+                                                )}
                                             </div>
-                                        )}
+
+                                            <div className="text-[11px] text-slate-600 flex items-center gap-2.5 flex-wrap">
+                                                {selectedBooking.room_number ? (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white text-emerald-700 font-bold border border-emerald-200">
+                                                        <DoorOpen className="w-3 h-3 text-emerald-600" />
+                                                        <span>Phòng {selectedBooking.room_number} ({selectedBooking.room_name || 'Phòng tiêu chuẩn'})</span>
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-medium border border-amber-200">
+                                                        <DoorOpen className="w-3 h-3 text-amber-600" />
+                                                        <span>Chưa gán phòng ({selectedBooking.room_name || 'Phòng tiêu chuẩn'})</span>
+                                                    </span>
+                                                )}
+                                                <span className="inline-flex items-center gap-1 tabular-nums">
+                                                    <Calendar className="w-3 h-3 text-slate-400" />
+                                                    <span><strong>{formatDate(selectedBooking.check_in_date)}</strong> → <strong>{formatDate(selectedBooking.check_out_date)}</strong></span>
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedBooking(null)}
+                                            className="shrink-0 text-xs text-slate-600 hover:text-emerald-700 font-semibold px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-emerald-300 transition cursor-pointer whitespace-nowrap"
+                                            title="Chọn đơn khác"
+                                        >
+                                            Đổi đơn
+                                        </button>
                                     </div>
+
+                                    {/* Bảng cân đối tài chính gọn */}
+                                    {bookingFinancials && (
+                                        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-emerald-200/70 text-xs tabular-nums">
+                                            <div className="bg-white/90 px-2.5 py-2 rounded-xl border border-emerald-100">
+                                                <span className="text-slate-400 block text-[10px] uppercase font-bold">Tổng tiền đơn</span>
+                                                <strong className="text-slate-900 text-xs sm:text-sm whitespace-nowrap">
+                                                    {formatVND(bookingFinancials.total)}
+                                                </strong>
+                                            </div>
+                                            <div className="bg-white/90 px-2.5 py-2 rounded-xl border border-emerald-100">
+                                                <span className="text-slate-400 block text-[10px] uppercase font-bold">Đã thanh toán</span>
+                                                <strong className="text-emerald-700 text-xs sm:text-sm whitespace-nowrap">
+                                                    {formatVND(bookingFinancials.paid)}
+                                                </strong>
+                                            </div>
+                                            <div className="bg-white/90 px-2.5 py-2 rounded-xl border border-emerald-100">
+                                                <span className="text-slate-400 block text-[10px] uppercase font-bold">Còn cần thu</span>
+                                                <strong className={`text-xs sm:text-sm whitespace-nowrap ${bookingFinancials.remaining > 0 ? 'text-rose-600 font-black' : 'text-emerald-600'}`}>
+                                                    {formatVND(bookingFinancials.remaining)}
+                                                </strong>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
 
                         {/* 2.2. NHẬP THÔNG TIN TIỀN THU */}
-                        <div className="space-y-4 pt-2 border-t border-slate-100">
+                        <div className="space-y-3.5 pt-3 border-t border-slate-100">
                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                                2. Thông Tin Phiếu Thu & Hình Thức Thanh Toán
+                                2. Thông Tin Phiếu Thu &amp; Hình Thức Thanh Toán
                             </label>
 
                             {/* Số tiền thu */}
                             <div>
-                                <div className="flex items-center justify-between mb-1.5">
+                                <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                                     <label className="text-xs font-bold text-slate-700">
-                                        Số tiền thực thu (VND) <span className="text-rose-500">*</span>
+                                        Số tiền thực thu (đ) <span className="text-rose-500">*</span>
                                     </label>
                                     {bookingFinancials && bookingFinancials.remaining > 0 && (
                                         <div className="flex items-center gap-1.5">
                                             <button
                                                 type="button"
                                                 onClick={() => setCollectAmount(String(bookingFinancials.remaining))}
-                                                className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 transition cursor-pointer"
+                                                className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 transition cursor-pointer tabular-nums"
                                             >
-                                                Thu hết nợ ({formatVND(bookingFinancials.remaining)})
+                                                Thu đủ ({formatVND(bookingFinancials.remaining)})
                                             </button>
                                             <button
                                                 type="button"
@@ -567,64 +569,66 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                                         step="1000"
                                         value={collectAmount}
                                         onChange={(e) => setCollectAmount(e.target.value)}
-                                        placeholder="Nhập số tiền thực thu, ví dụ: 500000"
-                                        className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-base font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+                                        placeholder="Nhập số tiền thực thu, ví dụ: 500.000"
+                                        className={`w-full pl-4 pr-10 py-2.5 bg-white border border-slate-200 rounded-xl placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition ${
+                                            collectAmount ? 'text-base font-bold text-slate-900 tabular-nums' : 'text-sm font-normal text-slate-900'
+                                        }`}
                                         required
                                     />
                                     <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-xs text-slate-400">
-                                        VND
+                                        đ
                                     </span>
                                 </div>
                                 {collectAmount && Number(collectAmount) > 0 && (
-                                    <p className="text-xs text-emerald-600 font-bold mt-1.5 flex items-center gap-1">
-                                        <span>Bằng chữ: </span>
-                                        <span className="font-mono">{formatVND(collectAmount)}</span>
+                                    <p className="text-xs text-emerald-600 font-semibold mt-1 flex items-center gap-1 tabular-nums">
+                                        <span>Số tiền ghi nhận:</span>
+                                        <span className="font-bold">{formatVND(collectAmount)}</span>
                                     </p>
                                 )}
                             </div>
 
                             {/* Phương thức thanh toán */}
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-2">
+                                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                                     Phương thức thanh toán
                                 </label>
-                                <div className="grid grid-cols-3 gap-3">
+                                <div className="grid grid-cols-3 gap-2.5">
                                     <button
                                         type="button"
                                         onClick={() => setPaymentMethod('CASH')}
-                                        className={`p-3 rounded-2xl border text-center transition cursor-pointer flex flex-col items-center gap-1.5 ${
+                                        className={`p-2.5 rounded-xl border text-center transition cursor-pointer flex flex-col items-center gap-1 ${
                                             paymentMethod === 'CASH'
                                                 ? 'bg-amber-50 border-amber-400 text-amber-900 font-bold shadow-xs'
                                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                                         }`}
                                     >
-                                        <Banknote className="w-5 h-5 text-amber-600" />
+                                        <Banknote className="w-4 h-4 text-amber-600" />
                                         <span className="text-xs">Tiền mặt tại quầy</span>
                                     </button>
 
                                     <button
                                         type="button"
                                         onClick={() => setPaymentMethod('TRANSFER')}
-                                        className={`p-3 rounded-2xl border text-center transition cursor-pointer flex flex-col items-center gap-1.5 ${
+                                        className={`p-2.5 rounded-xl border text-center transition cursor-pointer flex flex-col items-center gap-1 ${
                                             paymentMethod === 'TRANSFER'
                                                 ? 'bg-blue-50 border-blue-400 text-blue-900 font-bold shadow-xs'
                                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                                         }`}
                                     >
-                                        <QrCode className="w-5 h-5 text-blue-600" />
+                                        <QrCode className="w-4 h-4 text-blue-600" />
                                         <span className="text-xs">Chuyển khoản VietQR</span>
                                     </button>
 
                                     <button
                                         type="button"
                                         onClick={() => setPaymentMethod('CREDIT_CARD')}
-                                        className={`p-3 rounded-2xl border text-center transition cursor-pointer flex flex-col items-center gap-1.5 ${
+                                        className={`p-2.5 rounded-xl border text-center transition cursor-pointer flex flex-col items-center gap-1 ${
                                             paymentMethod === 'CREDIT_CARD'
                                                 ? 'bg-purple-50 border-purple-400 text-purple-900 font-bold shadow-xs'
                                                 : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                                         }`}
                                     >
-                                        <CreditCard className="w-5 h-5 text-purple-600" />
+                                        <CreditCard className="w-4 h-4 text-purple-600" />
                                         <span className="text-xs">Quẹt thẻ POS</span>
                                     </button>
                                 </div>
@@ -639,20 +643,20 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                                     type="text"
                                     value={note}
                                     onChange={(e) => setNote(e.target.value)}
-                                    placeholder="VD: Khách nộp tiền cọc mặt tại quầy, Thu tiền phòng nhận phòng..."
-                                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition"
+                                    placeholder="VD: Khách nộp tiền mặt đặt cọc tại quầy, thanh toán tiền phòng..."
+                                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:bg-white transition"
                                 />
                             </div>
                         </div>
                     </div>
 
                     {/* 3. FOOTER ACTIONS (Sticky Bottom) */}
-                    <div className="shrink-0 px-6 py-4 bg-slate-50/90 backdrop-blur-xs border-t border-slate-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                    <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-slate-50/90 backdrop-blur-xs border-t border-slate-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
                         <button
                             type="button"
                             onClick={onClose}
                             disabled={isSubmitting}
-                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-100 transition cursor-pointer text-center"
+                            className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs hover:bg-slate-50 transition cursor-pointer text-center"
                         >
                             Hủy bỏ
                         </button>
@@ -660,7 +664,7 @@ export default function CollectCashModal({ isOpen, onClose, onSuccess, initialBo
                         <button
                             type="submit"
                             disabled={isSubmitting || !selectedBooking || !collectAmount || Number(collectAmount) <= 0}
-                            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-emerald-600/30 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold text-xs shadow-sm shadow-emerald-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {isSubmitting ? (
                                 <>

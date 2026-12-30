@@ -2355,6 +2355,8 @@ export default function Checkout() {
                 modalError={modalError}
                 room={room}
                 nights={nights}
+                roomCount={1}
+                guestCount={guestCount}
                 checkInDate={checkInDate}
                 checkOutDate={checkOutDate}
                 guestName={guestName}

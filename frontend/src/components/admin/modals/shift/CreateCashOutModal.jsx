@@ -173,10 +173,10 @@ export default function CreateCashOutModal({
     const cashOut = Number(shiftSummary.cash_out ?? shiftSummary.total_cash_out ?? activeShift?.total_cash_out ?? 0);
     const currentCashInDrawer = Number(shiftSummary.expected_cash ?? (openingCash + cashIn - cashOut));
 
-    // Format tiền tệ VNĐ
+    // Format tiền tệ thống nhất đơn vị "đ" có khoảng trắng
     const formatCurrency = (val) => {
         const num = Number(val) || 0;
-        return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(num);
+        return `${num.toLocaleString('vi-VN')} đ`;
     };
 
     // Tìm kiếm đơn đặt phòng khi gõ từ khóa
@@ -544,15 +544,15 @@ export default function CreateCashOutModal({
             <div className="cash-out-modal-card relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] animate-in zoom-in-95 duration-200 text-left print:border-none print:shadow-none print:max-w-none print:max-h-none">
                 {/* 1. HEADER (Fixed Non-Scrolling) */}
                 <div className="shrink-0 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-white">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center border border-rose-100 shadow-2xs shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 border border-rose-200/80 flex items-center justify-center shrink-0">
                             <ArrowDownCircle className="w-5 h-5" />
                         </div>
-                        <div>
-                            <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
-                                {createdVoucher ? 'Phiếu Chi Tiền & Hoàn Cọc' : 'Lập Phiếu Chi Tiền Mặt / Hoàn Cọc'}
+                        <div className="min-w-0">
+                            <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
+                                {createdVoucher ? 'Phiếu Chi Tiền & Hoàn Cọc' : 'Lập Phiếu Chi / Hoàn Cọc'}
                             </h3>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-slate-500 mt-0.5">
                                 {createdVoucher
                                     ? `Mã phiếu: #${createdVoucher.voucher_code}`
                                     : 'Xuất quỹ tiền két hoặc ghi nhận hoàn trả chuyển khoản'
@@ -563,7 +563,7 @@ export default function CreateCashOutModal({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition cursor-pointer shrink-0"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -703,7 +703,7 @@ export default function CreateCashOutModal({
                                             <Banknote className="w-3.5 h-3.5 text-rose-600" />
                                             <span>Hoàn cọc phòng</span>
                                         </div>
-                                        <span className="text-[10px] text-slate-500 line-clamp-1">Trả cọc khi Checkout / cọc thừa</span>
+                                        <span className="text-[10px] text-slate-500 line-clamp-1">Trả cọc khi Check-out / cọc thừa</span>
                                     </button>
 
                                     <button
@@ -739,9 +739,16 @@ export default function CreateCashOutModal({
                                             <Building2 className="w-3.5 h-3.5 text-blue-600" />
                                             <span>Chi vặt nội bộ quầy</span>
                                         </div>
-                                        <span className="text-[10px] text-slate-500 line-clamp-1">Mua đá, giấy in bill, taxi...</span>
+                                        <span className="text-[10px] text-slate-500 line-clamp-1">Mua đá, giấy in hóa đơn, taxi...</span>
                                     </button>
                                 </div>
+                            </div>
+
+                            {/* Phân mục 2: Thông tin chi tiền & Người nhận */}
+                            <div className="pt-2 border-t border-slate-100">
+                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                    2. Thông Tin Chi Tiền &amp; Người Nhận
+                                </label>
                             </div>
 
                             {/* 2. Chọn đơn phòng lẻ hoặc đơn đặt đoàn liên quan nếu là Hoàn cọc */}
@@ -1018,9 +1025,23 @@ export default function CreateCashOutModal({
                                         </button>
                                     </div>
                                     {paymentMethod === 'CASH' ? (
-                                        <div className="text-[11px] text-slate-500 mt-1.5 flex items-center justify-between">
-                                            <span>Tiền két hiện có:</span>
-                                            <span className="font-mono font-bold text-slate-800">{formatCurrency(currentCashInDrawer)}</span>
+                                        <div className="mt-1.5 space-y-1.5">
+                                            <div className="text-[11px] text-slate-500 flex items-center justify-between">
+                                                <span>Tiền két hiện có:</span>
+                                                <span className={`font-bold tabular-nums ${currentCashInDrawer <= 0 ? 'text-rose-600' : 'text-slate-800'}`}>
+                                                    {formatCurrency(currentCashInDrawer)}
+                                                </span>
+                                            </div>
+                                            {(!activeShift || currentCashInDrawer <= 0 || (Number(amount) > 0 && Number(amount) > currentCashInDrawer)) && (
+                                                <div className="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium flex items-start gap-1.5 leading-snug">
+                                                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                                    <span>
+                                                        {!activeShift
+                                                            ? 'Quầy chưa mở ca trực, không thể chi từ két tiền mặt.'
+                                                            : 'Quỹ két tiền mặt hiện không đủ để chi khoản này.'}
+                                                    </span>
+                                                </div>
+                                            )}
                                         </div>
                                     ) : (
                                         <div className="text-[11px] text-blue-700 mt-1.5 p-2 rounded-xl bg-blue-50/80 border border-blue-200/60 leading-relaxed flex items-start gap-1.5">
@@ -1034,7 +1055,7 @@ export default function CreateCashOutModal({
 
                                 <div>
                                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                                        Số tiền chi ra (VND) <span className="text-rose-500">*</span>
+                                        Số tiền chi ra (đ) <span className="text-rose-500">*</span>
                                     </label>
                                     <div className="relative">
                                         <input
@@ -1043,8 +1064,10 @@ export default function CreateCashOutModal({
                                             step="1000"
                                             value={amount}
                                             onChange={(e) => setAmount(e.target.value)}
-                                            placeholder="VD: 500000"
-                                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-rose-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
+                                            placeholder="VD: 500.000"
+                                            className={`w-full pl-3 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs placeholder:text-slate-400 placeholder:font-normal focus:bg-white focus:outline-none focus:ring-1 focus:ring-rose-500 ${
+                                                amount ? 'font-bold text-rose-600 tabular-nums' : 'font-normal text-slate-900'
+                                            }`}
                                             required
                                         />
                                         <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-bold">đ</span>
@@ -1055,9 +1078,9 @@ export default function CreateCashOutModal({
                                                 key={v}
                                                 type="button"
                                                 onClick={() => setAmount(String(v))}
-                                                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-semibold text-slate-600 cursor-pointer"
+                                                className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[10.5px] font-semibold text-slate-600 cursor-pointer tabular-nums whitespace-nowrap"
                                             >
-                                                {v >= 1000000 ? `${v / 1000000}tr` : `${v / 1000}k`}
+                                                {v.toLocaleString('vi-VN')} đ
                                             </button>
                                         ))}
                                     </div>
@@ -1174,11 +1197,11 @@ export default function CreateCashOutModal({
                                         value={reason}
                                         onChange={(e) => setReason(e.target.value)}
                                         placeholder={
-                                            voucherType === 'REFUND_DEPOSIT' ? 'Hoàn cọc chìa khóa phòng, trả cọc thừa lúc checkout...' :
+                                            voucherType === 'REFUND_DEPOSIT' ? 'Hoàn cọc chìa khóa phòng, trả cọc thừa lúc Check-out...' :
                                             voucherType === 'REFUND_CANCEL' ? 'Hoàn 50% cọc hủy đoàn theo hợp đồng...' :
-                                            'Mua đá lạnh khẩn cấp, mua giấy in bill...'
+                                            'Mua đá lạnh khẩn cấp, mua giấy in hóa đơn...'
                                         }
-                                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
+                                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
                                         required
                                     />
                                 </div>
@@ -1191,27 +1214,27 @@ export default function CreateCashOutModal({
                                         type="text"
                                         value={approvedBy}
                                         onChange={(e) => setApprovedBy(e.target.value)}
-                                        placeholder="Quản lý / Chủ KS"
-                                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
+                                        placeholder="Quản lý / Chủ khách sạn"
+                                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
                                     />
                                 </div>
                             </div>
                         </div>
 
                         {/* 3. FOOTER ACTIONS (Sticky Bottom) */}
-                        <div className="shrink-0 px-5 sm:px-6 py-4 bg-slate-50/90 backdrop-blur-xs border-t border-slate-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+                        <div className="shrink-0 px-5 sm:px-6 py-3.5 bg-slate-50/90 backdrop-blur-xs border-t border-slate-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
                             <button
                                 type="button"
                                 onClick={onClose}
                                 disabled={isSubmitting}
-                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-100 transition cursor-pointer text-center"
+                                className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 font-semibold text-xs hover:bg-slate-50 transition cursor-pointer text-center"
                             >
                                 Hủy bỏ
                             </button>
                             <button
                                 type="submit"
                                 disabled={isSubmitting}
-                                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold text-xs sm:text-sm shadow-md shadow-rose-600/30 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
+                                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-bold text-xs shadow-sm shadow-rose-600/20 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
                             >
                                 {isSubmitting ? (
                                     <>
