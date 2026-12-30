@@ -357,13 +357,13 @@ export default function Profile() {
                             }}
                             className={`px-3 sm:px-4 py-2.5 min-h-[42px] rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 shrink-0 cursor-pointer ${
                                 activeTab === 'info'
-                                    ? 'bg-gradient-to-r from-sky-600 to-blue-700 text-white shadow-md shadow-sky-900/20'
+                                    ? 'bg-gradient-to-r from-sky-600 to-cyan-600 text-white shadow-sm shadow-sky-900/15'
                                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                             }`}
                         >
                             <User className="w-4 h-4 shrink-0" />
                             <span className="sm:hidden truncate">Hồ Sơ Cá Nhân</span>
-                            <span className="hidden sm:inline">Thông Tin Cá Nhân & Tài Khoản</span>
+                            <span className="hidden sm:inline">Thông Tin Cá Nhân &amp; Tài Khoản</span>
                         </button>
 
                         <button
@@ -374,19 +374,19 @@ export default function Profile() {
                             }}
                             className={`px-3 sm:px-4 py-2.5 min-h-[42px] rounded-xl text-xs sm:text-sm font-bold transition flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 shrink-0 cursor-pointer ${
                                 activeTab === 'membership'
-                                    ? 'bg-gradient-to-r from-sky-600 to-blue-700 text-white shadow-md shadow-sky-900/20'
+                                    ? 'bg-gradient-to-r from-sky-600 to-cyan-600 text-white shadow-sm shadow-sky-900/15'
                                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                             }`}
                         >
-                            <Award className="w-4 h-4 text-amber-500 shrink-0" />
+                            <Award className={`w-4 h-4 shrink-0 ${activeTab === 'membership' ? 'text-amber-300' : 'text-amber-500'}`} />
                             <span className="sm:hidden truncate">Thẻ Hội Viên</span>
-                            <span className="hidden sm:inline">Thẻ Hội Viên & Điểm Thưởng</span>
-                            <span className={`hidden sm:inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
+                            <span className="hidden sm:inline">Thẻ Hội Viên &amp; Điểm Thưởng</span>
+                            <span className={`hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                                 activeTab === 'membership'
-                                    ? 'bg-amber-400/20 text-amber-200 border-amber-300/40'
+                                    ? 'bg-white/20 text-white border-white/30'
                                     : 'bg-amber-50 text-amber-800 border-amber-200/80'
                             }`}>
-                                {tierName}
+                                {String(tierName || 'Đồng').replace(/\s*\([^)]*\)\s*/g, '').trim()}
                             </span>
                         </button>
                     </div>
@@ -533,8 +533,8 @@ export default function Profile() {
                                             <Award className="w-3.5 h-3.5 text-amber-500" />
                                             <span>Điểm tích lũy:</span>
                                         </span>
-                                        <span className="font-bold text-slate-800">
-                                            {totalPoints.toLocaleString('vi-VN')} pts
+                                        <span className="font-bold text-slate-800 tabular-nums">
+                                            {totalPoints.toLocaleString('vi-VN')} điểm
                                         </span>
                                     </div>
                                 </div>
@@ -1033,8 +1033,8 @@ export default function Profile() {
                                             Chính Sách Tích Lũy Điểm
                                         </h3>
                                     </div>
-                                    <p className="text-xs text-slate-500 leading-relaxed">
-                                        Mỗi <strong>100.000 VNĐ</strong> thanh toán đặt phòng hoặc dịch vụ thành công tại Khách Sạn TA Đà Nẵng, quý khách sẽ được tích lũy <strong>1 điểm (pts)</strong>.
+                                    <p className="text-xs text-slate-500 leading-relaxed tabular-nums">
+                                        Mỗi <strong className="text-slate-700">100.000 đ</strong> thanh toán đặt phòng hoặc dịch vụ thành công tại Khách Sạn TA Đà Nẵng, quý khách sẽ được tích lũy <strong className="text-slate-700">1 điểm</strong>.
                                     </p>
                                     <div className="mt-4 space-y-2 text-xs text-slate-600">
                                         <div className="flex items-start gap-2">

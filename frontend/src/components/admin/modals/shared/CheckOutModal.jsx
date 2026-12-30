@@ -969,8 +969,8 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                 {/* ========================================================================= */}
                 <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-200/90 flex items-center justify-between shrink-0 bg-white">
                     <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
-                            <ReceiptText className="w-5 h-5 text-amber-400" />
+                        <div className="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 border border-sky-200/80 flex items-center justify-center shrink-0">
+                            <ReceiptText className="w-5 h-5" />
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -1001,7 +1001,7 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                 {/* ========================================================================= */}
                 {/* 2. NỘI DUNG CHÍNH (LOADING / ERROR / THÀNH CÔNG / BỐ CỤC 2 CỘT)            */}
                 {/* ========================================================================= */}
-                <div className={`flex-1 min-h-0 ${!isLoading && !error && !completedInvoice ? 'overflow-y-auto lg:overflow-hidden p-4 sm:p-5' : 'overflow-y-auto p-4 sm:p-6'}`}>
+                <div className={`flex-auto min-h-0 ${!isLoading && !error && !completedInvoice ? 'overflow-y-auto lg:overflow-hidden flex flex-col lg:flex-row gap-5 p-4 sm:p-5' : 'overflow-y-auto p-4 sm:p-6'}`}>
                     {isLoading ? (
                         <div className="py-20 text-center space-y-4">
                             <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
@@ -1093,11 +1093,11 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                         </div>
                     ) : (
                         /* 2B. BỐ CỤC 2 CỘT CHUYÊN NGHIỆP: TRÁI (CHI TIẾT FOLIO) — PHẢI (TÓM TẮT & THU TIỀN) */
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:h-full">
+                        <>
                             {/* ================================================================= */}
                             {/* CỘT TRÁI (7/12): KHÁCH HÀNG, PHỤ THU, KIỂM PHÒNG, BẢNG FOLIO      */}
                             {/* ================================================================= */}
-                            <div className="lg:col-span-7 lg:overflow-y-auto lg:pr-1.5 space-y-4">
+                            <div className="shrink-0 lg:shrink lg:flex-[7] lg:min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pr-1.5 space-y-4">
                                 {/* THÔNG BÁO GỘP ĐOÀN MASTER-BILLING */}
                                 {isGroupRoom && (
                                     <div className="p-3.5 bg-indigo-50 border border-indigo-200 rounded-2xl text-xs space-y-1">
@@ -1171,28 +1171,34 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
 
                                 {/* 2. CẢNH BÁO TRẢ PHÒNG MUỘN KÈM CHECKBOX ÁP DỤNG PHỤ THU */}
                                 {lateCheckOutInfo && (
-                                    <div className="p-3.5 rounded-2xl bg-amber-50/40 border border-amber-200/80 shadow-2xs">
+                                    <div className="p-3.5 rounded-2xl bg-white border border-amber-200/90 shadow-2xs">
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                             <div className="space-y-1 min-w-0 flex-1">
                                                 <div className="flex items-center gap-2 flex-wrap font-bold text-xs sm:text-[13px] text-slate-900">
-                                                    <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                                                    <Clock className="w-4 h-4 text-amber-500 shrink-0" />
                                                     <span>Phát hiện trả phòng muộn lúc {lateCheckOutInfo.currentTime}</span>
-                                                    <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-amber-100/80 text-amber-900 border border-amber-200 whitespace-nowrap shrink-0">
+                                                    <span className="font-sans font-medium text-xs bg-amber-50 text-amber-700 border border-amber-200/80 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
                                                         {lateCheckOutInfo.rule}
                                                     </span>
                                                 </div>
-                                                <p className="text-[11.5px] text-slate-600 leading-relaxed">
-                                                    Giờ trả phòng chuẩn là <strong>{hotelSettings.check_out_time || '12:00'}</strong>. Phụ thu trả muộn <strong>+{lateCheckOutInfo.percent}%</strong> tiền phòng 1 đêm (~<strong className="text-slate-900 tabular-nums whitespace-nowrap">{formatCurrency(lateCheckOutInfo.amount)}</strong>).
+                                                <p className="text-xs text-slate-600 leading-relaxed">
+                                                    Giờ trả chuẩn: <strong className="text-slate-800">{hotelSettings.check_out_time || '12:00'}</strong>. Phụ thu trả muộn <strong className="text-slate-800">+{lateCheckOutInfo.percent}%</strong> tiền phòng 1 đêm (~<strong className="font-semibold text-amber-700 tabular-nums whitespace-nowrap">{formatCurrency(lateCheckOutInfo.amount)}</strong>).
                                                 </p>
                                             </div>
-                                            <label className="flex items-center gap-2 cursor-pointer select-none bg-white hover:bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 shadow-2xs self-start sm:self-center shrink-0 transition whitespace-nowrap">
+                                            <label
+                                                className={`flex items-center gap-2 cursor-pointer select-none px-3 py-2 rounded-xl border self-start sm:self-center shrink-0 transition whitespace-nowrap ${
+                                                    applyLateSurcharge
+                                                        ? 'bg-amber-50/50 border-amber-200/80 hover:bg-amber-50/80'
+                                                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100/70'
+                                                }`}
+                                            >
                                                 <input
                                                     type="checkbox"
                                                     checked={applyLateSurcharge}
                                                     onChange={(e) => setApplyLateSurcharge(e.target.checked)}
                                                     className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 cursor-pointer"
                                                 />
-                                                <span className="text-xs font-bold text-slate-800">
+                                                <span className="text-xs font-semibold text-slate-800">
                                                     {applyLateSurcharge ? 'Áp dụng phụ thu' : 'Miễn phụ thu'}
                                                 </span>
                                             </label>
@@ -1242,42 +1248,36 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                             )}
 
                             {/* Body theo từng trạng thái */}
-                            <div className="pt-3">
+                            <div className="pt-2.5">
                                 {/* TRẠNG THÁI 1: CHƯA YÊU CẦU */}
                                 {inspectionStatus === 'none' && (
-                                    <div className="space-y-3">
-                                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 text-xs text-slate-600 leading-relaxed">
-                                            Khách đang làm thủ tục trả phòng. Bấm nút <strong>"Yêu Cầu Kiểm Phòng"</strong> bên dưới để gửi thông báo tức thì đến nhân viên Buồng phòng đi kiểm tra đồ dùng Minibar và thiết bị phòng {summary?.room_number || booking.room_number}.
-                                        </div>
-
-                                        <div className="flex flex-col sm:flex-row gap-2">
-                                            <input
-                                                type="text"
-                                                placeholder="Ghi chú thêm cho Buồng phòng (VD: Khách vội, cần kiểm nhanh)..."
-                                                value={inspectionNote}
-                                                onChange={(e) => setInspectionNote(e.target.value)}
-                                                className="flex-1 px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-amber-500 font-medium text-slate-800"
-                                            />
-                                            <button
-                                                type="button"
-                                                disabled={isRequestingInspection}
-                                                onClick={handleRequestInspection}
-                                                className="px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
-                                            >
-                                                <BellRing className="w-4 h-4" />
-                                                <span>{isRequestingInspection ? 'Đang gửi...' : 'Yêu Cầu Kiểm Phòng'}</span>
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={isRequestingInspection}
-                                                onClick={handleQuickSelfInspection}
-                                                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
-                                                title="Khách cam kết không dùng đồ và phòng nguyên vẹn, kiểm nhanh để checkout"
-                                            >
-                                                <Zap className="w-4 h-4 text-amber-600" />
-                                                <span>Kiểm nhanh tại quầy</span>
-                                            </button>
-                                        </div>
+                                    <div className="flex flex-col sm:flex-row gap-2">
+                                        <input
+                                            type="text"
+                                            placeholder="Ghi chú cho Buồng phòng..."
+                                            value={inspectionNote}
+                                            onChange={(e) => setInspectionNote(e.target.value)}
+                                            className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:border-amber-500 font-medium text-slate-800"
+                                        />
+                                        <button
+                                            type="button"
+                                            disabled={isRequestingInspection}
+                                            onClick={handleRequestInspection}
+                                            className="px-4 py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                                        >
+                                            <BellRing className="w-4 h-4" />
+                                            <span>{isRequestingInspection ? 'Đang gửi...' : 'Yêu Cầu Kiểm Phòng'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={isRequestingInspection}
+                                            onClick={handleQuickSelfInspection}
+                                            className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                                            title="Khách cam kết không dùng đồ và phòng nguyên vẹn, kiểm nhanh để checkout"
+                                        >
+                                            <Zap className="w-4 h-4 text-amber-600" />
+                                            <span>Kiểm nhanh tại quầy</span>
+                                        </button>
                                     </div>
                                 )}
 
@@ -1919,10 +1919,10 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                             {/* ================================================================= */}
                             {/* CỘT PHẢI (5/12): TÓM TẮT THANH TOÁN & THU TIỀN PHÁT SINH          */}
                             {/* ================================================================= */}
-                            <div className="lg:col-span-5 lg:overflow-y-auto lg:pl-1 space-y-4">
+                            <div className="shrink-0 lg:shrink lg:flex-[5] lg:min-w-0 lg:min-h-0 lg:overflow-y-auto lg:pl-1 space-y-3">
                                 {/* 1. THẺ TÓM TẮT THANH TOÁN (5–6 DÒNG CỐT LÕI) */}
-                                <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs space-y-3">
-                                    <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                                <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs space-y-2.5">
+                                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                                         <h3 className="text-[13px] font-bold text-slate-900 uppercase tracking-wide flex items-center gap-2">
                                             <ReceiptText className="w-4 h-4 text-slate-700 shrink-0" />
                                             <span>Tóm Tắt Thanh Toán</span>
@@ -2023,7 +2023,7 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                                         )}
 
                                         {/* Đường kẻ đậm + SỐ TIỀN CẦN THANH TOÁN THÊM */}
-                                        <div className="pt-2.5 mt-1 border-t-2 border-slate-200 flex items-baseline justify-between gap-3">
+                                        <div className="pt-2 my-2 border-t-2 border-slate-200 flex items-baseline justify-between gap-3">
                                             <span className="text-[11px] font-extrabold text-slate-900 uppercase tracking-wide leading-snug">
                                                 {isGroupRoom
                                                     ? 'Cần thu khách tại quầy'
@@ -2053,8 +2053,8 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
 
                                 {/* 2. THẺ THU TIỀN PHÁT SINH (VIETQR / POS / TIỀN MẶT) */}
                                 {currentRemainingBalance > 0 ? (
-                                    <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs space-y-3.5 animate-in fade-in duration-200">
-                                        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                                    <div className="p-3.5 rounded-2xl border border-slate-200 bg-white shadow-xs space-y-2.5 animate-in fade-in duration-200">
+                                        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <CreditCard className="w-4 h-4 text-slate-700 shrink-0" />
                                                 <h4 className="font-bold text-slate-900 text-[13px] truncate">
@@ -2106,67 +2106,63 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                                             </button>
                                         </div>
 
-                                        {/* FORM THANH TOÁN VIETQR */}
+                                        {/* FORM THANH TOÁN VIETQR (BỐ CỤC NGANG GỌN GÀNG) */}
                                         {paymentMethod === 'bank_transfer' && (
-                                            <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
-                                                {/* Mã QR sắc nét căn giữa */}
-                                                <div className="flex flex-col items-center gap-2">
-                                                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white text-slate-700 text-[10px] font-bold border border-slate-200 shadow-2xs">
-                                                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                                        <span>VietQR Chuyển khoản tức thì</span>
-                                                    </div>
-                                                    <div className="p-2 bg-white rounded-2xl border border-slate-200 w-44 h-44 sm:w-48 sm:h-48 flex items-center justify-center shadow-2xs">
+                                            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2.5">
+                                                <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-3 bg-white p-2.5 rounded-xl border border-slate-200/80">
+                                                    {/* Mã QR sắc nét bên trái */}
+                                                    <div className="w-[128px] h-[128px] p-1.5 bg-white rounded-xl border border-slate-200 shrink-0 flex items-center justify-center">
                                                         {qrUrl ? (
                                                             <img
                                                                 src={qrUrl}
                                                                 alt={`VietQR thanh toán ${formatCurrency(currentRemainingBalance)}`}
-                                                                className="w-full h-full object-contain rounded-xl"
+                                                                className="w-full h-full object-contain rounded-lg"
                                                             />
                                                         ) : (
-                                                            <div className="text-[11px] text-slate-400 text-center">Đang nạp mã QR...</div>
+                                                            <div className="text-[11px] text-slate-400 text-center">Đang nạp QR...</div>
                                                         )}
                                                     </div>
-                                                </div>
 
-                                                {/* Thông tin tài khoản căn thẳng hàng + Ánh xạ mã BIN sang tên ngân hàng */}
-                                                <div className="space-y-1.5 text-xs bg-white p-3 rounded-xl border border-slate-200/80">
-                                                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-1.5">
-                                                        <span className="text-slate-500 shrink-0">Ngân hàng</span>
-                                                        <strong className="text-slate-900 text-right leading-snug">
-                                                            {getBankNameFromBin(bankConfig.bank_bin)}
-                                                        </strong>
-                                                    </div>
-                                                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-                                                        <span className="text-slate-500 shrink-0">Số tài khoản</span>
-                                                        <div className="flex items-center gap-1.5">
-                                                            <strong className="font-mono text-slate-900 tabular-nums">
-                                                                {bankConfig.account_no}
+                                                    {/* Thông tin chuyển khoản bên phải */}
+                                                    <div className="flex-1 min-w-0 w-full flex flex-col justify-between gap-1.5 text-[11.5px]">
+                                                        <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-1">
+                                                            <span className="text-slate-500 shrink-0">Ngân hàng</span>
+                                                            <strong className="text-slate-900 text-right leading-snug">
+                                                                {getBankNameFromBin(bankConfig.bank_bin)}
                                                             </strong>
-                                                            <button
-                                                                type="button"
-                                                                onClick={handleCopyAccountNo}
-                                                                className="p-1 rounded-md text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer"
-                                                                title={copiedAccountNo ? 'Đã sao chép số tài khoản' : 'Sao chép số tài khoản'}
-                                                            >
-                                                                {copiedAccountNo ? (
-                                                                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                                                ) : (
-                                                                    <Copy className="w-3.5 h-3.5" />
-                                                                )}
-                                                            </button>
                                                         </div>
-                                                    </div>
-                                                    <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-                                                        <span className="text-slate-500 shrink-0">Chủ tài khoản</span>
-                                                        <strong className="text-slate-900 text-right">
-                                                            {bankConfig.account_name}
-                                                        </strong>
-                                                    </div>
-                                                    <div className="flex items-baseline justify-between gap-2 pt-0.5">
-                                                        <span className="font-semibold text-slate-700 shrink-0">Số tiền cần quét</span>
-                                                        <strong className="text-base text-rose-600 font-black whitespace-nowrap tabular-nums">
-                                                            {formatCurrency(currentRemainingBalance)}
-                                                        </strong>
+                                                        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1">
+                                                            <span className="text-slate-500 shrink-0">Số TK</span>
+                                                            <div className="flex items-center gap-1 min-w-0">
+                                                                <strong className="font-mono text-slate-900 tabular-nums truncate">
+                                                                    {bankConfig.account_no}
+                                                                </strong>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={handleCopyAccountNo}
+                                                                    className="p-0.5 rounded text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition cursor-pointer shrink-0"
+                                                                    title={copiedAccountNo ? 'Đã sao chép số tài khoản' : 'Sao chép số tài khoản'}
+                                                                >
+                                                                    {copiedAccountNo ? (
+                                                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                                                    ) : (
+                                                                        <Copy className="w-3.5 h-3.5" />
+                                                                    )}
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1">
+                                                            <span className="text-slate-500 shrink-0">Chủ TK</span>
+                                                            <strong className="text-slate-900 text-right truncate">
+                                                                {bankConfig.account_name}
+                                                            </strong>
+                                                        </div>
+                                                        <div className="flex items-baseline justify-between gap-2">
+                                                            <span className="font-semibold text-slate-700 shrink-0">Số tiền</span>
+                                                            <strong className="text-sm text-rose-600 font-black whitespace-nowrap tabular-nums">
+                                                                {formatCurrency(currentRemainingBalance)}
+                                                            </strong>
+                                                        </div>
                                                     </div>
                                                 </div>
 
@@ -2301,7 +2297,7 @@ export default function CheckOutModal({ booking, onClose, onSuccess, onOpenInvoi
                                     )
                                 )}
                             </div>
-                        </div>
+                        </>
                 )}
                 </div>
 

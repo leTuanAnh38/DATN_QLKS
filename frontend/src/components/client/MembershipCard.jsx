@@ -1,5 +1,15 @@
 import React from 'react';
-import { Award, Tag, Crown, ChevronRight, Zap, ShieldCheck, Gift, CheckCircle2, Lightbulb } from 'lucide-react';
+import { Award, Crown, Zap, ShieldCheck, CheckCircle2, Lightbulb } from 'lucide-react';
+
+const formatTierShort = (name) => {
+    if (!name) return 'Đồng';
+    return String(name).replace(/\s*\([^)]*\)\s*/g, '').trim() || 'Đồng';
+};
+
+const formatTierLabel = (name) => {
+    const short = formatTierShort(name);
+    return /^hạng\s+/i.test(short) ? short : `Hạng ${short}`;
+};
 
 export default function MembershipCard({ user }) {
     if (!user) return null;
@@ -75,6 +85,13 @@ export default function MembershipCard({ user }) {
     const discountVal = Number(currentTier.discount_percent) || 0;
     const pointsNeeded = nextTier ? Math.max(0, Number(nextTier.points_needed || 0)) : 0;
     const spendNeededVND = pointsNeeded * 100000;
+    const currentTierShort = formatTierShort(currentTier.name);
+    const currentTierLabel = formatTierLabel(currentTier.name);
+    const nextTierShort = nextTier ? formatTierShort(nextTier.name) : '';
+    const nextTierLabel = nextTier ? formatTierLabel(nextTier.name) : '';
+    const nextTierTargetPoints = nextTier
+        ? Number(nextTier.min_points || (totalPoints + pointsNeeded))
+        : totalPoints;
 
     return (
         <div className="bg-gradient-to-b from-white via-amber-50/15 to-white rounded-3xl p-4 sm:p-7 shadow-xl border border-amber-100/60 relative overflow-hidden mb-8 sm:mb-10">
@@ -86,28 +103,22 @@ export default function MembershipCard({ user }) {
                             <Award className="w-5 h-5" />
                         </span>
                         <h2 className="font-serif text-lg sm:text-2xl font-bold text-slate-900 leading-snug">
-                            <span className="sm:hidden">Thẻ Khách Hàng Thân Thiết</span>
-                            <span className="hidden sm:inline">Thẻ Khách Hàng Thân Thiết (Loyalty Club)</span>
+                            Thẻ Khách Hàng Thân Thiết
                         </h2>
                     </div>
-                    <p className="text-xs text-slate-500 mt-1.5 sm:mt-1">
-                        Tích 1 điểm cho mỗi 100.000 VNĐ thanh toán thành công. Tự động thăng hạng thẻ và nhận chiết khấu phòng.
+                    <p className="text-xs text-slate-500 mt-1.5 sm:mt-1 tabular-nums">
+                        Tích 1 điểm cho mỗi 100.000 đ thanh toán thành công. Tự động thăng hạng thẻ và nhận chiết khấu phòng.
                     </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                    {discountVal > 0 ? (
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
-                            <Tag className="w-3.5 h-3.5 shrink-0" />
-                            <span>Ưu đãi giảm {discountVal}% phòng</span>
-                        </span>
-                    ) : (
+                {discountVal <= 0 && (
+                    <div className="flex items-center gap-2 shrink-0">
                         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold bg-amber-50/80 text-amber-800 border border-amber-200/80 whitespace-nowrap">
                             <Award className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                             <span className="sm:hidden">Hội viên khởi đầu • Tích điểm</span>
                             <span className="hidden sm:inline">Hội viên khởi đầu • Tích điểm thăng hạng</span>
                         </span>
-                    )}
-                </div>
+                    </div>
+                )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
@@ -125,11 +136,11 @@ export default function MembershipCard({ user }) {
                             <div className="min-w-0 flex-1">
                                 <span className="text-[9px] sm:text-[9.5px] tracking-[0.12em] sm:tracking-[0.14em] font-extrabold uppercase opacity-85 block text-white/90 whitespace-nowrap truncate">
                                     <span className="sm:hidden">TA CLUB • ĐÀ NẴNG</span>
-                                    <span className="hidden sm:inline">TA ĐÀ NẴNG LUXURY RESORT &amp; RETREAT</span>
+                                    <span className="hidden sm:inline">TA ĐÀ NẴNG LUXURY RESORT &amp; HOTEL</span>
                                 </span>
                                 <h3 className="text-sm sm:text-base font-black tracking-wide sm:tracking-wider flex items-center gap-1.5 mt-0.5 uppercase drop-shadow-sm min-w-0">
                                     <Crown className="w-4 h-4 text-amber-300 shrink-0" />
-                                    <span className="truncate">{currentTier.name}</span>
+                                    <span className="truncate">{currentTierLabel}</span>
                                 </h3>
                             </div>
 
@@ -159,9 +170,9 @@ export default function MembershipCard({ user }) {
                                     <span className="text-[10px] uppercase tracking-widest opacity-75 block">
                                         Tổng điểm tích lũy
                                     </span>
-                                    <div className="text-2xl xs:text-3xl font-black tracking-tight flex items-baseline gap-1.5">
+                                    <div className="text-2xl xs:text-3xl font-black tracking-tight flex items-baseline gap-1.5 tabular-nums">
                                         {totalPoints.toLocaleString('vi-VN')}
-                                        <span className="text-xs font-semibold tracking-wider opacity-80">PTS</span>
+                                        <span className="text-xs font-semibold tracking-wider opacity-80">ĐIỂM</span>
                                     </div>
                                 </div>
                                 <div className="text-right shrink-0">
@@ -204,20 +215,33 @@ export default function MembershipCard({ user }) {
                                     Cấp bậc hội viên:
                                 </span>
                                 <span className="font-bold text-slate-900 text-sm">
-                                    {currentTier.name}
+                                    {currentTierLabel}
                                 </span>
                             </div>
 
                             {nextTier ? (
                                 <span className="text-xs font-semibold px-3 py-1 bg-amber-50 text-amber-800 rounded-full border border-amber-200/80 inline-flex items-center gap-1.5 leading-snug max-w-full tabular-nums">
                                     <Zap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    <span>Còn {pointsNeeded} điểm → {nextTier.name}</span>
+                                    <span>Còn {pointsNeeded.toLocaleString('vi-VN')} điểm lên hạng {nextTierShort}</span>
                                 </span>
                             ) : (
                                 <span className="text-xs font-semibold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200 inline-flex items-center gap-1 leading-snug max-w-full">
                                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                    <span>Hạng cao nhất ({currentTier.name})</span>
+                                    <span>Hạng cao nhất ({currentTierShort})</span>
                                 </span>
+                            )}
+                        </div>
+
+                        {/* Chỉ số tiến độ đối xứng phía trên thanh chạy */}
+                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5 tabular-nums">
+                            <span className="font-medium text-slate-500">{currentTierLabel}</span>
+                            <span className="font-medium text-slate-600">
+                                {nextTier
+                                    ? `${totalPoints.toLocaleString('vi-VN')} / ${nextTierTargetPoints.toLocaleString('vi-VN')} điểm`
+                                    : `${totalPoints.toLocaleString('vi-VN')} điểm`}
+                            </span>
+                            {nextTier && (
+                                <span className="font-medium text-amber-700">{nextTierLabel}</span>
                             )}
                         </div>
 
@@ -235,9 +259,10 @@ export default function MembershipCard({ user }) {
                                 <div className="flex items-start gap-1.5">
                                     <Lightbulb className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
                                     <span>
-                                        Quý khách đang có <strong className="text-slate-900 font-bold">{totalPoints.toLocaleString('vi-VN')}</strong> điểm. 
-                                        Cần chi tiêu thêm <strong className="text-amber-700 font-bold">{spendNeededVND.toLocaleString('vi-VN')} VNĐ</strong> (tương đương <strong className="text-amber-700 font-bold">{pointsNeeded} điểm</strong>) 
-                                        để lên hạng <strong className="text-slate-900 font-bold">{nextTier.name}</strong> (Hưởng ưu đãi giảm {Number(nextTier.discount_percent)}% cho các lần đặt phòng tiếp theo).
+                                        Quý khách đang có <strong className="text-slate-900 font-bold">{totalPoints.toLocaleString('vi-VN')} điểm</strong>. Cần chi tiêu thêm{' '}
+                                        <strong className="text-amber-700 font-bold whitespace-nowrap">{spendNeededVND.toLocaleString('vi-VN')} đ</strong> (tương đương{' '}
+                                        <strong className="text-amber-700 font-bold whitespace-nowrap">{pointsNeeded.toLocaleString('vi-VN')} điểm</strong>) để lên hạng{' '}
+                                        <strong className="text-slate-900 font-bold">{nextTierShort}</strong> — hưởng ưu đãi giảm {Number(nextTier.discount_percent)}% cho các lần đặt phòng tiếp theo.
                                     </span>
                                 </div>
                             ) : (
@@ -260,9 +285,9 @@ export default function MembershipCard({ user }) {
                                 <Zap className="w-4 h-4" />
                             </div>
                             <div>
-                                <h4 className="text-xs font-bold text-slate-800">Cơ chế tích điểm 100k = 1 pt</h4>
-                                <p className="text-[11px] text-slate-500 mt-0.5">
-                                    Cứ mỗi 100.000 VNĐ thanh toán thành công lúc trả phòng sẽ tự động cộng 1 điểm.
+                                <h4 className="text-xs font-bold text-slate-800 tabular-nums">Tích điểm: 100.000 đ = 1 điểm</h4>
+                                <p className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                                    Cứ mỗi 100.000 đ thanh toán thành công lúc trả phòng sẽ tự động cộng 1 điểm.
                                 </p>
                             </div>
                         </div>
@@ -279,7 +304,7 @@ export default function MembershipCard({ user }) {
                                     {discountVal > 0
                                         ? 'Áp dụng tự động trừ vào tổng tiền phòng tại bước xác nhận thanh toán đặt phòng.'
                                         : (nextTier
-                                            ? `Thăng hạng ${nextTier.name} để nhận ngay ưu đãi giảm ${Number(nextTier.discount_percent)}% cho mọi đơn phòng.`
+                                            ? `Thăng hạng ${nextTierShort} để nhận ngay ưu đãi giảm ${Number(nextTier.discount_percent)}% cho mọi đơn phòng.`
                                             : 'Áp dụng chiết khấu đặc quyền cho mọi đơn đặt phòng.')
                                     }
                                 </p>
