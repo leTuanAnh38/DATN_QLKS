@@ -161,7 +161,7 @@ export const ServiceOrderCard: React.FC<ServiceOrderCardProps> = React.memo(({
 
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={localStyles.titleLine}>
-            <Text style={[localStyles.serviceName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+            <Text style={[localStyles.serviceName, !isDark && { color: '#0F172A' }]} numberOfLines={2}>
               {item.service_name}
             </Text>
             <View style={localStyles.qtyBadge}>
@@ -502,13 +502,14 @@ const localStyles = StyleSheet.create({
   },
   titleLine: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 6,
   },
   serviceName: {
     flex: 1,
     fontSize: 14,
+    lineHeight: 19,
     fontWeight: '800',
     color: '#F8FAFC',
   },

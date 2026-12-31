@@ -147,7 +147,7 @@ export const ServiceOrderDetailModal: React.FC<ServiceOrderDetailModalProps> = (
                 ) : null}
               </View>
               <Text style={[styles.subtitle, !isDark && { color: '#64748B' }]} numberOfLines={1}>
-                Phòng P.{item.room_number || '?'}{floorLabel ? ` (T.${floorLabel})` : ''}
+                Phòng {item.room_number || '?'}{floorLabel ? ` • Tầng ${floorLabel}` : ''}
                 {item.booking_code ? ` • #${item.booking_code}` : ''}
                 {` • ${actionConfig.catLabel}`}
               </Text>

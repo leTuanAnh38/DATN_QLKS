@@ -75,6 +75,10 @@ export const calculateTicketSLA = (
   let elapsedText = '';
   if (elapsedMinutes < 60) {
     elapsedText = `${elapsedMinutes}p`;
+  } else if (elapsedMinutes >= 1440) {
+    const days = Math.floor(elapsedMinutes / 1440);
+    const remHours = Math.floor((elapsedMinutes % 1440) / 60);
+    elapsedText = remHours > 0 ? `${days} ngày ${remHours} giờ` : `${days} ngày`;
   } else {
     const hours = Math.floor(elapsedMinutes / 60);
     const mins = elapsedMinutes % 60;
@@ -90,7 +94,7 @@ export const calculateTicketSLA = (
 
   if (isOverdue) {
     statusBadge = {
-      label: `QUÁ HẠN SLA (${elapsedText})`,
+      label: `Quá hạn SLA (${elapsedText})`,
       color: '#EF4444',
       bg: 'rgba(239, 68, 68, 0.16)',
       border: '#EF4444',

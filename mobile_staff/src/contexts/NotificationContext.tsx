@@ -22,6 +22,7 @@ export type TabBadges = Record<TabBadgeKey, number>;
 interface NotificationContextValue {
   notifications: NotificationItem[];
   unreadCount: number;
+  totalCount: number;
   loading: boolean;
   tabBadges: TabBadges;
   fetchNotifications: (isSilent?: boolean) => Promise<void>;
@@ -43,6 +44,7 @@ const DEFAULT_BADGES: TabBadges = {
 const NotificationContext = createContext<NotificationContextValue>({
   notifications: [],
   unreadCount: 0,
+  totalCount: 0,
   loading: false,
   tabBadges: DEFAULT_BADGES,
   fetchNotifications: async () => {},
@@ -58,6 +60,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   const { user, token } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
   const [tabBadges, setTabBadges] = useState<TabBadges>(DEFAULT_BADGES);
   const isAuthenticated = Boolean(token && user);
@@ -90,14 +93,23 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
           params: { page_size: 30 },
         });
         const data = res.data;
-        const list = data.results || data.data || [];
+        const list = Array.isArray(data.results || data.data) ? (data.results || data.data) : [];
         const unread =
           typeof data.unread_count === 'number'
             ? data.unread_count
-            : (Array.isArray(list) ? list : []).filter((n: NotificationItem) => !n.is_read).length;
+            : list.filter((n: NotificationItem) => !n.is_read).length;
+        const rawTotal =
+          typeof data.total_count === 'number'
+            ? data.total_count
+            : typeof data.all_count === 'number'
+            ? data.all_count
+            : typeof data.count === 'number'
+            ? data.count
+            : list.length;
 
-        setNotifications(Array.isArray(list) ? list : []);
+        setNotifications(list);
         setUnreadCount(unread);
+        setTotalCount(Math.max(rawTotal, unread, list.length));
       } catch (e) {
         console.warn('Lỗi lấy thông báo:', e);
       } finally {
@@ -196,6 +208,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (!isAuthenticated) {
       setNotifications([]);
       setUnreadCount(0);
+      setTotalCount(0);
       setTabBadges(DEFAULT_BADGES);
     }
   }, [isAuthenticated]);
@@ -293,6 +306,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       value={{
         notifications,
         unreadCount,
+        totalCount,
         loading,
         tabBadges,
         fetchNotifications,

@@ -27,7 +27,7 @@ export const getStatusConfig = (status: string, isDark: boolean = true) => {
         border: isDark ? Palette.gold.border : 'rgba(245, 158, 11, 0.4)',
         text: isDark ? Palette.gold.light : '#D97706',
         dot: Palette.gold.main,
-        actionText: 'DỌN XONG',
+        actionText: 'Đã dọn xong',
         actionBg: Palette.emerald.main,
         actionColor: '#FFFFFF',
         actionIcon: 'checkmark-circle',
@@ -205,7 +205,7 @@ function RoomCard({
             ]}
           >
             <Text style={[styles.floorPillText, !isDark && { color: '#B45309', fontWeight: '900' }]}>
-              {item.floor}F
+              T{item.floor}
             </Text>
           </View>
         </View>

@@ -50,7 +50,7 @@ const getRoleMeta = (role?: string) => {
     case 'owner':
       return { label: 'Chủ KS', color: '#F59E0B' };
     case 'admin':
-      return { label: 'Admin', color: '#A855F7' };
+      return { label: 'Quản trị', color: '#A855F7' };
     case 'manager':
       return { label: 'Quản lý', color: '#3B82F6' };
     case 'receptionist':
@@ -66,6 +66,13 @@ const getRoleMeta = (role?: string) => {
     default:
       return { label: role || 'Nhân sự', color: '#64748B' };
   }
+};
+
+// Loại bỏ cụm tiếng Anh thừa trong ngoặc ở chức danh / vai trò (VD: "Nhân Viên Lễ Tân (Receptionist)" -> "Nhân Viên Lễ Tân")
+const stripEnglishParens = (raw?: string | null): string => {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  return s.replace(/\s*\(\s*[A-Za-z][A-Za-z\s/&.-]*\s*\)\s*/g, ' ').replace(/\s{2,}/g, ' ').trim();
 };
 
 // Phân loại ca làm việc khớp với chuẩn 0007_normalize_employee_shifts_and_positions
@@ -144,16 +151,22 @@ const formatDateVi = (raw?: string | null): string => {
   if (!raw) return 'Chưa cập nhật';
   const d = new Date(raw);
   if (isNaN(d.getTime())) return String(raw);
-  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}/${mo}/${yyyy}`;
 };
 
-const formatDateTimeVi = (raw?: string | null): string => {
-  if (!raw) return 'Chưa có dữ liệu';
+const formatDateTimeVi = (raw?: string | null): string | null => {
+  if (!raw) return null;
   const d = new Date(raw);
-  if (isNaN(d.getTime())) return String(raw);
-  const timeStr = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-  const dateStr = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  return `${timeStr} • ${dateStr}`;
+  if (isNaN(d.getTime())) return null;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${hh}:${mm} • ${dd}/${mo}/${yyyy}`;
 };
 
 export default function StaffDirectoryModal({ visible, onClose }: StaffDirectoryModalProps) {
@@ -258,13 +271,13 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
     return { myEmployee: me, colleagues: others };
   }, [employees, isCurrentUser]);
 
-  // Đếm quân số theo ca trực (tính đủ cả toàn bộ nhân sự khách sạn kể cả bản thân)
+  // Đếm quân số theo ca trực dựa trên đúng tập đồng nghiệp hiển thị (khớp 100% với dòng tiêu đề phụ & danh sách lọc)
   const shiftStats = useMemo(() => {
     let morning = 0;
     let afternoon = 0;
     let night = 0;
     let other = 0;
-    employees.forEach((emp) => {
+    colleagues.forEach((emp) => {
       const info = parseShiftInfo(emp.employee_profile?.shift || emp.shift);
       if (info.bucket === 'morning') morning += 1;
       else if (info.bucket === 'afternoon') afternoon += 1;
@@ -275,8 +288,8 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
       (emp) =>
         emp.is_active !== false && checkIsShiftActiveNow(emp.employee_profile?.shift || emp.shift)
     ).length;
-    return { total: employees.length, morning, afternoon, night, other, onDutyColleagues };
-  }, [employees, colleagues]);
+    return { total: colleagues.length, morning, afternoon, night, other, onDutyColleagues };
+  }, [colleagues]);
 
   const filteredEmployees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -611,7 +624,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
               >
                 Đang lọc:{' '}
                 {[
-                  onlyOnDuty ? 'Đang trong ca' : null,
+                  onlyOnDuty ? 'Đang trực' : null,
                   roleFilter !== 'all' ? ROLE_FILTERS.find((r) => r.key === roleFilter)?.label : null,
                   extraShiftFilter !== 'all'
                     ? EXTRA_SHIFT_FILTERS.find((s) => s.key === extraShiftFilter)?.label
@@ -670,7 +683,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                       { color: onlyOnDuty ? (isDark ? '#34D399' : '#047857') : colors.textMuted },
                     ]}
                   >
-                    Chỉ hiện đang trong ca ({shiftStats.onDutyColleagues})
+                    Chỉ hiện đang trực ({shiftStats.onDutyColleagues})
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -796,7 +809,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                 const profile = item.employee_profile || {};
                 const empCode = profile.employee_code || `NV-${item.id}`;
                 const department = profile.department || 'Vận hành';
-                const position = profile.position || '';
+                const position = stripEnglishParens(profile.position || '');
                 const rawShift = profile.shift || item.shift;
                 const shiftInfo = parseShiftInfo(rawShift);
                 const avatarUri = resolveMobileMediaUrl(item.avatar, apiUrl);
@@ -966,7 +979,9 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
           const detailOnDuty = detailActive && checkIsShiftActiveNow(detailRawShift);
           const detailEmpCode = detailProfile.employee_code || `NV-${selectedEmployee.id}`;
           const detailDept = detailProfile.department || 'Vận hành khách sạn';
-          const detailPos = detailProfile.position || selectedEmployee.role_display || detailRole.label;
+          const detailPos =
+            stripEnglishParens(detailProfile.position || selectedEmployee.role_display) || detailRole.label;
+          const detailLastLogin = formatDateTimeVi(selectedEmployee.last_login);
 
           return (
             <View style={styles.detailBackdrop}>
@@ -1032,35 +1047,28 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                           ]}
                         >
                           <Text style={[styles.rolePillText, { color: detailRole.color }]}>
-                            {selectedEmployee.role_display || detailRole.label}
+                            {detailRole.label}
                           </Text>
                         </View>
-                        <View
-                          style={[
-                            styles.rolePill,
-                            {
-                              backgroundColor: detailActive
-                                ? 'rgba(16, 185, 129, 0.14)'
-                                : 'rgba(239, 68, 68, 0.14)',
-                              borderColor: detailActive
-                                ? 'rgba(16, 185, 129, 0.4)'
-                                : 'rgba(239, 68, 68, 0.4)',
-                            },
-                          ]}
-                        >
-                          <Text
+                        {!detailActive ? (
+                          <View
                             style={[
-                              styles.rolePillText,
-                              { color: detailActive ? '#10B981' : '#EF4444' },
+                              styles.rolePill,
+                              {
+                                backgroundColor: 'rgba(239, 68, 68, 0.14)',
+                                borderColor: 'rgba(239, 68, 68, 0.4)',
+                              },
                             ]}
                           >
-                            {detailActive ? 'Đang hoạt động' : 'Tạm ngưng'}
-                          </Text>
-                        </View>
+                            <Text style={[styles.rolePillText, { color: '#EF4444' }]}>
+                              Tạm ngưng
+                            </Text>
+                          </View>
+                        ) : null}
                         {detailOnDuty ? (
-                          <View style={styles.onDutyPill}>
+                          <View style={[styles.onDutyPill, { marginLeft: 0 }]}>
                             <View style={styles.onDutyDot} />
-                            <Text style={styles.onDutyPillText}>Đang trong ca</Text>
+                            <Text style={styles.onDutyPillText}>Đang trực</Text>
                           </View>
                         ) : null}
                       </View>
@@ -1091,7 +1099,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                       <Text style={[styles.detailRowVal, { color: colors.text }]}>{detailPos}</Text>
                     </View>
                     <View style={[styles.detailRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
-                      <Ionicons name={detailShift.icon} size={15} color={detailShift.color} style={styles.detailRowIcon} />
+                      <Ionicons name="time-outline" size={15} color={detailShift.color} style={styles.detailRowIcon} />
                       <Text style={[styles.detailRowLabel, { color: colors.textMuted }]}>Ca trực</Text>
                       <Text style={[styles.detailRowVal, { color: detailShift.color }]}>
                         {detailRawShift || 'Chưa xếp ca'}
@@ -1157,13 +1165,15 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                         {formatDateVi(detailProfile.hire_date || selectedEmployee.date_joined)}
                       </Text>
                     </View>
-                    <View style={[styles.detailRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
-                      <Ionicons name="time-outline" size={15} color="#64748B" style={styles.detailRowIcon} />
-                      <Text style={[styles.detailRowLabel, { color: colors.textMuted }]}>Đăng nhập cuối</Text>
-                      <Text style={[styles.detailRowVal, { color: colors.text }]}>
-                        {formatDateTimeVi(selectedEmployee.last_login)}
-                      </Text>
-                    </View>
+                    {detailLastLogin ? (
+                      <View style={[styles.detailRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
+                        <Ionicons name="time-outline" size={15} color="#64748B" style={styles.detailRowIcon} />
+                        <Text style={[styles.detailRowLabel, { color: colors.textMuted }]}>Đăng nhập cuối</Text>
+                        <Text style={[styles.detailRowVal, { color: colors.text }]}>
+                          {detailLastLogin}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </ScrollView>
 
@@ -1197,7 +1207,7 @@ export default function StaffDirectoryModal({ visible, onClose }: StaffDirectory
                   >
                     <Ionicons name="chatbubble-ellipses-outline" size={15} color="#D97706" style={{ marginRight: 5 }} />
                     <Text style={{ fontSize: 12.5, fontWeight: '800', color: isDark ? '#FBBF24' : '#B45309' }}>
-                      Nhắn SMS
+                      Nhắn tin
                     </Text>
                   </TouchableOpacity>
 

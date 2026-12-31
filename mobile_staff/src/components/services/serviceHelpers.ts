@@ -45,15 +45,17 @@ export const getServiceItemImage = (item: any): string => {
   return resolveMobileMediaUrl(raw, apiClient.defaults.baseURL || getCachedApiBaseUrl());
 };
 
-// Helper định dạng ngày giờ đặt đơn & giờ hẹn giao
+// Helper định dạng ngày giờ đặt đơn & giờ hẹn giao (HH:mm • DD/MM đồng bộ toàn app)
 export const formatOrderTime = (dateStr?: string | null): string => {
   if (!dateStr) return '';
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
-    const timeStr = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    const dateFormatted = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-    return `${timeStr} • ${dateFormatted}`;
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    return `${hh}:${mm} • ${dd}/${mo}`;
   } catch {
     return dateStr;
   }
@@ -123,7 +125,7 @@ export const getServiceActionConfig = (item: ServiceOrder) => {
         pendingBadge: 'Chờ nhận lịch Spa',
         inProgressBadge: 'Đang chuẩn bị phòng Spa',
         deliveringBadge: 'KTV đang phục vụ',
-        completedBadge: 'Đã hoàn tất liệu trình',
+        completedBadge: 'Đã phục vụ',
         claimText: 'TIẾP NHẬN ĐẶT LỊCH SPA',
         claimIcon: 'leaf',
         nextStepLabel: 'KTV ĐÃ SẴN SÀNG ĐÓN KHÁCH',
@@ -140,7 +142,7 @@ export const getServiceActionConfig = (item: ServiceOrder) => {
         pendingBadge: 'Chờ thu gom đồ',
         inProgressBadge: 'Đang giặt sấy / ủi',
         deliveringBadge: 'Đang mang đồ lên phòng',
-        completedBadge: 'Đã giao đồ sạch',
+        completedBadge: 'Đã phục vụ',
         claimText: 'TIẾP NHẬN GIẶT ỦI',
         claimIcon: 'shirt',
         nextStepLabel: 'BẮT ĐẦU MANG ĐỒ LÊN PHÒNG',
@@ -157,7 +159,7 @@ export const getServiceActionConfig = (item: ServiceOrder) => {
         pendingBadge: 'Chờ chuẩn bị tiện ích',
         inProgressBadge: 'Buồng phòng đang chuẩn bị',
         deliveringBadge: 'Đang chuyển tới phòng',
-        completedBadge: 'Đã bàn giao tiện ích',
+        completedBadge: 'Đã phục vụ',
         claimText: 'TIẾP NHẬN TIỆN ÍCH',
         claimIcon: 'gift',
         nextStepLabel: 'BẮT ĐẦU CHUYỂN TỚI PHÒNG',
@@ -175,7 +177,7 @@ export const getServiceActionConfig = (item: ServiceOrder) => {
         pendingBadge: 'Chờ chế biến',
         inProgressBadge: 'Bếp đang chế biến',
         deliveringBadge: 'Đang mang lên phòng',
-        completedBadge: 'Đã phục vụ xong',
+        completedBadge: 'Đã phục vụ',
         claimText: 'TIẾP NHẬN CHẾ BIẾN',
         claimIcon: 'restaurant',
         nextStepLabel: 'BẮT ĐẦU MANG LÊN PHÒNG',
@@ -344,7 +346,7 @@ export const getStatusBadgeConfig = (status: string, item?: ServiceOrder): Statu
         bg: 'rgba(16, 185, 129, 0.12)',
         border: 'rgba(16, 185, 129, 0.45)',
         text: '#34D399',
-        label: actionConfig ? actionConfig.completedBadge : 'Đã phục vụ xong',
+        label: actionConfig ? actionConfig.completedBadge : 'Đã phục vụ',
       };
     case 'cancelled':
       return {
@@ -423,11 +425,18 @@ export interface FnbDeliveryBatch {
   totalDeliveringPrice: number;
 }
 
+const formatShortDateSlash = (d: Date): string => {
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mo}`;
+};
+
 const formatSlotClock = (d: Date, includeDate: boolean): string => {
-  const hhmm = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const hhmm = `${hh}:${mm}`;
   if (!includeDate) return hhmm;
-  const ddmm = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-  return `${hhmm} • ${ddmm}`;
+  return `${hhmm} • ${formatShortDateSlash(d)}`;
 };
 
 const isSameLocalDay = (a: Date, b: Date): boolean =>
@@ -538,7 +547,7 @@ export const groupFnbOrdersByDeliverySlot = (
         const startClockOnly = formatSlotClock(startDate, false);
         const slotLabel =
           startClockOnly !== endStr
-            ? `Hẹn ${startClockOnly}–${endStr}${includeDate ? ` • ${startDate.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })}` : ''}`
+            ? `Hẹn ${startClockOnly}–${endStr}${includeDate ? ` • ${formatShortDateSlash(startDate)}` : ''}`
             : `Hẹn ${startStr}`;
 
         batches.push(

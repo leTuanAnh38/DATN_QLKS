@@ -5,14 +5,19 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
+  ScrollView,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { safeOpenUrl } from '../../utils/linking';
 import * as Haptics from 'expo-haptics';
 import { styles } from './styles';
-import { BookingListViewProps, getStatusBadge, formatBookingDate } from './types';
+import {
+  BookingListViewProps,
+  getBookingStatusBucket,
+  getStatusBadge,
+  formatBookingDate,
+} from './types';
 
 export default function BookingListView({
   bookings,
@@ -25,23 +30,49 @@ export default function BookingListView({
   const [visibleCount, setVisibleCount] = useState(15);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // Quick stats
+  // Quick stats (tổng các nhóm trạng thái luôn khớp 100% với Tất cả)
   const stats = useMemo(() => {
-    const total = bookings.length;
-    const checkedIn = bookings.filter((b) => b.status === 'checked_in').length;
-    const confirmed = bookings.filter((b) => b.status === 'confirmed').length;
-    const completed = bookings.filter((b) => b.status === 'completed' || b.status === 'checked_out').length;
-    return { total, checkedIn, confirmed, completed };
+    const counts = {
+      total: bookings.length,
+      checked_in: 0,
+      confirmed: 0,
+      pending: 0,
+      completed: 0,
+      cancelled: 0,
+      other: 0,
+    };
+    bookings.forEach((b) => {
+      const bucket = getBookingStatusBucket(b.status);
+      counts[bucket] += 1;
+    });
+    return counts;
   }, [bookings]);
+
+  const filterCards = useMemo(() => {
+    const items = [
+      { key: 'all', label: 'Tất cả', count: stats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
+      { key: 'checked_in', label: 'Đang ở', count: stats.checked_in, color: isDark ? '#34D399' : '#059669' },
+      { key: 'confirmed', label: 'Sắp nhận', count: stats.confirmed, color: isDark ? '#F59E0B' : '#D97706' },
+    ];
+    if (stats.pending > 0) {
+      items.push({ key: 'pending', label: 'Chờ xác nhận', count: stats.pending, color: isDark ? '#38BDF8' : '#0284C7' });
+    }
+    items.push({ key: 'completed', label: 'Hoàn tất', count: stats.completed, color: isDark ? '#94A3B8' : '#475569' });
+    if (stats.cancelled > 0) {
+      items.push({ key: 'cancelled', label: 'Đã hủy', count: stats.cancelled, color: isDark ? '#F87171' : '#DC2626' });
+    }
+    if (stats.other > 0) {
+      items.push({ key: 'other', label: 'Khác', count: stats.other, color: isDark ? '#CBD5E1' : '#64748B' });
+    }
+    return items;
+  }, [stats, isDark]);
 
   // Filtered & PMS-prioritized List
   const filteredBookings = useMemo(() => {
     const filtered = bookings.filter((b) => {
-      // 1. Status Filter
+      // 1. Status Filter (khớp 100% với bucket thống kê ở trên)
       if (statusFilter !== 'all') {
-        if (statusFilter === 'completed') {
-          if (b.status !== 'completed' && b.status !== 'checked_out') return false;
-        } else if (b.status !== statusFilter) {
+        if (getBookingStatusBucket(b.status) !== statusFilter) {
           return false;
         }
       }
@@ -137,14 +168,14 @@ export default function BookingListView({
 
   return (
     <View style={{ flex: 1 }}>
-      {/* KPI Filter Bar */}
-      <View style={styles.kpiRow}>
-        {[
-          { key: 'all', label: 'Tất cả', count: stats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
-          { key: 'checked_in', label: 'Đang ở', count: stats.checkedIn, color: isDark ? '#34D399' : '#059669' },
-          { key: 'confirmed', label: 'Sắp nhận', count: stats.confirmed, color: isDark ? '#F59E0B' : '#D97706' },
-          { key: 'completed', label: 'Đã trả', count: stats.completed, color: isDark ? '#94A3B8' : '#475569' },
-        ].map((item) => {
+      {/* KPI Filter Bar (cuộn ngang mượt, tổng số lượng luôn khớp 100% với Tất cả) */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.kpiScroll}
+        contentContainerStyle={styles.kpiRow}
+      >
+        {filterCards.map((item) => {
           const isSelected = statusFilter === item.key;
           return (
             <TouchableOpacity
@@ -158,11 +189,12 @@ export default function BookingListView({
                 setStatusFilter(item.key);
                 Haptics.selectionAsync();
               }}
+              activeOpacity={0.75}
             >
               <Text
                 style={[
                   styles.kpiNumber,
-                  { color: isSelected ? '#F59E0B' : item.color },
+                  { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color },
                 ]}
               >
                 {item.count}
@@ -173,13 +205,14 @@ export default function BookingListView({
                   !isDark && !isSelected && { color: '#64748B' },
                   isSelected && styles.kpiLabelActive,
                 ]}
+                numberOfLines={1}
               >
                 {item.label}
               </Text>
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
 
       {/* Search Box */}
       <View
@@ -264,7 +297,7 @@ export default function BookingListView({
 
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
                     <Text style={[styles.statusBadgeText, { color: badge.text }]}>
-                      {b.status_display || badge.label}
+                      {badge.label}
                     </Text>
                   </View>
                 </View>

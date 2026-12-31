@@ -43,9 +43,11 @@ export const formatTicketDateTime = (dateStr?: string | null): string => {
   try {
     const d = new Date(dateStr);
     if (Number.isNaN(d.getTime())) return dateStr;
-    const timeStr = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    const dateFormatted = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-    return `${timeStr} • ${dateFormatted}`;
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${hh}:${min} • ${dd}/${mm}`;
   } catch {
     return dateStr;
   }
@@ -96,6 +98,7 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
     color: isFixing ? Palette.rose.main : Palette.emerald.main,
     label: 'Sự cố',
   };
+  const shortIssueLabel = issueMeta.label.replace(/\s*\([^)]*\)/g, '').trim() || issueMeta.label;
   const isOccupied = item.room_status === 'occupied';
   const isCleaning = item.room_status === 'cleaning';
   const floor =
@@ -161,7 +164,7 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
 
           {item.is_guest_fault ? (
             <View style={[styles.faultChip, !isDark && { backgroundColor: '#FEE2E2', borderColor: '#FECACA' }]}>
-              <Text style={[styles.faultChipText, !isDark && { color: '#DC2626' }]}>Khách hỏng</Text>
+              <Text style={[styles.faultChipText, !isDark && { color: '#DC2626' }]}>Khách làm hỏng</Text>
             </View>
           ) : null}
         </View>
@@ -207,7 +210,7 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
               },
             ]}
           >
-            {isCancelled ? 'Đã hủy' : isFixing ? 'Cần sửa' : 'Nghiệm thu'}
+            {isCancelled ? 'Đã hủy' : isFixing ? 'Cần sửa' : 'Đã xong'}
           </Text>
         </View>
       </View>
@@ -227,7 +230,7 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
             </Text>
             <Text style={styles.dot}>•</Text>
             <Text style={[styles.metaInline, !isDark && { color: '#475569' }]} numberOfLines={1}>
-              {issueMeta.label}
+              {shortIssueLabel}
             </Text>
             {photoCount > 0 ? (
               <>
@@ -355,7 +358,7 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
               ) : (
                 <>
                   <Ionicons name="hand-right" size={14} color="#0A0F1D" style={{ marginRight: 5 }} />
-                  <Text style={styles.primaryBtnText} numberOfLines={1}>NHẬN VIỆC</Text>
+                  <Text style={styles.primaryBtnText} numberOfLines={1}>Nhận việc</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -369,11 +372,11 @@ export const MaintenanceTicketCard: React.FC<MaintenanceTicketCardProps> = React
               activeOpacity={0.8}
             >
               {isLoading ? (
-                <ActivityIndicator size="small" color="#0A0F1D" />
+                <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
                 <>
-                  <Ionicons name="checkmark-done" size={15} color="#0A0F1D" style={{ marginRight: 5 }} />
-                  <Text style={styles.primaryBtnText} numberOfLines={1}>NGHIỆM THU</Text>
+                  <Ionicons name="checkmark-done" size={15} color="#FFFFFF" style={{ marginRight: 5 }} />
+                  <Text style={styles.completeBtnText} numberOfLines={1}>Nghiệm thu</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -500,7 +503,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 3,
-    flexWrap: 'nowrap',
+    flexWrap: 'wrap',
+    rowGap: 2,
   },
   ticketCode: {
     fontSize: 11,
@@ -637,9 +641,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   primaryBtnText: {
-    fontSize: 11.5,
-    fontWeight: '900',
+    fontSize: 12,
+    fontWeight: '800',
     color: '#0A0F1D',
-    letterSpacing: 0.25,
+    letterSpacing: 0.2,
+  },
+  completeBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
 });

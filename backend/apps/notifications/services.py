@@ -442,6 +442,15 @@ def send_group_booking_notification(group_booking, event_type, actor=None, extra
         deposit_amount = float(group_booking.deposit_amount or 0)
         corp_name = group_booking.corporate_partner.company_name if group_booking.corporate_partner else None
         comp_display = f" ({corp_name})" if corp_name else ""
+        raw_group_name = str(group_booking.group_name or '').strip()
+        starts_with_doan = raw_group_name.lower().startswith('đoàn ') or raw_group_name.lower() == 'đoàn'
+        group_core_name = raw_group_name[4:].strip() if raw_group_name.lower().startswith('đoàn ') else raw_group_name
+        group_label = raw_group_name if starts_with_doan else f"Đoàn {raw_group_name}"
+        group_label_lower = (
+            (raw_group_name[0].lower() + raw_group_name[1:])
+            if starts_with_doan and len(raw_group_name) > 1
+            else f"đoàn {raw_group_name}"
+        )
 
         # ==============================================================================
         # SỰ KIỆN 1: ĐOÀN ĐƯỢC TẠO MỚI ('created')
@@ -538,9 +547,9 @@ def send_group_booking_notification(group_booking, event_type, actor=None, extra
                 new_notifications.append(
                     Notification(
                         recipient=leader_user,
-                        title=f"Chào mừng đoàn {group_booking.group_name} đến với TA Hotel!",
+                        title=f"Chào mừng {group_label_lower} đến với TA Hotel!",
                         message=(
-                            f"Đã hoàn tất thủ tục nhận phòng đồng loạt cho {checked_in_count} phòng của đoàn '{group_booking.group_name}'. "
+                            f"Đã hoàn tất thủ tục nhận phòng đồng loạt cho {checked_in_count} phòng của {group_label_lower}. "
                             f"Thẻ phòng đã được bàn giao cho trưởng đoàn. Khách sạn TA Đà Nẵng chúc quý đoàn có kỳ nghỉ và chuyến công tác tuyệt vời!"
                         ),
                         notification_type='group_booking',
@@ -561,9 +570,9 @@ def send_group_booking_notification(group_booking, event_type, actor=None, extra
                 new_notifications.append(
                     Notification(
                         recipient=staff,
-                        title=f"Đoàn {group_booking.group_name} ({checked_in_count} phòng) đã Check-in",
+                        title=f"{group_label} ({checked_in_count} phòng) đã Check-in",
                         message=(
-                            f"Đoàn '{group_booking.group_name}'{comp_display} gồm {checked_in_count} phòng đã hoàn tất Check-in. "
+                            f"{group_label}{comp_display} gồm {checked_in_count} phòng đã hoàn tất Check-in. "
                             f"Bộ phận Lễ tân, Buồng phòng và F&B lưu ý phục vụ các dịch vụ kèm theo theo thỏa thuận hợp đồng."
                         ),
                         notification_type='group_booking',
@@ -583,9 +592,9 @@ def send_group_booking_notification(group_booking, event_type, actor=None, extra
                 new_notifications.append(
                     Notification(
                         recipient=leader_user,
-                        title=f"Cảm ơn Quý đoàn {group_booking.group_name} đã lưu trú!",
+                        title=f"Cảm ơn Quý đoàn {group_core_name} đã lưu trú!",
                         message=(
-                            f"Đoàn '{group_booking.group_name}' ({checked_out_count} phòng) đã làm thủ tục trả phòng thành công. "
+                            f"{group_label} ({checked_out_count} phòng) đã làm thủ tục trả phòng thành công. "
                             f"Hóa đơn thanh toán Master Invoice đã được xuất và gửi tới email đại diện. "
                             f"Khách sạn rất hân hạnh được đồng hành và phục vụ quý công ty!"
                         ),
@@ -609,7 +618,7 @@ def send_group_booking_notification(group_booking, event_type, actor=None, extra
                         recipient=staff,
                         title=f"Quyết toán đoàn #{group_booking.group_code} ({contract_total:,.0f}đ)",
                         message=(
-                            f"Đoàn '{group_booking.group_name}'{comp_display} đã hoàn tất Check-out ({checked_out_count} phòng). "
+                            f"{group_label}{comp_display} đã hoàn tất Check-out ({checked_out_count} phòng). "
                             f"Hóa đơn tổng Master Invoice giá trị {contract_total:,.0f}đ đã được tạo. "
                             f"Kế toán lưu ý theo dõi công nợ đối tác theo thời hạn hợp đồng."
                         ),
@@ -628,10 +637,10 @@ def send_group_booking_notification(group_booking, event_type, actor=None, extra
                 new_notifications.append(
                     Notification(
                         recipient=staff,
-                        title=f"Đoàn {group_booking.group_name} đã Check-out ({checked_out_count} phòng)",
+                        title=f"{group_label} đã Check-out ({checked_out_count} phòng)",
                         message=(
-                            f"Đoàn '{group_booking.group_name}' vừa trả phòng. "
-                            f"Toàn bộ {checked_out_count} phòng của đoàn đã chuyển sang trạng thái Đang dọn dẹp (Cleaning). "
+                            f"{group_label} vừa trả phòng. "
+                            f"Toàn bộ {checked_out_count} phòng của đoàn đã chuyển sang trạng thái Đang dọn dẹp. "
                             f"Bộ phận Buồng phòng vui lòng phân công nhân sự dọn phòng."
                         ),
                         notification_type='room',

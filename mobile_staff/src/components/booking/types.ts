@@ -27,8 +27,27 @@ export const formatBookingDate = (dateStr?: string | null): string => {
   return raw;
 };
 
+export type BookingStatusBucket =
+  | 'checked_in'
+  | 'confirmed'
+  | 'pending'
+  | 'completed'
+  | 'cancelled'
+  | 'other';
+
+export const getBookingStatusBucket = (status?: string | null): BookingStatusBucket => {
+  const s = String(status || '').toLowerCase();
+  if (s === 'checked_in') return 'checked_in';
+  if (s === 'confirmed' || s === 'paid') return 'confirmed';
+  if (s === 'pending') return 'pending';
+  if (s === 'completed' || s === 'checked_out') return 'completed';
+  if (s === 'cancelled' || s === 'no_show') return 'cancelled';
+  return 'other';
+};
+
 export const getStatusBadge = (status: string, isDark: boolean = true) => {
-  switch (status) {
+  const bucket = getBookingStatusBucket(status);
+  switch (bucket) {
     case 'checked_in':
       return {
         label: 'Đang ở',
@@ -43,10 +62,16 @@ export const getStatusBadge = (status: string, isDark: boolean = true) => {
         text: isDark ? '#F59E0B' : '#B45309',
         border: isDark ? 'rgba(245, 158, 11, 0.4)' : '#FDE68A',
       };
-    case 'completed':
-    case 'checked_out':
+    case 'pending':
       return {
-        label: 'Đã trả phòng',
+        label: 'Chờ xác nhận',
+        bg: isDark ? 'rgba(56, 189, 248, 0.15)' : '#F0F9FF',
+        text: isDark ? '#38BDF8' : '#0284C7',
+        border: isDark ? 'rgba(56, 189, 248, 0.4)' : '#BAE6FD',
+      };
+    case 'completed':
+      return {
+        label: 'Hoàn tất',
         bg: isDark ? 'rgba(148, 163, 184, 0.15)' : '#F1F5F9',
         text: isDark ? '#94A3B8' : '#475569',
         border: isDark ? 'rgba(148, 163, 184, 0.3)' : '#CBD5E1',
@@ -60,7 +85,7 @@ export const getStatusBadge = (status: string, isDark: boolean = true) => {
       };
     default:
       return {
-        label: status || 'Khác',
+        label: 'Khác',
         bg: isDark ? 'rgba(255, 255, 255, 0.08)' : '#F1F5F9',
         text: isDark ? '#CBD5E1' : '#475569',
         border: isDark ? 'rgba(255, 255, 255, 0.15)' : '#CBD5E1',

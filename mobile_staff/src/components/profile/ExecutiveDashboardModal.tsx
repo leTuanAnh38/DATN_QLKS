@@ -71,6 +71,27 @@ const formatCompactVnd = (amount?: number | null): string => {
   return `${Math.round(num).toLocaleString('vi-VN')} đ`;
 };
 
+// Lược bỏ từ tiếng Anh thừa trong tên phương thức thanh toán (VD: "Tiền mặt tại quầy (Cash)" -> "Tiền mặt tại quầy")
+const formatPaymentMethodName = (rawName?: string | null): string => {
+  const s = String(rawName || '').trim();
+  if (!s) return 'Khác';
+  return s.replace(/\s*\(\s*(?:Cash|Card|POS|Transfer|Online|Bank)\s*\)/gi, '').trim();
+};
+
+// Chuẩn hóa hạng thành viên sang tiếng Việt đồng bộ với CRM & Web (VD: "Bạc (Silver)" -> "Hạng Bạc")
+const formatVipTierLabel = (rawTier?: string | null): string => {
+  const s = String(rawTier || '').trim();
+  if (!s) return 'Thành viên VIP';
+  const lower = s.toLowerCase();
+  if (lower.includes('kim cương') || lower.includes('diamond')) return 'Hạng Kim Cương';
+  if (lower.includes('vàng') || lower.includes('gold')) return 'Hạng Vàng';
+  if (lower.includes('bạc') || lower.includes('silver')) return 'Hạng Bạc';
+  if (lower.includes('đồng') || lower.includes('bronze')) return 'Hạng Đồng';
+  const cleaned = s.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  if (!cleaned) return 'Thành viên VIP';
+  return /^hạng\s+/i.test(cleaned) ? cleaned : `Hạng ${cleaned}`;
+};
+
 export default function ExecutiveDashboardModal({
   visible,
   onClose,
@@ -81,6 +102,8 @@ export default function ExecutiveDashboardModal({
   const insets = useSafeAreaInsets();
   const [period, setPeriod] = useState<FilterPeriod>('day');
   const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
+  const [chartViewportWidth, setChartViewportWidth] = useState<number>(0);
+  const chartScrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [report, setReport] = useState<any | null>(null);
@@ -269,6 +292,26 @@ export default function ExecutiveDashboardModal({
   const activeBarPoint =
     chartStats.activeIdx >= 0 ? revenueChart[chartStats.activeIdx] : null;
 
+  // Tự động cuộn biểu đồ ngang về đúng cột đang chọn khi dữ liệu kỳ mới tải xong hoặc người dùng chạm cột
+  const scrollChartToIndex = useCallback(
+    (idx: number, animated: boolean) => {
+      if (!chartScrollRef.current || idx < 0 || revenueChart.length <= 8) return;
+      const colPitch = 34; // width 28 + gap 6
+      const viewportW = chartViewportWidth > 0 ? chartViewportWidth : 300;
+      const targetX = Math.max(0, idx * colPitch - viewportW / 2 + 14);
+      chartScrollRef.current.scrollTo({ x: targetX, animated });
+    },
+    [revenueChart.length, chartViewportWidth]
+  );
+
+  useEffect(() => {
+    if (!visible || revenueChart.length <= 8 || chartStats.activeIdx < 0) return;
+    const timer = setTimeout(() => {
+      scrollChartToIndex(chartStats.activeIdx, selectedBarIdx !== null);
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [visible, period, revenueChart, chartStats.activeIdx, selectedBarIdx, scrollChartToIndex]);
+
   const roomStatusSummary = useMemo(() => {
     const total = Number(summary.total_rooms || 0);
     const available = Number(summary.available_rooms || 0);
@@ -366,7 +409,7 @@ export default function ExecutiveDashboardModal({
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View style={{ flex: 1, marginRight: 10 }}>
               <Text style={styles.brandSub} numberOfLines={1}>
-                {(hotelName || 'TA LUXURY').toUpperCase()} • EXECUTIVE VIEW
+                {(hotelName || 'TA LUXURY').toUpperCase()} • BÁO CÁO ĐIỀU HÀNH
               </Text>
               <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
                 Bảng Điều Hành & Doanh Thu
@@ -537,8 +580,15 @@ export default function ExecutiveDashboardModal({
                     <Text style={[styles.kpiTileVal, { color: '#10B981' }]}>
                       {summary.occupancy_rate ?? 0}%
                     </Text>
-                    <Text style={[styles.kpiTileSub, { color: colors.textSubtle }]} numberOfLines={1}>
-                      {summary.occupied_rooms ?? 0}/{summary.total_rooms ?? 0} phòng có khách
+                    <Text
+                      style={[styles.kpiTileSub, { color: colors.textSubtle }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.85}
+                    >
+                      {period === 'day'
+                        ? `${summary.occupied_rooms ?? 0}/${summary.total_rooms ?? 0} phòng có khách`
+                        : `${summary.sold_room_nights ?? 0}/${summary.available_room_nights ?? 0} đêm phòng`}
                     </Text>
                   </View>
 
@@ -623,16 +673,27 @@ export default function ExecutiveDashboardModal({
 
                   {revenueChart.length > 8 ? (
                     <ScrollView
+                      ref={chartScrollRef}
                       horizontal
                       showsHorizontalScrollIndicator={false}
                       contentContainerStyle={styles.chartScrollRow}
+                      onLayout={(e) => {
+                        const w = e.nativeEvent.layout.width;
+                        if (w > 0 && Math.abs(w - chartViewportWidth) > 2) {
+                          setChartViewportWidth(w);
+                        }
+                      }}
+                      onContentSizeChange={() => {
+                        if (chartStats.activeIdx >= 0) {
+                          scrollChartToIndex(chartStats.activeIdx, false);
+                        }
+                      }}
                     >
                       {revenueChart.map((pt, idx) => {
                         const rev = Number(pt?.revenue || 0);
                         const ratio = chartStats.maxRev > 0 ? rev / chartStats.maxRev : 0;
                         const barH = rev > 0 ? Math.max(8, Math.round(ratio * 84)) : 3;
                         const isSelected = idx === chartStats.activeIdx;
-                        const isPeak = chartStats.maxRev > 0 && idx === chartStats.peakIdx;
                         return (
                           <TouchableOpacity
                             key={`${pt.date}-${idx}`}
@@ -649,33 +710,41 @@ export default function ExecutiveDashboardModal({
                                   styles.chartBarFill,
                                   {
                                     height: barH,
+                                    width: isSelected ? 16 : 14,
                                     backgroundColor: isSelected
                                       ? '#F59E0B'
-                                      : isPeak
-                                        ? 'rgba(245, 158, 11, 0.65)'
-                                        : rev > 0
-                                          ? isDark
-                                            ? '#38BDF8'
-                                            : '#0284C7'
-                                          : isDark
-                                            ? '#1E293B'
-                                            : '#E2E8F0',
+                                      : rev > 0
+                                        ? isDark
+                                          ? 'rgba(56, 189, 248, 0.42)'
+                                          : 'rgba(59, 130, 246, 0.38)'
+                                        : isDark
+                                          ? '#1E293B'
+                                          : '#E2E8F0',
                                   },
                                 ]}
                               />
                             </View>
-                            <Text
+                            <View
                               style={[
-                                styles.chartXAxisLabel,
-                                {
-                                  color: isSelected ? '#F59E0B' : colors.textSubtle,
-                                  fontWeight: isSelected ? '800' : '600',
+                                styles.chartXAxisPill,
+                                isSelected && {
+                                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7',
                                 },
                               ]}
-                              numberOfLines={1}
                             >
-                              {formatChartShortLabel(pt.date, period)}
-                            </Text>
+                              <Text
+                                style={[
+                                  styles.chartXAxisLabel,
+                                  {
+                                    color: isSelected ? (isDark ? '#FBBF24' : '#B45309') : colors.textSubtle,
+                                    fontWeight: isSelected ? '800' : '600',
+                                  },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {formatChartShortLabel(pt.date, period)}
+                              </Text>
+                            </View>
                           </TouchableOpacity>
                         );
                       })}
@@ -687,7 +756,6 @@ export default function ExecutiveDashboardModal({
                         const ratio = chartStats.maxRev > 0 ? rev / chartStats.maxRev : 0;
                         const barH = rev > 0 ? Math.max(8, Math.round(ratio * 84)) : 3;
                         const isSelected = idx === chartStats.activeIdx;
-                        const isPeak = chartStats.maxRev > 0 && idx === chartStats.peakIdx;
                         return (
                           <TouchableOpacity
                             key={`${pt.date}-${idx}`}
@@ -704,34 +772,41 @@ export default function ExecutiveDashboardModal({
                                   styles.chartBarFill,
                                   {
                                     height: barH,
-                                    width: 20,
+                                    width: isSelected ? 22 : 18,
                                     backgroundColor: isSelected
                                       ? '#F59E0B'
-                                      : isPeak
-                                        ? 'rgba(245, 158, 11, 0.65)'
-                                        : rev > 0
-                                          ? isDark
-                                            ? '#38BDF8'
-                                            : '#0284C7'
-                                          : isDark
-                                            ? '#1E293B'
-                                            : '#E2E8F0',
+                                      : rev > 0
+                                        ? isDark
+                                          ? 'rgba(56, 189, 248, 0.42)'
+                                          : 'rgba(59, 130, 246, 0.38)'
+                                        : isDark
+                                          ? '#1E293B'
+                                          : '#E2E8F0',
                                   },
                                 ]}
                               />
                             </View>
-                            <Text
+                            <View
                               style={[
-                                styles.chartXAxisLabel,
-                                {
-                                  color: isSelected ? '#F59E0B' : colors.textSubtle,
-                                  fontWeight: isSelected ? '800' : '600',
+                                styles.chartXAxisPill,
+                                isSelected && {
+                                  backgroundColor: isDark ? 'rgba(245, 158, 11, 0.18)' : '#FEF3C7',
                                 },
                               ]}
-                              numberOfLines={1}
                             >
-                              {formatChartShortLabel(pt.date, period)}
-                            </Text>
+                              <Text
+                                style={[
+                                  styles.chartXAxisLabel,
+                                  {
+                                    color: isSelected ? (isDark ? '#FBBF24' : '#B45309') : colors.textSubtle,
+                                    fontWeight: isSelected ? '800' : '600',
+                                  },
+                                ]}
+                                numberOfLines={1}
+                              >
+                                {formatChartShortLabel(pt.date, period)}
+                              </Text>
+                            </View>
                           </TouchableOpacity>
                         );
                       })}
@@ -939,7 +1014,7 @@ export default function ExecutiveDashboardModal({
                               <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
                                 <View style={[styles.mixDot, { backgroundColor: barColor }]} />
                                 <Text style={[styles.catName, { color: colors.text, flex: 0, marginRight: 6 }]} numberOfLines={1}>
-                                  {pm.name}
+                                  {formatPaymentMethodName(pm.name)}
                                 </Text>
                                 <Text style={{ fontSize: 10.5, color: colors.textSubtle, fontWeight: '600' }}>
                                   ({pm.count || 0} GD)
@@ -975,7 +1050,7 @@ export default function ExecutiveDashboardModal({
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                           <Ionicons name="people" size={15} color="#3B82F6" />
                           <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                            Khách Lẻ (B2C) vs Đoàn (B2B)
+                            Khách Lẻ (B2C) & Đoàn (B2B)
                           </Text>
                         </View>
                       </View>
@@ -1092,48 +1167,62 @@ export default function ExecutiveDashboardModal({
                       <Text style={{ fontSize: 14, fontWeight: '900', color: '#F59E0B', marginTop: 2 }} numberOfLines={1}>
                         {formatCompactVnd(promoSummary.total_discount_given)}
                       </Text>
-                      <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textSubtle }} numberOfLines={1}>
-                        Dùng {promoSummary.overall_redemption_rate || 0}% hạn mức
+                      <Text
+                        style={{ fontSize: 10, fontWeight: '600', color: colors.textSubtle }}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.85}
+                      >
+                        {promoSummary.overall_redemption_rate || 0}% hạn mức
                       </Text>
                     </View>
                   </View>
 
                   {topPromotions.length > 0 && (
                     <View style={{ marginTop: 10 }}>
-                      {topPromotions.map((promo, idx) => (
-                        <React.Fragment key={String(promo.id || promo.code)}>
-                          {idx > 0 && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
-                          <View style={styles.promoItemRow}>
-                            <View
-                              style={[
-                                styles.promoCodePill,
-                                {
-                                  backgroundColor: isDark ? 'rgba(236, 72, 153, 0.16)' : '#FDF2F8',
-                                  borderColor: isDark ? 'rgba(236, 72, 153, 0.4)' : '#FBCFE8',
-                                },
-                              ]}
-                            >
-                              <Text style={{ fontSize: 10.5, fontWeight: '900', color: isDark ? '#F472B6' : '#DB2777' }}>
-                                {promo.code}
+                      {topPromotions.map((promo, idx) => {
+                        const periodBookings = Number(promo.period_bookings || 0);
+                        const periodRev = Number(promo.period_revenue || 0);
+                        return (
+                          <React.Fragment key={String(promo.id || promo.code)}>
+                            {idx > 0 && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
+                            <View style={styles.promoItemRow}>
+                              <View
+                                style={[
+                                  styles.promoCodePill,
+                                  {
+                                    backgroundColor: isDark ? 'rgba(236, 72, 153, 0.16)' : '#FDF2F8',
+                                    borderColor: isDark ? 'rgba(236, 72, 153, 0.4)' : '#FBCFE8',
+                                  },
+                                ]}
+                              >
+                                <Text style={{ fontSize: 10.5, fontWeight: '900', color: isDark ? '#F472B6' : '#DB2777' }}>
+                                  {promo.code}
+                                </Text>
+                              </View>
+                              <View style={{ flex: 1, marginHorizontal: 8 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }} numberOfLines={1}>
+                                  {promo.name}
+                                </Text>
+                                <Text style={{ fontSize: 10.5, color: colors.textMuted }} numberOfLines={1}>
+                                  {periodBookings > 0
+                                    ? `${periodBookings} lượt trong kỳ${promo.roi_ratio ? ` • ROI ${promo.roi_ratio}x` : ''}`
+                                    : `0 lượt trong kỳ${promo.used_count ? ` • Lũy kế ${promo.used_count}${promo.usage_limit ? `/${promo.usage_limit}` : ''}` : ''}`}
+                                </Text>
+                              </View>
+                              <Text
+                                style={{
+                                  fontSize: 12,
+                                  fontWeight: '800',
+                                  color: periodRev > 0 ? '#10B981' : colors.textSubtle,
+                                }}
+                              >
+                                {formatCompactVnd(periodRev)}
                               </Text>
                             </View>
-                            <View style={{ flex: 1, marginHorizontal: 8 }}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }} numberOfLines={1}>
-                                {promo.name}
-                              </Text>
-                              <Text style={{ fontSize: 10.5, color: colors.textMuted }} numberOfLines={1}>
-                                {promo.period_bookings > 0
-                                  ? `${promo.period_bookings} lượt trong kỳ`
-                                  : `${promo.used_count || 0}${promo.usage_limit ? `/${promo.usage_limit}` : ''} lượt lũy kế`}
-                                {promo.roi_ratio ? ` • ROI ${promo.roi_ratio}x` : ''}
-                              </Text>
-                            </View>
-                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#10B981' }}>
-                              {formatCompactVnd(promo.period_revenue || promo.all_time_revenue)}
-                            </Text>
-                          </View>
-                        </React.Fragment>
-                      ))}
+                          </React.Fragment>
+                        );
+                      })}
                     </View>
                   )}
                 </View>
@@ -1174,7 +1263,7 @@ export default function ExecutiveDashboardModal({
                             {vip.full_name || vip.username}
                           </Text>
                           <Text style={[styles.vipSub, { color: colors.textMuted }]} numberOfLines={1}>
-                            {vip.vip_tier || 'VIP'} • {vip.booking_count || 0} lượt đặt
+                            {formatVipTierLabel(vip.vip_tier)} • {vip.booking_count || 0} lượt đặt
                           </Text>
                         </View>
                         <Text style={[styles.vipSpent, { color: '#10B981' }]}>
@@ -1559,6 +1648,13 @@ const styles = StyleSheet.create({
   chartBarFill: {
     width: 14,
     borderRadius: 5,
+  },
+  chartXAxisPill: {
+    paddingHorizontal: 4,
+    paddingVertical: 1.5,
+    borderRadius: 5,
+    minWidth: 22,
+    alignItems: 'center',
   },
   chartXAxisLabel: {
     fontSize: 10,

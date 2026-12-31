@@ -56,6 +56,7 @@ export default function TransportScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filterType, setFilterType] = useState<string>('all');
+  const [onlyMyTrips, setOnlyMyTrips] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
 
@@ -146,13 +147,15 @@ export default function TransportScreen() {
   // Đang đón/chở -> Chờ nhận (FIFO theo giờ hẹn đón gần nhất) -> Hoàn thành (mới nhất trước) -> Đã hủy
   const filteredRequests = useMemo(() => {
     const filtered = requests.filter((item) => {
+      if (onlyMyTrips && item.assigned_staff !== user?.id) {
+        return false;
+      }
+
       let matchFilter = true;
       if (filterType === 'pending') {
         matchFilter = item.status === 'pending';
       } else if (filterType === 'active') {
         matchFilter = item.status === 'in_progress' || item.status === 'delivering';
-      } else if (filterType === 'my') {
-        matchFilter = item.assigned_staff === user?.id && item.status !== 'cancelled';
       } else if (filterType === 'completed') {
         matchFilter = item.status === 'completed';
       } else if (filterType === 'cancelled') {
@@ -208,7 +211,7 @@ export default function TransportScreen() {
       const tB = getTimeMs((b as any).updated_at || b.created_at);
       return tB - tA;
     });
-  }, [requests, filterType, searchQuery, user?.id]);
+  }, [requests, filterType, onlyMyTrips, searchQuery, user?.id]);
 
   // Infinite Scroll cho Cuốc xe
   const [visibleCount, setVisibleCount] = useState(15);
@@ -216,7 +219,7 @@ export default function TransportScreen() {
 
   useEffect(() => {
     setVisibleCount(15);
-  }, [filterType, searchQuery]);
+  }, [filterType, onlyMyTrips, searchQuery]);
 
   const displayedRequests = useMemo(() => {
     return filteredRequests.slice(0, visibleCount);
@@ -615,14 +618,13 @@ export default function TransportScreen() {
         </View>
       </View>
 
-      {/* 2. Dải Bộ Lọc & KPI Cố Định 100% */}
+      {/* 2. Dải Bộ Lọc & KPI Thuần Theo Trạng Thái (4 ô: tổng khớp 100% với Tất cả) */}
       <View style={styles.fixedFilterBar}>
         {[
           { key: 'all', label: 'Tất cả', count: stats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
           { key: 'pending', label: 'Chờ nhận', count: stats.pending, color: '#F59E0B' },
           { key: 'active', label: 'Đang chạy', count: stats.active, color: isDark ? '#38BDF8' : '#0284C7' },
-          { key: 'my', label: 'Của tôi', count: stats.myTasks, color: '#A855F7' },
-          { key: 'completed', label: 'Đã xong', count: stats.completed, color: isDark ? '#34D399' : '#059669' },
+          { key: 'completed', label: 'Đã hoàn tất', count: stats.completed, color: isDark ? '#34D399' : '#059669' },
         ].map((item) => {
           const isSelected = filterType === item.key;
           return (
@@ -665,8 +667,8 @@ export default function TransportScreen() {
         })}
       </View>
 
-      {/* 3. Ô Tìm Kiếm Nhanh & Nút xem cuốc đã hủy nếu có */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 8 }}>
+      {/* 3. Ô Tìm Kiếm Nhanh + Chip gạt 'Của tôi' + Nút xem cuốc đã hủy */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 6 }}>
         <View
           style={[
             styles.searchWrapper,
@@ -688,6 +690,44 @@ export default function TransportScreen() {
             </TouchableOpacity>
           ) : null}
         </View>
+
+        <TouchableOpacity
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            height: 40,
+            paddingHorizontal: 10,
+            borderRadius: 12,
+            borderWidth: 1,
+            backgroundColor: onlyMyTrips
+              ? (isDark ? 'rgba(168, 85, 247, 0.2)' : '#F3E8FF')
+              : (isDark ? '#1E293B' : '#FFFFFF'),
+            borderColor: onlyMyTrips
+              ? '#A855F7'
+              : (isDark ? '#334155' : '#E2E8F0'),
+          }}
+          onPress={() => {
+            setOnlyMyTrips((prev) => !prev);
+            Haptics.selectionAsync();
+          }}
+          activeOpacity={0.75}
+        >
+          <Ionicons
+            name={onlyMyTrips ? 'person' : 'person-outline'}
+            size={13.5}
+            color={onlyMyTrips ? (isDark ? '#C084FC' : '#7E22CE') : (isDark ? '#94A3B8' : '#64748B')}
+            style={{ marginRight: 4 }}
+          />
+          <Text
+            style={{
+              fontSize: 11.5,
+              fontWeight: '800',
+              color: onlyMyTrips ? (isDark ? '#C084FC' : '#7E22CE') : (isDark ? '#CBD5E1' : '#475569'),
+            }}
+          >
+            Của tôi{stats.myTasks > 0 ? ` (${stats.myTasks})` : ''}
+          </Text>
+        </TouchableOpacity>
 
         {stats.cancelled > 0 && (
           <TouchableOpacity
@@ -742,10 +782,11 @@ export default function TransportScreen() {
           <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
             Hiện chưa có yêu cầu đưa đón nào trong danh mục này.
           </Text>
-          {(filterType !== 'all' || searchQuery.trim() !== '') && (
+          {(filterType !== 'all' || onlyMyTrips || searchQuery.trim() !== '') && (
             <TouchableOpacity
               onPress={() => {
                 setFilterType('all');
+                setOnlyMyTrips(false);
                 setSearchQuery('');
                 Haptics.selectionAsync();
               }}

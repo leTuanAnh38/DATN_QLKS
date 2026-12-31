@@ -26,6 +26,17 @@ export type { NotificationItem };
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.88, 380);
 
+const formatNotificationText = (text?: string | null): string => {
+  if (!text) return '';
+  return String(text)
+    // Xóa lặp tiền tố "Đoàn Đoàn ..." / "Đoàn 'Đoàn ..." / "Quý đoàn Đoàn ..." (không dùng \b với ký tự Unicode Đ/đ)
+    .replace(/(^|\s)(Đoàn|đoàn)\s+(?:Đoàn|đoàn)\s+/g, '$1$2 ')
+    .replace(/(^|\s)(Đoàn|đoàn)\s+(['"])(?:Đoàn|đoàn)\s+/g, '$1$2 $3')
+    // Bỏ cụm tiếng Anh thừa trong ngoặc như (Cleaning), (Completed), (Maintenance)...
+    .replace(/\s*\((?:Cleaning|Completed|Maintenance|Occupied|Available|Pending|Confirmed|Cancelled)\)/gi, '')
+    .trim();
+};
+
 export default function NotificationBell() {
   const { user } = useAuth();
   const { isDark } = useAppTheme();
@@ -34,6 +45,7 @@ export default function NotificationBell() {
   const {
     notifications,
     unreadCount,
+    totalCount,
     loading,
     fetchNotifications,
     markAsRead,
@@ -132,13 +144,16 @@ export default function NotificationBell() {
     try {
       const now = new Date();
       const past = new Date(isoString);
+      if (Number.isNaN(past.getTime())) return '';
       const diffMs = now.getTime() - past.getTime();
       const diffMin = Math.floor(diffMs / 60000);
       if (diffMin < 1) return 'Vừa xong';
       if (diffMin < 60) return `${diffMin} phút trước`;
       const diffHours = Math.floor(diffMin / 60);
       if (diffHours < 24) return `${diffHours} giờ trước`;
-      return past.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+      const dd = String(past.getDate()).padStart(2, '0');
+      const mm = String(past.getMonth() + 1).padStart(2, '0');
+      return `${dd}/${mm}`;
     } catch {
       return '';
     }
@@ -293,7 +308,7 @@ export default function NotificationBell() {
                       filter === 'all' && isDark && styles.filterTabTextActive,
                     ]}
                   >
-                    Tất cả ({notifications.length})
+                    Tất cả ({Math.max(totalCount, unreadCount, notifications.length)})
                   </Text>
                 </TouchableOpacity>
 
@@ -376,8 +391,10 @@ export default function NotificationBell() {
                 }
                 contentContainerStyle={{ paddingBottom: 20 }}
                 renderItem={({ item }) => {
-                  const iconConfig = getNotificationIcon(item.title, item.notification_type);
-                  const isLongMessage = (item.message || '').length > 140 || (item.message || '').includes('\n');
+                  const cleanTitle = formatNotificationText(item.title);
+                  const cleanMessage = formatNotificationText(item.message);
+                  const iconConfig = getNotificationIcon(cleanTitle, item.notification_type);
+                  const isLongMessage = cleanMessage.length > 140 || cleanMessage.includes('\n');
                   const isExpanded = Boolean(expandedIds[item.id]);
 
                   return (
@@ -414,7 +431,7 @@ export default function NotificationBell() {
                               !item.is_read && (isDark ? styles.notifTitleUnread : { color: '#0F172A', fontWeight: '900' }),
                             ]}
                           >
-                            {item.title}
+                            {cleanTitle}
                           </Text>
                           {!item.is_read && <View style={styles.unreadDot} />}
                         </View>
@@ -423,7 +440,7 @@ export default function NotificationBell() {
                           style={[styles.notifMessage, !isDark && { color: '#475569' }]}
                           numberOfLines={isLongMessage && !isExpanded ? 4 : undefined}
                         >
-                          {item.message}
+                          {cleanMessage}
                         </Text>
 
                         {isLongMessage && (

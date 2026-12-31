@@ -105,11 +105,17 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
   const foundDateLabel = (() => {
     try {
       const d = new Date(item.found_date);
-      return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+      if (Number.isNaN(d.getTime())) return '';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      return `${dd}/${mm}`;
     } catch {
       return '';
     }
   })();
+
+  const rawStorage = (item.storage_location || 'Lễ tân').trim();
+  const storageDisplay = /^kho\b/i.test(rawStorage) ? rawStorage : `Kho: ${rawStorage}`;
 
   const headerLocationText = item.room_number
     ? `P.${item.room_number}${item.location_found && !item.location_found.includes(item.room_number) ? ` • ${item.location_found}` : ''}`
@@ -218,7 +224,7 @@ export const LostFoundCard: React.FC<LostFoundCardProps> = React.memo(({
               </View>
             ) : null}
             <Text style={[styles.storageCompact, !isDark && { color: '#475569' }]} numberOfLines={1}>
-              Kho: {item.storage_location || 'Lễ tân'}
+              {storageDisplay}
             </Text>
           </View>
 

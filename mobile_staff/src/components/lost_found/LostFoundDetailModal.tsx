@@ -32,10 +32,27 @@ const formatDateShort = (dateStr?: string | null) => {
   try {
     const d = new Date(dateStr);
     if (Number.isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
   } catch {
     return dateStr;
   }
+};
+
+const formatFoundLocation = (locationFound?: string | null, roomNumber?: string | null): string => {
+  const loc = String(locationFound || '')
+    .replace(/\bPhòng\s+P\.(\d+)/gi, 'Phòng $1')
+    .trim();
+  const roomNum = String(roomNumber || '').trim();
+  if (!loc) {
+    return roomNum ? `Phòng ${roomNum}` : 'Khách sạn';
+  }
+  if (!roomNum) return loc;
+  const hasRoomAlready = new RegExp(`(?:phòng|p\\.)?\\s*${roomNum.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(loc);
+  if (hasRoomAlready) return loc;
+  return `Phòng ${roomNum} - ${loc}`;
 };
 
 export const LostFoundDetailModal: React.FC<LostFoundDetailModalProps> = ({
@@ -102,9 +119,9 @@ export const LostFoundDetailModal: React.FC<LostFoundDetailModalProps> = ({
                 </View>
               </View>
               <Text style={[styles.subtitle, !isDark && { color: '#64748B' }]} numberOfLines={1}>
-                {item.location_found || 'Khách sạn'}
-                {item.room_number ? ` • P.${item.room_number}` : ''}
-                {` • ${categoryLabel}`}
+                {item.room_number
+                  ? `Phòng ${item.room_number} • ${formatDateShort(item.found_date)}`
+                  : `${item.location_found || 'Khách sạn'} • ${formatDateShort(item.found_date)}`}
               </Text>
             </View>
             <TouchableOpacity
@@ -190,8 +207,7 @@ export const LostFoundDetailModal: React.FC<LostFoundDetailModalProps> = ({
               <View style={styles.infoLine}>
                 <Ionicons name="location-outline" size={14} color="#F59E0B" style={{ marginRight: 8 }} />
                 <Text style={[styles.detailText, !isDark && { color: '#334155' }]}>
-                  Vị trí nhặt: <Text style={{ fontWeight: '800' }}>{item.location_found || 'Khách sạn'}</Text>
-                  {item.room_number ? ` (Phòng P.${item.room_number})` : ''}
+                  Vị trí nhặt: <Text style={{ fontWeight: '800' }}>{formatFoundLocation(item.location_found, item.room_number)}</Text>
                 </Text>
               </View>
 

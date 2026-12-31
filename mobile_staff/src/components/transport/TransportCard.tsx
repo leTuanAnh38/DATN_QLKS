@@ -61,15 +61,17 @@ export const getVehicleImage = (item: any): string => {
   return resolveMobileMediaUrl(raw, apiClient.defaults.baseURL || getCachedApiBaseUrl());
 };
 
-// Helper định dạng ngày giờ
+// Helper định dạng ngày giờ chuẩn HH:mm • DD/MM (không phụ thuộc locale Hermes)
 export const formatDateTime = (dateStr?: string | null): string => {
   if (!dateStr) return '';
   try {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return dateStr;
-    const timeStr = d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
-    const dateFormatted = d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-    return `${timeStr} • ${dateFormatted}`;
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${hh}:${min} • ${dd}/${mm}`;
   } catch {
     return dateStr;
   }
@@ -246,7 +248,7 @@ export const TransportCard: React.FC<TransportCardProps> = React.memo(({
           />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[styles.serviceName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
+          <Text style={[styles.serviceName, !isDark && { color: '#0F172A' }]} numberOfLines={2}>
             {item.service_name}
           </Text>
           <View style={styles.guestSubRow}>
@@ -521,6 +523,7 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '800',
     color: '#F8FAFC',
+    lineHeight: 18,
   },
   guestSubRow: {
     flexDirection: 'row',

@@ -183,12 +183,14 @@ export const createProfileStyles = (colors: ThemeColors, isDark: boolean) =>
     idKpiCol: {
       flex: 1,
       alignItems: 'center',
-      paddingHorizontal: 4,
+      paddingHorizontal: 8,
     },
     idKpiVal: {
       fontSize: 13.5,
+      lineHeight: 18,
       fontWeight: '900',
       color: colors.gold,
+      textAlign: 'center',
     },
     idKpiUnit: {
       fontSize: 11,
@@ -218,10 +220,10 @@ export const createProfileStyles = (colors: ThemeColors, isDark: boolean) =>
       marginRight: 6,
     },
     shiftActiveText: {
-      fontSize: 11,
+      fontSize: 11.5,
       fontWeight: '700',
       color: isDark ? '#34D399' : '#059669',
-      letterSpacing: 0.5,
+      letterSpacing: 0.2,
     },
     sectionCard: {
       backgroundColor: colors.card,
@@ -361,10 +363,10 @@ export const createProfileStyles = (colors: ThemeColors, isDark: boolean) =>
       marginTop: 18,
     },
     logoutButtonText: {
-      fontSize: 13,
+      fontSize: 13.5,
       fontWeight: '800',
       color: colors.rose,
-      letterSpacing: 0.5,
+      letterSpacing: 0.2,
     },
     versionText: {
       textAlign: 'center',

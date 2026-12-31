@@ -76,8 +76,10 @@ export default function ProfileScreen() {
   // Modal Chỉnh Sửa Thông Tin Cá Nhân
   const [editModalVisible, setEditModalVisible] = useState(false);
 
-  // Đo độ trễ máy chủ API (ms)
+  // Đo độ trễ & trạng thái kết nối máy chủ API (ms)
   const [serverLatency, setServerLatency] = useState<number | null>(null);
+  const [serverStatus, setServerStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
+  const [nowTimestamp, setNowTimestamp] = useState<number>(() => Date.now());
 
   // Thống kê hiệu suất / công việc ca hôm nay theo vai trò
   const [shiftKpi, setShiftKpi] = useState<{
@@ -135,7 +137,7 @@ export default function ProfileScreen() {
           title: 'Hiệu Suất Phục Vụ Hôm Nay',
           targetRoute: '/(tabs)/services',
           items: [
-            { label: 'Đã xong hôm nay', value: String(doneToday), color: colors.emerald },
+            { label: 'Đã xong', value: String(doneToday), color: colors.emerald },
             { label: 'Đang phụ trách', value: String(activeMine), color: colors.sky },
             { label: 'Chưa ai nhận', value: String(unassigned), color: colors.gold },
           ],
@@ -160,7 +162,7 @@ export default function ProfileScreen() {
           title: 'Hiệu Suất Kỹ Thuật Hôm Nay',
           targetRoute: '/(tabs)/maintenance',
           items: [
-            { label: 'Sửa xong hôm nay', value: String(doneToday), color: colors.emerald },
+            { label: 'Đã sửa xong', value: String(doneToday), color: colors.emerald },
             { label: 'Đang xử lý', value: String(activeMine), color: colors.sky },
             { label: 'Chưa ai nhận', value: String(unassigned), color: colors.rose },
           ],
@@ -212,8 +214,10 @@ export default function ProfileScreen() {
       await apiClient.get('/users/me/');
       const diff = Date.now() - start;
       setServerLatency(diff);
+      setServerStatus('connected');
     } catch {
       setServerLatency(null);
+      setServerStatus('disconnected');
     }
   };
 
@@ -307,6 +311,8 @@ export default function ProfileScreen() {
   useEffect(() => {
     refreshProfile();
     measureLatency();
+    const timer = setInterval(() => setNowTimestamp(Date.now()), 60000);
+    return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -318,6 +324,7 @@ export default function ProfileScreen() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    setNowTimestamp(Date.now());
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     await Promise.all([refreshProfile(), measureLatency(), refreshHotelSettings(), fetchShiftKpi()]);
     setRefreshing(false);
@@ -390,21 +397,21 @@ export default function ProfileScreen() {
   const getRoleDisplayName = (role: string | undefined) => {
     switch (role) {
       case 'owner':
-        return 'Chủ Khách Sạn (Owner)';
+        return 'Chủ Khách Sạn';
       case 'admin':
-        return 'Quản trị Hệ thống (Admin)';
+        return 'Quản trị Hệ thống';
       case 'manager':
-        return 'Quản lý Vận hành (Manager)';
+        return 'Quản lý Vận hành';
       case 'receptionist':
-        return 'Lễ tân Khách sạn (Receptionist)';
+        return 'Lễ tân Khách sạn';
       case 'cashier':
-        return 'Thu ngân (Cashier)';
+        return 'Thu ngân';
       case 'housekeeper':
-        return 'Nhân viên Buồng phòng (Housekeeping)';
+        return 'Nhân viên Buồng phòng';
       case 'service_staff':
-        return 'Nhân viên Phục vụ & Đội xe (Service/Driver)';
+        return 'Nhân viên Phục vụ & Đội xe';
       case 'technician':
-        return 'Kỹ thuật viên Bảo trì (Technician)';
+        return 'Kỹ thuật viên Bảo trì';
       default:
         return role || 'Nhân viên Khách sạn';
     }
@@ -413,7 +420,7 @@ export default function ProfileScreen() {
   const fullName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || 'Nhân viên ca trực';
   const resolvedAvatarUrl = resolveMobileMediaUrl(user?.avatar, apiUrl);
 
-  // Rút gọn Bộ phận & tách Tên ca / Khung giờ để không bị cắt chữ trong ô 3 cột
+  // Giữ đầy đủ tên bộ phận (chỉ bỏ tiền tố thừa "Bộ phận "/"Phòng ")
   const shortDepartment = (() => {
     const raw = (user?.department || '').trim();
     if (!raw) return 'Vận hành';
@@ -422,13 +429,82 @@ export default function ProfileScreen() {
 
   const parsedShift = (() => {
     const raw = (user?.shift || '').trim();
-    if (!raw) return { shortLabel: 'Ca Sáng', hours: '' };
+    if (!raw) return { shortLabel: 'Ca Sáng', hours: '06:00 - 14:00' };
     const match = raw.match(/^(.+?)\s*\((.+)\)$/);
     const rawTitle = match ? match[1].trim() : raw;
-    const hours = match ? match[2].trim() : '';
+    let hours = match ? match[2].trim() : '';
     const shortLabel = rawTitle.replace(/^Ca\s+Hành\s+Chính$/i, 'Hành chính');
+
+    if (!hours) {
+      const lower = rawTitle.toLowerCase();
+      if (lower.includes('sáng')) hours = '06:00 - 14:00';
+      else if (lower.includes('chiều')) hours = '14:00 - 22:00';
+      else if (lower.includes('đêm') || lower.includes('tối')) hours = '22:00 - 06:00';
+      else if (lower.includes('hành chính')) hours = '08:00 - 17:00';
+    }
     return { shortLabel, hours };
   })();
+
+  // Đối chiếu giờ thiết bị hiện tại với khung giờ ca trực
+  const shiftLiveStatus = useMemo(() => {
+    const hoursStr = parsedShift.hours || '';
+    const suffix = hoursStr ? ` • ${hoursStr}` : '';
+    const timeRangeMatch = hoursStr.match(/(\d{1,2}):(\d{2})\s*[-–—]\s*(\d{1,2}):(\d{2})/);
+
+    if (!timeRangeMatch) {
+      return {
+        label: `Đang trực ca${suffix}`,
+        dotColor: colors.emerald,
+        textColor: isDark ? '#34D399' : '#059669',
+      };
+    }
+
+    const startMins = parseInt(timeRangeMatch[1], 10) * 60 + parseInt(timeRangeMatch[2], 10);
+    const endMins = parseInt(timeRangeMatch[3], 10) * 60 + parseInt(timeRangeMatch[4], 10);
+    const now = new Date(nowTimestamp);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    let state: 'active' | 'upcoming' | 'off';
+    if (startMins < endMins) {
+      // Ca trong ngày (VD: 06:00 - 14:00, 14:00 - 22:00, 08:00 - 17:00)
+      if (nowMins >= startMins && nowMins < endMins) {
+        state = 'active';
+      } else if (nowMins < startMins) {
+        state = 'upcoming';
+      } else {
+        state = 'off';
+      }
+    } else {
+      // Ca qua đêm (VD: 22:00 - 06:00)
+      if (nowMins >= startMins || nowMins < endMins) {
+        state = 'active';
+      } else if (nowMins >= startMins - 180 && nowMins < startMins) {
+        state = 'upcoming';
+      } else {
+        state = 'off';
+      }
+    }
+
+    if (state === 'active') {
+      return {
+        label: `Đang trực ca${suffix}`,
+        dotColor: colors.emerald,
+        textColor: isDark ? '#34D399' : '#059669',
+      };
+    }
+    if (state === 'upcoming') {
+      return {
+        label: `Sắp vào ca${suffix}`,
+        dotColor: '#F59E0B',
+        textColor: isDark ? '#FBBF24' : '#D97706',
+      };
+    }
+    return {
+      label: `Ngoài ca trực${suffix}`,
+      dotColor: isDark ? '#64748B' : '#94A3B8',
+      textColor: isDark ? '#94A3B8' : '#64748B',
+    };
+  }, [parsedShift.hours, nowTimestamp, colors.emerald, isDark]);
 
   return (
     <SafeAreaView style={styles.safeContainer} edges={['top']}>
@@ -543,34 +619,27 @@ export default function ProfileScreen() {
             </Text>
           </View>
 
-          {/* Hàng 3 chỉ số vận hành thực tế của tài khoản & kết nối */}
+          {/* Hàng 2 cột thông tin nhân sự rộng rãi: Bộ phận & Ca làm việc */}
           <View style={styles.idKpiRow}>
             <View style={styles.idKpiCol}>
-              <Text style={styles.idKpiVal} numberOfLines={1}>
+              <Text style={styles.idKpiVal} numberOfLines={2}>
                 {shortDepartment}
               </Text>
               <Text style={styles.idKpiLbl}>Bộ phận</Text>
             </View>
             <View style={styles.idKpiDivider} />
             <View style={styles.idKpiCol}>
-              <Text style={[styles.idKpiVal, { color: colors.emerald }]} numberOfLines={1}>
+              <Text style={[styles.idKpiVal, { color: colors.emerald }]} numberOfLines={2}>
                 {parsedShift.shortLabel}
               </Text>
               <Text style={styles.idKpiLbl}>Ca làm việc</Text>
             </View>
-            <View style={styles.idKpiDivider} />
-            <View style={styles.idKpiCol}>
-              <Text style={[styles.idKpiVal, { color: colors.sky }]} numberOfLines={1}>
-                {serverLatency !== null ? `${serverLatency}ms` : '4G/WiFi'}
-              </Text>
-              <Text style={styles.idKpiLbl}>Độ trễ API</Text>
-            </View>
           </View>
 
           <View style={styles.shiftActiveBar}>
-            <View style={styles.pulseDot} />
-            <Text style={[styles.shiftActiveText, { flex: 1 }]} numberOfLines={1}>
-              ĐANG TRỰC CA{parsedShift.hours ? ` • ${parsedShift.hours}` : ''}
+            <View style={[styles.pulseDot, { backgroundColor: shiftLiveStatus.dotColor }]} />
+            <Text style={[styles.shiftActiveText, { color: shiftLiveStatus.textColor, flex: 1 }]} numberOfLines={1}>
+              {shiftLiveStatus.label}
             </Text>
           </View>
         </View>
@@ -718,7 +787,7 @@ export default function ProfileScreen() {
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={styles.actionTitle}>Phiên Dịch Khách Quốc Tế (AI)</Text>
               <Text style={styles.actionDesc} numberOfLines={1}>
-                Mẫu câu offline &amp; dịch nhanh Anh • Hàn • Trung • Nhật
+                Mẫu câu ngoại tuyến &amp; dịch nhanh Anh • Hàn • Trung • Nhật
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
@@ -768,7 +837,7 @@ export default function ProfileScreen() {
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <Text style={styles.actionTitle}>Quản Lý Đặt Phòng & Lịch Lưu Trú</Text>
-                  <Text style={styles.actionDesc}>Danh sách đơn đặt phòng & sơ đồ timeline tháng</Text>
+                  <Text style={styles.actionDesc}>Danh sách đơn đặt phòng & lịch lưu trú theo tháng</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
               </TouchableOpacity>
@@ -798,7 +867,7 @@ export default function ProfileScreen() {
 
           <View style={styles.detailDivider} />
 
-          {/* Thử Nghiệm Thông Báo Đẩy */}
+          {/* Kiểm Tra Thông Báo */}
           <TouchableOpacity
             style={styles.actionRow}
             onPress={handleTestPush}
@@ -809,8 +878,8 @@ export default function ProfileScreen() {
               <Ionicons name="notifications-outline" size={17} color={colors.sky} />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.actionTitle}>Thử Nghiệm Thông Báo Đẩy</Text>
-              <Text style={styles.actionDesc}>Phát lệnh thông báo đẩy để kiểm tra chuông & rung</Text>
+              <Text style={styles.actionTitle}>Kiểm Tra Thông Báo</Text>
+              <Text style={styles.actionDesc}>Gửi thông báo mẫu để kiểm tra chuông & rung</Text>
             </View>
             {testingPush ? (
               <ActivityIndicator size="small" color={colors.sky} />
@@ -874,8 +943,19 @@ export default function ProfileScreen() {
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text style={styles.actionTitle}>Máy Chủ API Khách Sạn</Text>
-              <Text style={styles.actionDesc} numberOfLines={1}>
-                {apiUrl} {serverLatency !== null ? `• Ping ${serverLatency}ms` : ''}
+              <Text
+                style={[
+                  styles.actionDesc,
+                  serverStatus === 'connected' && { color: isDark ? '#34D399' : '#059669', fontWeight: '700' },
+                  serverStatus === 'disconnected' && { color: colors.rose, fontWeight: '700' },
+                ]}
+                numberOfLines={1}
+              >
+                {serverStatus === 'connected'
+                  ? `Đã kết nối${serverLatency !== null ? ` • ${serverLatency}ms` : ''}`
+                  : serverStatus === 'disconnected'
+                    ? 'Mất kết nối'
+                    : 'Đang kiểm tra kết nối...'}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textSubtle} />
@@ -885,7 +965,7 @@ export default function ProfileScreen() {
         {/* 5. Nút Đăng Xuất & Kết Thúc Ca */}
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.8}>
           <Ionicons name="log-out-outline" size={18} color={colors.rose} style={{ marginRight: 8 }} />
-          <Text style={styles.logoutButtonText}>KẾT THÚC CA TRỰC & ĐĂNG XUẤT</Text>
+          <Text style={styles.logoutButtonText}>Kết thúc ca trực & Đăng xuất</Text>
         </TouchableOpacity>
 
         {/* Thông tin phiên bản */}

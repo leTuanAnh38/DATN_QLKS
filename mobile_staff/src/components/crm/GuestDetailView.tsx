@@ -226,12 +226,14 @@ export default function GuestDetailView({
                 </Text>
               </View>
 
-              {/* Huy hiệu Hạng thẻ VIP */}
-              <View style={[styles.tierBadge, { backgroundColor: getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).bg, borderColor: getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).border }]}>
-                <Text style={[styles.tierBadgeText, { color: getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).text }]}>
-                  {getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).label}
-                </Text>
-              </View>
+              {/* Huy hiệu Hạng thẻ VIP (chỉ hiển thị cho Thành viên, không gắn cho khách Vãng lai) */}
+              {!isSelectedWalkin && (
+                <View style={[styles.tierBadge, { backgroundColor: getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).bg, borderColor: getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).border }]}>
+                  <Text style={[styles.tierBadgeText, { color: getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).text }]}>
+                    {getTierBadge(guest.vip_tier || guest.current_tier?.name, isDark).label}
+                  </Text>
+                </View>
+              )}
 
               {loyaltyPoints > 0 ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -253,7 +255,7 @@ export default function GuestDetailView({
               <Text style={[styles.statBoxLabel, !isDark && { color: '#64748B' }]}>Lượt lưu trú</Text>
             </View>
             <Text style={[styles.statBoxValue, !isDark && { color: '#0F172A' }]}>
-              {totalBookingsCount} <Text style={styles.statBoxUnit}>lần</Text>
+              {totalBookingsCount} <Text style={styles.statBoxUnit}>lượt</Text>
             </Text>
           </View>
 
@@ -484,7 +486,7 @@ export default function GuestDetailView({
                   </View>
 
                   <Text style={[styles.historyRoomName, !isDark && { color: '#0F172A' }]}>
-                    Phòng: {b.room_number ? `P.${b.room_number}` : 'Chưa xếp'} • {b.room_name || 'Phòng Deluxe'}
+                    {b.room_number ? `Phòng ${b.room_number}` : 'Chưa xếp phòng'} • {b.room_name || 'Phòng Deluxe'}
                   </Text>
 
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginVertical: 3 }}>
@@ -514,7 +516,7 @@ export default function GuestDetailView({
                       >
                         <Text style={[styles.paymentPillText, { color: isPaid ? '#10B981' : '#F59E0B' }]}>
                           {isPaid
-                            ? (isCompletedOrCheckedOut ? 'Đã quyết toán đủ' : 'Đã thanh toán đủ')
+                            ? 'Đã thanh toán đủ'
                             : (b.status === 'checked_in' ? 'Chưa thanh toán' : 'Chờ thanh toán')}
                         </Text>
                       </View>
@@ -570,7 +572,7 @@ export default function GuestDetailView({
                         <Text style={[styles.historyQty, !isDark && { color: '#D97706' }]}>x{s.quantity}</Text>
                       </View>
                       <Text style={[styles.historySub, !isDark && { color: '#64748B' }]}>
-                        Phòng: P.{s.room_number || '—'} • {s.category_name || 'Dịch vụ'}
+                        {s.room_number ? `Phòng ${s.room_number}` : 'Chưa gán phòng'} • {s.category_name || 'Dịch vụ'}
                       </Text>
 
                       {s.created_at ? (

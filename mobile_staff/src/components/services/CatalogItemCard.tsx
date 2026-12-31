@@ -88,14 +88,14 @@ export const CatalogItemCard: React.FC<CatalogItemCardProps> = React.memo(({
       </View>
 
       <View style={styles.catalogItemContent}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Text style={[styles.catalogItemName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
-            {item.name}
+        <View style={[styles.catalogCategoryTag, !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}>
+          <Text style={[styles.catalogCategoryTagText, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+            {item.category_name || 'Dịch vụ'}
           </Text>
-          <View style={[styles.catalogCategoryTag, !isDark && { backgroundColor: '#F1F5F9', borderColor: '#E2E8F0' }]}>
-            <Text style={[styles.catalogCategoryTagText, !isDark && { color: '#64748B' }]}>{item.category_name || 'Dịch vụ'}</Text>
-          </View>
         </View>
+        <Text style={[styles.catalogItemName, !isDark && { color: '#0F172A' }]} numberOfLines={2}>
+          {item.name}
+        </Text>
 
         {item.description ? (
           <Text style={[styles.catalogItemDesc, !isDark && { color: '#64748B' }]} numberOfLines={2}>

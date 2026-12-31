@@ -87,6 +87,7 @@ export const MaintenanceDetailModal: React.FC<MaintenanceDetailModalProps> = ({
 
   const costNum = Number(ticket.cost || 0);
   const hasCost = !Number.isNaN(costNum) && costNum > 0;
+  const hasPartsOrCost = Boolean(ticket.parts_replaced || hasCost || ticket.is_guest_fault);
 
   const statusBadgeBg = isCancelled
     ? (isDark ? '#1E293B' : '#F1F5F9')
@@ -103,7 +104,7 @@ export const MaintenanceDetailModal: React.FC<MaintenanceDetailModalProps> = ({
     : isFixing
       ? (isDark ? Palette.rose.light : '#DC2626')
       : (isDark ? Palette.emerald.light : '#059669');
-  const statusLabel = isCancelled ? 'Đã hủy' : isFixing ? 'Cần sửa chữa' : 'Đã nghiệm thu';
+  const statusLabel = isCancelled ? 'Đã hủy' : isFixing ? 'Cần sửa chữa' : 'Đã xong';
 
   const handleClose = () => {
     if (previewImage) {
@@ -150,7 +151,7 @@ export const MaintenanceDetailModal: React.FC<MaintenanceDetailModalProps> = ({
                 ) : null}
               </View>
               <Text style={[styles.subtitle, !isDark && { color: '#64748B' }]} numberOfLines={1}>
-                Phòng P.{ticket.room_number}{floor ? ` (T.${floor})` : ''}
+                Phòng {ticket.room_number}{floor ? ` • Tầng ${floor}` : ''}
                 {ticket.booking_code ? ` • #${ticket.booking_code}` : ''}
                 {` • ${issueMeta.label}`}
               </Text>
@@ -247,12 +248,14 @@ export const MaintenanceDetailModal: React.FC<MaintenanceDetailModalProps> = ({
             {/* 2. Mô tả sự cố, Linh kiện & Chi phí */}
             <View style={[styles.sectionBox, !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' }]}>
               <Text style={[styles.sectionHeading, !isDark && { color: '#475569' }]}>
-                HIỆN TƯỢNG, VẬT TƯ &amp; CHI PHÍ
+                {hasPartsOrCost ? 'HIỆN TƯỢNG, VẬT TƯ & CHI PHÍ' : 'HIỆN TƯỢNG BÁO HỎNG'}
               </Text>
 
               {ticket.description ? (
                 <View style={[styles.descBox, !isDark && { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' }]}>
-                  <Text style={[styles.descLabel, !isDark && { color: '#B45309' }]}>Hiện tượng báo hỏng:</Text>
+                  {hasPartsOrCost ? (
+                    <Text style={[styles.descLabel, !isDark && { color: '#B45309' }]}>Hiện tượng báo hỏng:</Text>
+                  ) : null}
                   <Text style={[styles.descText, !isDark && { color: '#334155' }]}>{ticket.description}</Text>
                 </View>
               ) : (
@@ -426,7 +429,7 @@ export const MaintenanceDetailModal: React.FC<MaintenanceDetailModalProps> = ({
                   ) : (
                     <>
                       <Ionicons name="hand-right" size={15} color="#0A0F1D" style={{ marginRight: 5 }} />
-                      <Text style={styles.primaryBtnText}>NHẬN VIỆC</Text>
+                      <Text style={styles.primaryBtnText}>Nhận việc</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -440,11 +443,11 @@ export const MaintenanceDetailModal: React.FC<MaintenanceDetailModalProps> = ({
                   activeOpacity={0.8}
                 >
                   {isLoading ? (
-                    <ActivityIndicator size="small" color="#0A0F1D" />
+                    <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <>
-                      <Ionicons name="checkmark-done" size={16} color="#0A0F1D" style={{ marginRight: 5 }} />
-                      <Text style={styles.primaryBtnText}>NGHIỆM THU</Text>
+                      <Ionicons name="checkmark-done" size={16} color="#FFFFFF" style={{ marginRight: 5 }} />
+                      <Text style={styles.completeBtnText}>Nghiệm thu</Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -822,10 +825,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   primaryBtnText: {
-    fontSize: 12,
-    fontWeight: '900',
+    fontSize: 12.5,
+    fontWeight: '800',
     color: '#0A0F1D',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
+  },
+  completeBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
   cancelBtn: {
     flexDirection: 'row',

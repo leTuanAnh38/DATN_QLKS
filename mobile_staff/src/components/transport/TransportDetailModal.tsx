@@ -66,7 +66,7 @@ export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
   const tInfo = item.transport_info || null;
   const isPreCheckinPickup = !item.room_number && tInfo?.trip_type === 'pickup';
   const roomBadgeLabel = item.room_number
-    ? `Phòng P.${item.room_number}`
+    ? `Phòng ${item.room_number}`
     : isPreCheckinPickup
       ? 'Đón Sân Bay (Chưa Check-in)'
       : 'Chờ nhận phòng';
@@ -153,7 +153,7 @@ export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
                   </Text>
                   <View style={styles.priceRow}>
                     <Text style={[styles.metaMuted, !isDark && { color: '#64748B' }]}>
-                      SL: {item.quantity || 1}
+                      {item.quantity || 1} chuyến
                     </Text>
                     <Text style={styles.dot}>•</Text>
                     <Text style={styles.priceText}>{priceFormatted}</Text>
@@ -205,44 +205,48 @@ export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
                 </View>
               ) : null}
 
-              <View style={styles.utilityRow}>
-                <TouchableOpacity
-                  style={[styles.utilityBtn, !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' }]}
-                  onPress={() => onOpenMap(mapDestination)}
-                  activeOpacity={0.75}
-                >
-                  <Ionicons name="navigate-circle-outline" size={15} color="#0284C7" style={{ marginRight: 4 }} />
-                  <Text style={[styles.utilityBtnText, { color: isDark ? '#38BDF8' : '#0284C7' }]}>Chỉ đường</Text>
-                </TouchableOpacity>
-                {item.guest_phone ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.utilityBtn,
-                      { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#FFFBEB', borderColor: isDark ? 'rgba(245, 158, 11, 0.3)' : '#FDE68A' },
-                    ]}
-                    onPress={() => onSendSms(item.guest_phone, item.guest_name, tInfo)}
-                    activeOpacity={0.75}
-                  >
-                    <Ionicons name="chatbubble-ellipses-outline" size={14} color="#D97706" style={{ marginRight: 4 }} />
-                    <Text style={[styles.utilityBtnText, { color: isDark ? '#FBBF24' : '#B45309' }]}>Nhắn tin</Text>
-                  </TouchableOpacity>
-                ) : null}
-                {item.guest_phone ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.utilityBtn,
-                      { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5', borderColor: isDark ? 'rgba(16, 185, 129, 0.3)' : '#A7F3D0' },
-                    ]}
-                    onPress={() => onCallGuest(item.guest_phone)}
-                    activeOpacity={0.75}
-                  >
-                    <Ionicons name="call-outline" size={14} color="#10B981" style={{ marginRight: 4 }} />
-                    <Text style={[styles.utilityBtnText, { color: isDark ? '#34D399' : '#059669' }]}>Gọi khách</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
+              {(!isClosed || item.guest_phone) ? (
+                <View style={styles.utilityRow}>
+                  {!isClosed ? (
+                    <TouchableOpacity
+                      style={[styles.utilityBtn, !isDark && { backgroundColor: '#F0F9FF', borderColor: '#BAE6FD' }]}
+                      onPress={() => onOpenMap(mapDestination)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="navigate-circle-outline" size={15} color="#0284C7" style={{ marginRight: 4 }} />
+                      <Text style={[styles.utilityBtnText, { color: isDark ? '#38BDF8' : '#0284C7' }]}>Chỉ đường</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {item.guest_phone ? (
+                    <TouchableOpacity
+                      style={[
+                        styles.utilityBtn,
+                        { backgroundColor: isDark ? 'rgba(245, 158, 11, 0.12)' : '#FFFBEB', borderColor: isDark ? 'rgba(245, 158, 11, 0.3)' : '#FDE68A' },
+                      ]}
+                      onPress={() => onSendSms(item.guest_phone, item.guest_name, tInfo)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="chatbubble-ellipses-outline" size={14} color="#D97706" style={{ marginRight: 4 }} />
+                      <Text style={[styles.utilityBtnText, { color: isDark ? '#FBBF24' : '#B45309' }]}>Nhắn tin</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  {item.guest_phone ? (
+                    <TouchableOpacity
+                      style={[
+                        styles.utilityBtn,
+                        { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : '#ECFDF5', borderColor: isDark ? 'rgba(16, 185, 129, 0.3)' : '#A7F3D0' },
+                      ]}
+                      onPress={() => onCallGuest(item.guest_phone)}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="call-outline" size={14} color="#10B981" style={{ marginRight: 4 }} />
+                      <Text style={[styles.utilityBtnText, { color: isDark ? '#34D399' : '#059669' }]}>Gọi khách</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ) : null}
 
-              {onOpenTranslator ? (
+              {!isClosed && onOpenTranslator ? (
                 <TouchableOpacity
                   style={[
                     styles.utilityBtn,
@@ -258,7 +262,7 @@ export const TransportDetailModal: React.FC<TransportDetailModalProps> = ({
                 >
                   <Ionicons name="language-outline" size={15} color={isDark ? '#38BDF8' : '#0284C7'} style={{ marginRight: 6 }} />
                   <Text style={[styles.utilityBtnText, { color: isDark ? '#38BDF8' : '#0284C7' }]}>
-                    Giao tiếp khách quốc tế (Dịch Anh / Hàn / Trung / Nhật)
+                    Giao tiếp khách quốc tế (Dịch 1 chạm)
                   </Text>
                 </TouchableOpacity>
               ) : null}

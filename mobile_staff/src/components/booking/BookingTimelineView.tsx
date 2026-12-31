@@ -6,7 +6,6 @@ import {
   TextInput,
   ScrollView,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { safeOpenUrl } from '../../utils/linking';
@@ -14,6 +13,23 @@ import * as Haptics from 'expo-haptics';
 import apiClient from '../../api/client';
 import { styles } from './styles';
 import { BookingTimelineViewProps, getStatusBadge, formatBookingDate } from './types';
+
+const getRoomStatusIndicator = (room: any) => {
+  const s = String(room?.status || '').toLowerCase();
+  if (s === 'occupied') {
+    return { label: 'Đang có khách', dot: '#10B981' };
+  }
+  if (s === 'available') {
+    return { label: 'Phòng trống', dot: '#94A3B8' };
+  }
+  if (s === 'cleaning') {
+    return { label: 'Đang dọn', dot: '#F59E0B' };
+  }
+  if (s === 'maintenance') {
+    return { label: 'Bảo trì', dot: '#EF4444' };
+  }
+  return { label: room?.status_display || room?.status || 'Phòng trống', dot: '#94A3B8' };
+};
 
 export default function BookingTimelineView({
   isDark,
@@ -437,28 +453,58 @@ export default function BookingTimelineView({
         </View>
       )}
 
-      {/* Sub-bar: Room counter and Expand/Collapse All toggle */}
+      {/* Sub-bar: Room counter, Quick 'Chỉ có lịch' toggle & Expand/Collapse All */}
       <View style={styles.timelineSubBar}>
         <Text style={[styles.timelineCountSummary, !isDark && { color: '#64748B' }]}>
           Hiển thị <Text style={{ color: isDark ? '#F8FAFC' : '#0F172A', fontWeight: '800' }}>{filteredTimelineRooms.length}</Text> / {timelineData?.rooms?.length || 0} phòng
         </Text>
-        {filteredTimelineRooms.some((r: any) => (r.bookings?.length || 0) > 1) && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <TouchableOpacity
-            style={styles.expandAllBtn}
-            onPress={handleToggleExpandAll}
+            style={[
+              styles.quickHasBookingChip,
+              !isDark && timelineStatusFilter !== 'has_booking' && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
+              timelineStatusFilter === 'has_booking' && styles.quickHasBookingChipActive,
+            ]}
+            onPress={() => {
+              setTimelineStatusFilter((prev) => (prev === 'has_booking' ? 'all' : 'has_booking'));
+              Haptics.selectionAsync();
+            }}
             activeOpacity={0.7}
           >
             <Ionicons
-              name={areAllExpanded ? 'contract-outline' : 'expand-outline'}
-              size={13}
-              color="#0284C7"
-              style={{ marginRight: 4 }}
+              name={timelineStatusFilter === 'has_booking' ? 'checkbox' : 'square-outline'}
+              size={12}
+              color={timelineStatusFilter === 'has_booking' ? (isDark ? '#FBBF24' : '#B45309') : (isDark ? '#94A3B8' : '#64748B')}
             />
-            <Text style={[styles.expandAllBtnText, !isDark && { color: '#0284C7' }]}>
-              {areAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
+            <Text
+              style={[
+                styles.quickHasBookingText,
+                !isDark && timelineStatusFilter !== 'has_booking' && { color: '#475569' },
+                timelineStatusFilter === 'has_booking' && { color: isDark ? '#FBBF24' : '#B45309', fontWeight: '800' },
+              ]}
+            >
+              Chỉ có lịch
             </Text>
           </TouchableOpacity>
-        )}
+
+          {filteredTimelineRooms.some((r: any) => (r.bookings?.length || 0) > 1) && (
+            <TouchableOpacity
+              style={styles.expandAllBtn}
+              onPress={handleToggleExpandAll}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={areAllExpanded ? 'contract-outline' : 'expand-outline'}
+                size={13}
+                color="#0284C7"
+                style={{ marginRight: 4 }}
+              />
+              <Text style={[styles.expandAllBtnText, !isDark && { color: '#0284C7' }]}>
+                {areAllExpanded ? 'Thu gọn' : 'Mở rộng'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Timeline Content */}
@@ -484,6 +530,7 @@ export default function BookingTimelineView({
             const { activeBooking, otherBookings } = getCategorizedBookings(roomBookings);
             const isExpanded = expandedRoomIds.includes(room.id);
             const canExpand = otherBookings.length > 0;
+            const roomStatusMeta = getRoomStatusIndicator(room);
 
             return (
               <View
@@ -493,14 +540,8 @@ export default function BookingTimelineView({
                   !isDark && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
                 ]}
               >
-                {/* Room Info Header */}
-                <TouchableOpacity
-                  style={[styles.timelineRoomHeader, !isDark && { borderBottomColor: '#E2E8F0' }]}
-                  activeOpacity={canExpand ? 0.7 : 1}
-                  onPress={() => {
-                    if (canExpand) toggleRoomExpand(room.id);
-                  }}
-                >
+                {/* Room Info Header (badge đếm tĩnh, toàn bộ mở rộng dồn về thanh đáy thẻ) */}
+                <View style={[styles.timelineRoomHeader, !isDark && { borderBottomColor: '#E2E8F0' }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
                     <View
                       style={[
@@ -514,41 +555,44 @@ export default function BookingTimelineView({
                       <Text style={[styles.timelineRoomName, !isDark && { color: '#0F172A' }]} numberOfLines={1}>
                         {room.category_name || room.category?.name || 'Phòng Deluxe'}
                       </Text>
-                      <Text style={[styles.timelineRoomSub, !isDark && { color: '#64748B' }]} numberOfLines={1}>
-                        Tầng {room.floor} • Trạng thái: {room.status_display || room.status}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 1.5 }}>
+                        <Text style={[styles.timelineRoomSub, !isDark && { color: '#64748B' }]}>
+                          Tầng {room.floor} •
+                        </Text>
+                        <View
+                          style={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: 3,
+                            backgroundColor: roomStatusMeta.dot,
+                            marginHorizontal: 5,
+                          }}
+                        />
+                        <Text style={[styles.timelineRoomSub, !isDark && { color: '#64748B' }]} numberOfLines={1}>
+                          {roomStatusMeta.label}
+                        </Text>
+                      </View>
                     </View>
                   </View>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <View
+                  <View
+                    style={[
+                      styles.bookingCountBadge,
+                      roomBookings.length === 0 && styles.bookingCountBadgeEmpty,
+                      roomBookings.length > 1 && styles.bookingCountBadgeMulti,
+                    ]}
+                  >
+                    <Text
                       style={[
-                        styles.bookingCountBadge,
-                        roomBookings.length === 0 && styles.bookingCountBadgeEmpty,
-                        roomBookings.length > 1 && styles.bookingCountBadgeMulti,
+                        styles.bookingCountBadgeText,
+                        roomBookings.length === 0 && { color: '#64748B' },
+                        roomBookings.length > 1 && { color: '#0284C7' },
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.bookingCountBadgeText,
-                          roomBookings.length === 0 && { color: '#64748B' },
-                          roomBookings.length > 1 && { color: '#0284C7' },
-                        ]}
-                      >
-                        {roomBookings.length === 0 ? 'Trống' : `${roomBookings.length} lịch đặt`}
-                      </Text>
-                    </View>
-
-                    {canExpand && (
-                      <Ionicons
-                        name={isExpanded ? 'chevron-up' : 'chevron-down'}
-                        size={15}
-                        color={isDark ? '#38BDF8' : '#0284C7'}
-                        style={{ marginLeft: 6 }}
-                      />
-                    )}
+                      {roomBookings.length === 0 ? 'Trống' : `${roomBookings.length} lịch đặt`}
+                    </Text>
                   </View>
-                </TouchableOpacity>
+                </View>
 
                 {/* Stays in this room */}
                 {roomBookings.length === 0 ? (
@@ -617,7 +661,7 @@ export default function BookingTimelineView({
                                 { color: getStatusBadge(activeBooking.status, isDark).text },
                               ]}
                             >
-                              {activeBooking.status_display || getStatusBadge(activeBooking.status, isDark).label}
+                              {getStatusBadge(activeBooking.status, isDark).label}
                             </Text>
                           </View>
                         </View>
@@ -711,7 +755,7 @@ export default function BookingTimelineView({
                                 </View>
                                 <View style={[styles.statusBadgeSmall, { backgroundColor: badge.bg, borderColor: badge.border }]}>
                                   <Text style={[styles.statusBadgeSmallText, { color: badge.text }]}>
-                                    {bk.status_display || badge.label}
+                                    {badge.label}
                                   </Text>
                                 </View>
                               </View>

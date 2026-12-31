@@ -54,46 +54,61 @@ export const isWalkinGuest = (guest: any): boolean => {
   return false;
 };
 
-// Config trạng thái đơn đặt phòng đồng bộ PMS Web
+const stripEnglishParens = (text?: string) =>
+  String(text || '')
+    .replace(/\s*\([A-Za-z0-9\s\-_/]+\)/g, '')
+    .trim();
+
+// Config trạng thái đơn đặt phòng đồng bộ PMS Web (thuần Việt, không kèm tiếng Anh trong ngoặc)
 export const getBookingStatusBadge = (status: string = '', statusDisplay?: string) => {
   const s = String(status).toLowerCase();
   if (s === 'checked_in') {
-    return { label: statusDisplay || 'Đang ở', bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981', border: 'rgba(16, 185, 129, 0.35)' };
+    return { label: 'Đang ở', bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981', border: 'rgba(16, 185, 129, 0.35)' };
   }
-  if (s === 'confirmed') {
-    return { label: statusDisplay || 'Đã xác nhận', bg: 'rgba(56, 189, 248, 0.15)', text: '#0284C7', border: 'rgba(56, 189, 248, 0.35)' };
+  if (s === 'confirmed' || s === 'paid') {
+    return { label: 'Sắp nhận', bg: 'rgba(56, 189, 248, 0.15)', text: '#0284C7', border: 'rgba(56, 189, 248, 0.35)' };
   }
   if (s === 'pending') {
-    return { label: statusDisplay || 'Chờ duyệt', bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.35)' };
+    return { label: 'Chờ xác nhận', bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.35)' };
   }
-  if (s === 'checked_out') {
-    return { label: statusDisplay || 'Đã trả phòng', bg: 'rgba(168, 85, 247, 0.15)', text: '#A855F7', border: 'rgba(168, 85, 247, 0.35)' };
+  if (s === 'checked_out' || s === 'completed') {
+    return { label: 'Hoàn tất', bg: 'rgba(100, 116, 139, 0.15)', text: '#64748B', border: 'rgba(100, 116, 139, 0.35)' };
   }
-  if (s === 'completed') {
-    return { label: statusDisplay || 'Hoàn tất', bg: 'rgba(100, 116, 139, 0.15)', text: '#64748B', border: 'rgba(100, 116, 139, 0.35)' };
+  if (s === 'cancelled' || s === 'no_show') {
+    return { label: 'Đã hủy', bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444', border: 'rgba(239, 68, 68, 0.35)' };
   }
-  if (s === 'cancelled') {
-    return { label: statusDisplay || 'Đã hủy', bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444', border: 'rgba(239, 68, 68, 0.35)' };
-  }
-  return { label: statusDisplay || status, bg: 'rgba(148, 163, 184, 0.15)', text: '#94A3B8', border: 'rgba(148, 163, 184, 0.35)' };
+  return {
+    label: stripEnglishParens(statusDisplay) || status,
+    bg: 'rgba(148, 163, 184, 0.15)',
+    text: '#94A3B8',
+    border: 'rgba(148, 163, 184, 0.35)',
+  };
 };
 
-// Config trạng thái dịch vụ đồng bộ Web
+// Config trạng thái dịch vụ đồng bộ Web (thuần Việt, bỏ "(Completed)"...)
 export const getServiceStatusBadge = (status: string = '', statusDisplay?: string) => {
   const s = String(status).toLowerCase();
   if (s === 'completed') {
-    return { label: statusDisplay || 'Hoàn thành', bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981', border: 'rgba(16, 185, 129, 0.35)' };
+    return { label: 'Hoàn thành', bg: 'rgba(16, 185, 129, 0.15)', text: '#10B981', border: 'rgba(16, 185, 129, 0.35)' };
+  }
+  if (s === 'delivering') {
+    return { label: 'Đang giao', bg: 'rgba(56, 189, 248, 0.15)', text: '#0284C7', border: 'rgba(56, 189, 248, 0.35)' };
   }
   if (s === 'in_progress') {
-    return { label: statusDisplay || 'Đang phục vụ', bg: 'rgba(56, 189, 248, 0.15)', text: '#0284C7', border: 'rgba(56, 189, 248, 0.35)' };
+    return { label: 'Đang phục vụ', bg: 'rgba(56, 189, 248, 0.15)', text: '#0284C7', border: 'rgba(56, 189, 248, 0.35)' };
   }
   if (s === 'pending') {
-    return { label: statusDisplay || 'Chờ xử lý', bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.35)' };
+    return { label: 'Chờ xử lý', bg: 'rgba(245, 158, 11, 0.15)', text: '#F59E0B', border: 'rgba(245, 158, 11, 0.35)' };
   }
   if (s === 'cancelled') {
-    return { label: statusDisplay || 'Đã hủy', bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444', border: 'rgba(239, 68, 68, 0.35)' };
+    return { label: 'Đã hủy', bg: 'rgba(239, 68, 68, 0.15)', text: '#EF4444', border: 'rgba(239, 68, 68, 0.35)' };
   }
-  return { label: statusDisplay || status, bg: 'rgba(148, 163, 184, 0.15)', text: '#94A3B8', border: 'rgba(148, 163, 184, 0.35)' };
+  return {
+    label: stripEnglishParens(statusDisplay) || status,
+    bg: 'rgba(148, 163, 184, 0.15)',
+    text: '#94A3B8',
+    border: 'rgba(148, 163, 184, 0.35)',
+  };
 };
 
 // Badge hạng thẻ VIP tối ưu độ tương phản cho cả Dark và Light mode

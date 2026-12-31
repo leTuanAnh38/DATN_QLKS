@@ -70,13 +70,18 @@ export const styles = StyleSheet.create({
     color: '#0A0F1D',
     fontWeight: '900',
   },
+  kpiScroll: {
+    flexGrow: 0,
+    marginBottom: 10,
+  },
   kpiRow: {
     flexDirection: 'row',
     gap: 6,
-    marginBottom: 10,
+    paddingRight: 4,
   },
   kpiCard: {
-    flex: 1,
+    minWidth: 78,
+    paddingHorizontal: 10,
     backgroundColor: '#1E293B',
     borderRadius: 10,
     paddingVertical: 8,
@@ -461,6 +466,26 @@ export const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     color: '#38BDF8',
+  },
+  quickHasBookingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3.5,
+    borderRadius: 6,
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  quickHasBookingChipActive: {
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    borderColor: '#F59E0B',
+  },
+  quickHasBookingText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#94A3B8',
   },
   timelineRoomCard: {
     backgroundColor: '#1E293B',

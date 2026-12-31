@@ -171,6 +171,25 @@ export default function ServicesScreen() {
     fetchOrders();
   }, [fetchOrders]);
 
+  // Tải sớm tổng số món thực đơn để hiển thị đồng nhất trên tab "Thực đơn (N)" ngay khi mở màn hình
+  useEffect(() => {
+    let mounted = true;
+    apiClient
+      .get('/services/items/?all=true')
+      .then((res) => {
+        if (!mounted) return;
+        const items = res.data?.results || res.data?.items || res.data?.data || res.data || [];
+        const validCatalog = (Array.isArray(items) ? items : []).filter(
+          (s: any) => !isTransportService(s) && !isHousekeepingService(s)
+        );
+        setCatalogCount(validCatalog.length);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   // Tự động đồng bộ ngầm mỗi 6 giây (nhận đơn mới khi khách đặt trên Web hoặc Lễ tân tạo đơn)
   useFocusPolling(fetchOrders, 6000);
 
@@ -226,7 +245,7 @@ export default function ServicesScreen() {
     return { total, pending, preparing, delivering, completed, overdue, myTasks, unassigned };
   }, [orders, checkIsMyTask]);
 
-  // Thống kê động cho 5 ô lọc trạng thái thích ứng theo phạm vi nhiệm vụ (Scope)
+  // Thống kê động cho các ô lọc trạng thái thích ứng theo phạm vi nhiệm vụ (Scope)
   const scopeStats = useMemo(() => {
     if (scopeFilter === 'my_tasks') {
       const myOrders = orders.filter((o) => checkIsMyTask(o));
@@ -236,7 +255,7 @@ export default function ServicesScreen() {
       const completed = myOrders.filter((o) => o.status === 'completed').length;
       const total = pending + preparing + delivering;
 
-      return { total, pending, preparing, delivering, completed };
+      return { total, pending, preparing, delivering, completed, cancelled: 0 };
     }
 
     if (scopeFilter === 'unassigned') {
@@ -250,16 +269,23 @@ export default function ServicesScreen() {
         preparing: 0,
         delivering: 0,
         completed: 0,
+        cancelled: 0,
       };
     }
 
-    // scopeFilter === 'all': Thống kê toàn khách sạn
+    // scopeFilter === 'all': Thống kê toàn khách sạn (khớp 100% với tổng các trạng thái)
+    const pending = orders.filter((o) => o.status === 'pending').length;
+    const preparing = orders.filter((o) => o.status === 'in_progress').length;
+    const delivering = orders.filter((o) => o.status === 'delivering').length;
+    const completed = orders.filter((o) => o.status === 'completed').length;
+    const cancelled = orders.filter((o) => o.status === 'cancelled').length;
     return {
       total: orders.length,
-      pending: orders.filter((o) => o.status === 'pending').length,
-      preparing: orders.filter((o) => o.status === 'in_progress').length,
-      delivering: orders.filter((o) => o.status === 'delivering').length,
-      completed: orders.filter((o) => o.status === 'completed').length,
+      pending,
+      preparing,
+      delivering,
+      completed,
+      cancelled,
     };
   }, [orders, scopeFilter, checkIsMyTask]);
 
@@ -310,6 +336,8 @@ export default function ServicesScreen() {
         matchTab = item.status === 'delivering';
       } else if (activeTab === 'completed') {
         matchTab = item.status === 'completed';
+      } else if (activeTab === 'cancelled') {
+        matchTab = item.status === 'cancelled';
       }
 
       // 3. Lọc theo Phân loại nghiệp vụ
@@ -1252,7 +1280,7 @@ export default function ServicesScreen() {
               onPress={() => openCreateOrderModal()}
               activeOpacity={0.8}
             >
-              <Ionicons name="add-circle" size={15} color="#0A0F1D" style={{ marginRight: 4 }} />
+              <Ionicons name="add-circle" size={14} color="#0A0F1D" style={{ marginRight: 3 }} />
               <Text style={styles.createOrderBtnText}>Gọi món</Text>
             </TouchableOpacity>
           )}
@@ -1340,7 +1368,7 @@ export default function ServicesScreen() {
             ]}
             numberOfLines={1}
           >
-            Thực đơn {catalogCount ? `(${catalogCount})` : '(Menu)'}
+            {catalogCount !== null ? `Thực đơn (${catalogCount})` : 'Thực đơn'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1348,14 +1376,22 @@ export default function ServicesScreen() {
       {/* MODE 1: ORDERS LIST VIEW */}
       {mainViewMode === 'orders' ? (
         <>
-          {/* 2. Dải Bộ Lọc Trạng Thái & KPI Cố Định 5 Cột Chuẩn Mực */}
-          <View style={styles.fixedFilterBar}>
+          {/* 2. Dải Bộ Lọc Trạng Thái & KPI Cuộn Ngang Khớp 100% Tổng Số Đơn */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0, marginBottom: 8 }}
+            contentContainerStyle={styles.fixedFilterBar}
+          >
             {[
               { key: 'all', label: 'Tất cả', count: scopeStats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
               { key: 'pending', label: 'Chờ làm', count: scopeStats.pending, color: '#F59E0B' },
               { key: 'in_progress', label: 'Chuẩn bị', count: scopeStats.preparing, color: isDark ? '#38BDF8' : '#0284C7' },
               { key: 'delivering', label: 'Đang giao', count: scopeStats.delivering, color: isDark ? '#C084FC' : '#9333EA' },
-              { key: 'completed', label: 'Đã xong', count: scopeStats.completed, color: isDark ? '#34D399' : '#059669' },
+              { key: 'completed', label: 'Đã phục vụ', count: scopeStats.completed, color: isDark ? '#34D399' : '#059669' },
+              ...(scopeFilter === 'all'
+                ? [{ key: 'cancelled', label: 'Đã hủy', count: scopeStats.cancelled, color: isDark ? '#F87171' : '#DC2626' }]
+                : []),
             ].map((item) => {
               const isSelected = activeTab === item.key;
               return (
@@ -1396,7 +1432,7 @@ export default function ServicesScreen() {
                 </TouchableOpacity>
               );
             })}
-          </View>
+          </ScrollView>
 
           {/* 3. Ô Tìm Kiếm Kết Hợp Nút [Bộ Lọc ▾] Gọn Gàng Trên 1 Dòng */}
           <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 8 }}>
