@@ -701,6 +701,7 @@ export const RoomDetailModal: React.FC<RoomDetailModalProps> = React.memo(({
                                 <Text
                                   style={[
                                     styles.detailToolTileText,
+                                    isLastOddFull && styles.detailToolTileTextFull,
                                     !isDark && { color: '#334155' },
                                   ]}
                                   numberOfLines={2}

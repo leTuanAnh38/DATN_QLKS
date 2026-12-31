@@ -1176,6 +1176,7 @@ export const styles = StyleSheet.create({
   },
   detailToolTileFull: {
     flexBasis: '100%',
+    justifyContent: 'center',
   },
   detailToolIconBox: {
     width: 28,
@@ -1191,6 +1192,11 @@ export const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#E2E8F0',
     lineHeight: 15,
+  },
+  detailToolTileTextFull: {
+    flex: 0,
+    flexShrink: 1,
+    fontSize: 12.5,
   },
   maintenanceIsolatedBox: {
     backgroundColor: 'rgba(239, 68, 68, 0.08)',

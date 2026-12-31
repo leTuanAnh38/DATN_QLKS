@@ -1245,62 +1245,62 @@ export default function ServicesScreen() {
 
   return (
     <SafeAreaView style={[styles.safeContainer, { backgroundColor: colors.background }]} edges={['top']}>
-      {/* 1. Header Khách Sạn (Tinh gọn trên 1 dòng) */}
+      {/* 1. Header Khách Sạn (Dòng thương hiệu riêng để không bao giờ bị cắt chữ trên màn nhỏ) */}
       <View style={styles.topHeader}>
-        <View style={{ flex: 1, marginRight: 6 }}>
-          <Text style={styles.brandSubtitle} numberOfLines={1} ellipsizeMode="tail">
-            {hotelName.toUpperCase()} • {hotelStars} SAO
-          </Text>
-          <Text style={[styles.greetingTitle, { color: colors.text }]} numberOfLines={1}>
+        <Text style={styles.brandSubtitle} numberOfLines={1} ellipsizeMode="tail">
+          {hotelName.toUpperCase()} • {hotelStars} SAO
+        </Text>
+        <View style={styles.topHeaderMainRow}>
+          <Text style={[styles.greetingTitle, { color: colors.text, flex: 1, marginRight: 6 }]} numberOfLines={1}>
             Dịch Vụ
           </Text>
-        </View>
-        <View style={styles.headerRightActions}>
-          {canAccessCrm && (
+          <View style={styles.headerRightActions}>
+            {canAccessCrm && (
+              <TouchableOpacity
+                style={[
+                  styles.refreshCircleBtn,
+                  { borderColor: 'rgba(56, 189, 248, 0.4)' },
+                  !isDark && { backgroundColor: '#FFFFFF', borderColor: 'rgba(56, 189, 248, 0.3)' },
+                ]}
+                onPress={() => {
+                  setCrmGuestId(null);
+                  setCrmModalVisible(true);
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                }}
+                activeOpacity={0.7}
+                accessibilityLabel="Hồ sơ khách hàng CRM"
+              >
+                <Ionicons name="people-outline" size={16} color="#38BDF8" />
+              </TouchableOpacity>
+            )}
+            {canOperateServices && (
+              <TouchableOpacity
+                style={styles.createOrderBtn}
+                onPress={() => openCreateOrderModal()}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="add-circle" size={14} color="#0A0F1D" style={{ marginRight: 3 }} />
+                <Text style={styles.createOrderBtnText}>Gọi món</Text>
+              </TouchableOpacity>
+            )}
+            <NotificationBell />
             <TouchableOpacity
               style={[
                 styles.refreshCircleBtn,
-                { borderColor: 'rgba(56, 189, 248, 0.4)' },
-                !isDark && { backgroundColor: '#FFFFFF', borderColor: 'rgba(56, 189, 248, 0.3)' },
+                !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' },
               ]}
-              onPress={() => {
-                setCrmGuestId(null);
-                setCrmModalVisible(true);
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }}
+              onPress={onRefresh}
+              disabled={refreshing}
               activeOpacity={0.7}
-              accessibilityLabel="Hồ sơ khách hàng CRM"
+              accessibilityLabel="Làm mới danh sách dịch vụ"
             >
-              <Ionicons name="people-outline" size={16} color="#38BDF8" />
+              {refreshing ? (
+                <ActivityIndicator size="small" color="#F59E0B" />
+              ) : (
+                <Ionicons name="refresh" size={17} color="#F59E0B" />
+              )}
             </TouchableOpacity>
-          )}
-          {canOperateServices && (
-            <TouchableOpacity
-              style={styles.createOrderBtn}
-              onPress={() => openCreateOrderModal()}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="add-circle" size={14} color="#0A0F1D" style={{ marginRight: 3 }} />
-              <Text style={styles.createOrderBtnText}>Gọi món</Text>
-            </TouchableOpacity>
-          )}
-          <NotificationBell />
-          <TouchableOpacity
-            style={[
-              styles.refreshCircleBtn,
-              !isDark && { backgroundColor: '#FFFFFF', borderColor: '#E2E8F0' },
-            ]}
-            onPress={onRefresh}
-            disabled={refreshing}
-            activeOpacity={0.7}
-            accessibilityLabel="Làm mới danh sách dịch vụ"
-          >
-            {refreshing ? (
-              <ActivityIndicator size="small" color="#F59E0B" />
-            ) : (
-              <Ionicons name="refresh" size={17} color="#F59E0B" />
-            )}
-          </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -1377,62 +1377,64 @@ export default function ServicesScreen() {
       {mainViewMode === 'orders' ? (
         <>
           {/* 2. Dải Bộ Lọc Trạng Thái & KPI Cuộn Ngang Khớp 100% Tổng Số Đơn */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0, marginBottom: 8 }}
-            contentContainerStyle={styles.fixedFilterBar}
-          >
-            {[
-              { key: 'all', label: 'Tất cả', count: scopeStats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
-              { key: 'pending', label: 'Chờ làm', count: scopeStats.pending, color: '#F59E0B' },
-              { key: 'in_progress', label: 'Chuẩn bị', count: scopeStats.preparing, color: isDark ? '#38BDF8' : '#0284C7' },
-              { key: 'delivering', label: 'Đang giao', count: scopeStats.delivering, color: isDark ? '#C084FC' : '#9333EA' },
-              { key: 'completed', label: 'Đã phục vụ', count: scopeStats.completed, color: isDark ? '#34D399' : '#059669' },
-              ...(scopeFilter === 'all'
-                ? [{ key: 'cancelled', label: 'Đã hủy', count: scopeStats.cancelled, color: isDark ? '#F87171' : '#DC2626' }]
-                : []),
-            ].map((item) => {
-              const isSelected = activeTab === item.key;
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  style={[
-                    styles.fixedFilterCard,
-                    !isDark && {
-                      backgroundColor: isSelected ? 'rgba(245, 158, 11, 0.12)' : '#FFFFFF',
-                      borderColor: isSelected ? '#F59E0B' : '#E2E8F0',
-                      shadowColor: '#64748B',
-                      shadowOffset: { width: 0, height: 1 },
-                      shadowOpacity: 0.06,
-                      shadowRadius: 3,
-                      elevation: 1,
-                    },
-                    isSelected && isDark && styles.fixedFilterCardSelected,
-                  ]}
-                  onPress={() => {
-                    setActiveTab(item.key);
-                    Haptics.selectionAsync();
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
-                    {item.count}
-                  </Text>
-                  <Text
+          <View style={styles.fixedFilterWrap}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.fixedFilterScroll}
+              contentContainerStyle={styles.fixedFilterBar}
+            >
+              {[
+                { key: 'all', label: 'Tất cả', count: scopeStats.total, color: isDark ? '#F8FAFC' : '#0F172A' },
+                { key: 'pending', label: 'Chờ làm', count: scopeStats.pending, color: '#F59E0B' },
+                { key: 'in_progress', label: 'Chuẩn bị', count: scopeStats.preparing, color: isDark ? '#38BDF8' : '#0284C7' },
+                { key: 'delivering', label: 'Đang giao', count: scopeStats.delivering, color: isDark ? '#C084FC' : '#9333EA' },
+                { key: 'completed', label: 'Đã phục vụ', count: scopeStats.completed, color: isDark ? '#34D399' : '#059669' },
+                ...(scopeFilter === 'all'
+                  ? [{ key: 'cancelled', label: 'Đã hủy', count: scopeStats.cancelled, color: isDark ? '#F87171' : '#DC2626' }]
+                  : []),
+              ].map((item) => {
+                const isSelected = activeTab === item.key;
+                return (
+                  <TouchableOpacity
+                    key={item.key}
                     style={[
-                      styles.fixedFilterLabel,
-                      !isDark && { color: isSelected ? '#D97706' : '#64748B' },
-                      isSelected && isDark && styles.fixedFilterLabelSelected,
+                      styles.fixedFilterCard,
+                      !isDark && {
+                        backgroundColor: isSelected ? 'rgba(245, 158, 11, 0.12)' : '#FFFFFF',
+                        borderColor: isSelected ? '#F59E0B' : '#E2E8F0',
+                        shadowColor: '#64748B',
+                        shadowOffset: { width: 0, height: 1 },
+                        shadowOpacity: 0.06,
+                        shadowRadius: 3,
+                        elevation: 1,
+                      },
+                      isSelected && isDark && styles.fixedFilterCardSelected,
                     ]}
-                    numberOfLines={1}
+                    onPress={() => {
+                      setActiveTab(item.key);
+                      Haptics.selectionAsync();
+                    }}
+                    activeOpacity={0.7}
                   >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+                    <Text style={[styles.fixedFilterNumber, { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color }]}>
+                      {item.count}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.fixedFilterLabel,
+                        !isDark && { color: isSelected ? '#D97706' : '#64748B' },
+                        isSelected && isDark && styles.fixedFilterLabelSelected,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {item.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
 
           {/* 3. Ô Tìm Kiếm Kết Hợp Nút [Bộ Lọc ▾] Gọn Gàng Trên 1 Dòng */}
           <View style={{ flexDirection: 'row', alignItems: 'center', marginHorizontal: 14, marginBottom: 8, gap: 8 }}>

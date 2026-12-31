@@ -169,50 +169,52 @@ export default function BookingListView({
   return (
     <View style={{ flex: 1 }}>
       {/* KPI Filter Bar (cuộn ngang mượt, tổng số lượng luôn khớp 100% với Tất cả) */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.kpiScroll}
-        contentContainerStyle={styles.kpiRow}
-      >
-        {filterCards.map((item) => {
-          const isSelected = statusFilter === item.key;
-          return (
-            <TouchableOpacity
-              key={item.key}
-              style={[
-                styles.kpiCard,
-                !isDark && !isSelected && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
-                isSelected && styles.kpiCardActive,
-              ]}
-              onPress={() => {
-                setStatusFilter(item.key);
-                Haptics.selectionAsync();
-              }}
-              activeOpacity={0.75}
-            >
-              <Text
+      <View style={{ flexShrink: 0, marginBottom: 10 }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.kpiScroll}
+          contentContainerStyle={styles.kpiRow}
+        >
+          {filterCards.map((item) => {
+            const isSelected = statusFilter === item.key;
+            return (
+              <TouchableOpacity
+                key={item.key}
                 style={[
-                  styles.kpiNumber,
-                  { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color },
+                  styles.kpiCard,
+                  !isDark && !isSelected && { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
+                  isSelected && styles.kpiCardActive,
                 ]}
+                onPress={() => {
+                  setStatusFilter(item.key);
+                  Haptics.selectionAsync();
+                }}
+                activeOpacity={0.75}
               >
-                {item.count}
-              </Text>
-              <Text
-                style={[
-                  styles.kpiLabel,
-                  !isDark && !isSelected && { color: '#64748B' },
-                  isSelected && styles.kpiLabelActive,
-                ]}
-                numberOfLines={1}
-              >
-                {item.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  style={[
+                    styles.kpiNumber,
+                    { color: isSelected ? (isDark ? '#F59E0B' : '#D97706') : item.color },
+                  ]}
+                >
+                  {item.count}
+                </Text>
+                <Text
+                  style={[
+                    styles.kpiLabel,
+                    !isDark && !isSelected && { color: '#64748B' },
+                    isSelected && styles.kpiLabelActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       {/* Search Box */}
       <View

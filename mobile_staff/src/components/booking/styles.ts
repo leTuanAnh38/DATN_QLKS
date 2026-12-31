@@ -72,11 +72,13 @@ export const styles = StyleSheet.create({
   },
   kpiScroll: {
     flexGrow: 0,
-    marginBottom: 10,
+    flexShrink: 0,
   },
   kpiRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
+    paddingVertical: 2,
     paddingRight: 4,
   },
   kpiCard: {

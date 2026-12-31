@@ -6,24 +6,26 @@ export const styles = StyleSheet.create({
     backgroundColor: '#0A0F1D',
   },
   topHeader: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
+    paddingBottom: 10,
+  },
+  topHeaderMainRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 10,
+    marginTop: 2,
   },
   brandSubtitle: {
     fontSize: 10,
     fontWeight: '800',
     color: '#F59E0B',
-    letterSpacing: 0.3,
+    letterSpacing: 0.4,
   },
   greetingTitle: {
     fontSize: 19,
     fontWeight: '800',
     color: '#F8FAFC',
-    marginTop: 2,
   },
   refreshCircleBtn: {
     width: 33,
@@ -40,9 +42,19 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
+  fixedFilterWrap: {
+    flexShrink: 0,
+    marginBottom: 8,
+  },
+  fixedFilterScroll: {
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   fixedFilterBar: {
     flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 14,
+    paddingVertical: 2,
     gap: 6,
   },
   fixedFilterCard: {
@@ -50,8 +62,9 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 10,
     backgroundColor: '#111827',
     borderRadius: 12,
-    paddingVertical: 7,
+    paddingVertical: 8,
     alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: '#1F2937',
   },
