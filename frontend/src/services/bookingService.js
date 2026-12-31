@@ -709,7 +709,9 @@ export const bookingService = {
      */
     async createCorporatePartner(data) {
         try {
-            const response = await api.post('/bookings/corporate-partners/', data);
+            const isFormData = data instanceof FormData;
+            const config = isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+            const response = await api.post('/bookings/corporate-partners/', data, config);
             return {
                 success: true,
                 message: 'Thêm mới đối tác doanh nghiệp thành công!',
@@ -735,7 +737,9 @@ export const bookingService = {
      */
     async updateCorporatePartner(id, data) {
         try {
-            const response = await api.patch(`/bookings/corporate-partners/${id}/`, data);
+            const isFormData = data instanceof FormData;
+            const config = isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+            const response = await api.patch(`/bookings/corporate-partners/${id}/`, data, config);
             return {
                 success: true,
                 message: 'Cập nhật đối tác doanh nghiệp thành công!',

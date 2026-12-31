@@ -11,6 +11,7 @@ class CorporatePartner(models.Model):
     Quản lý Danh bạ Khách hàng Doanh nghiệp / Đối tác B2B (Công ty du lịch, Tập đoàn ký hợp đồng).
     """
     company_name = models.CharField(max_length=255, verbose_name="Tên công ty / Doanh nghiệp")
+    logo = models.ImageField(upload_to='corporate_logos/', blank=True, null=True, verbose_name="Logo / Ảnh đại diện doanh nghiệp")
     tax_code = models.CharField(max_length=30, unique=True, verbose_name="Mã số thuế (MST)")
     company_address = models.CharField(max_length=255, verbose_name="Địa chỉ đăng ký kinh doanh")
     corporate_code = models.CharField(max_length=30, unique=True, verbose_name="Mã Doanh nghiệp / Mã ưu đãi (VD: FPT2026)")

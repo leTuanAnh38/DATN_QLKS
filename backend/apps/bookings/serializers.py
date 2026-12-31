@@ -1214,13 +1214,14 @@ class BookingSerializer(serializers.ModelSerializer):
 # SERIALIZERS CHO ĐỐI TÁC DOANH NGHIỆP & ĐƠN ĐẶT ĐOÀN
 # ========================================================
 class CorporatePartnerSerializer(serializers.ModelSerializer):
+    logo = serializers.ImageField(required=False, allow_null=True)
     total_group_bookings = serializers.SerializerMethodField()
     total_spent = serializers.SerializerMethodField()
 
     class Meta:
         model = CorporatePartner
         fields = [
-            'id', 'company_name', 'tax_code', 'company_address',
+            'id', 'company_name', 'logo', 'tax_code', 'company_address',
             'corporate_code', 'contact_person', 'contact_phone',
             'contact_email', 'contract_number', 'discount_percent',
             'payment_terms_days', 'is_active', 'note',
@@ -1228,6 +1229,44 @@ class CorporatePartnerSerializer(serializers.ModelSerializer):
             'total_group_bookings', 'total_spent'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at', 'total_group_bookings', 'total_spent']
+
+    def update(self, instance, validated_data):
+        request = self.context.get('request')
+        remove_logo = False
+        if request is not None:
+            raw_remove = str(request.data.get('remove_logo', '')).strip().lower()
+            remove_logo = raw_remove in ('true', '1', 'yes')
+
+        new_logo = validated_data.pop('logo', serializers.empty)
+        instance = super().update(instance, validated_data)
+
+        if new_logo is not serializers.empty and new_logo is not None:
+            instance.logo = new_logo
+            instance.save(update_fields=['logo', 'updated_at'])
+        elif remove_logo or new_logo is None:
+            if instance.logo:
+                try:
+                    instance.logo.delete(save=False)
+                except Exception:
+                    pass
+            instance.logo = None
+            instance.save(update_fields=['logo', 'updated_at'])
+
+        return instance
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        logo = getattr(instance, 'logo', None)
+        if logo:
+            try:
+                url = logo.url
+                request = self.context.get('request')
+                data['logo'] = request.build_absolute_uri(url) if request else url
+            except Exception:
+                data['logo'] = None
+        else:
+            data['logo'] = None
+        return data
 
     def get_total_group_bookings(self, obj):
         return obj.group_bookings.count()

@@ -34,7 +34,7 @@ import { bookingService } from '../../../services/bookingService';
 import { useAuth } from '../../../store/authStore';
 import { useHasPermission } from '../../../utils/permission';
 import { AdminRefreshButton, AdminPrimaryButton } from '../../../components/admin/AdminActionButtons';
-import CorporatePartnerModal from '../../../components/admin/modals/shared/CorporatePartnerModal';
+import CorporatePartnerModal, { CorporatePartnerAvatar } from '../../../components/admin/modals/shared/CorporatePartnerModal';
 import CorporatePartnerHistoryModal from '../../../components/admin/modals/shared/CorporatePartnerHistoryModal';
 import Pagination from '../../../components/common/Pagination';
 
@@ -400,9 +400,12 @@ export default function CorporatePartnerManagement() {
                                         {/* Cột 1: Thông tin công ty (nới rộng, hiện tối đa 2 dòng trọn vẹn) */}
                                         <td className="px-3.5 py-2.5 w-[32%] min-w-[280px]">
                                             <div className="flex items-start gap-2.5">
-                                                <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-200/60 flex items-center justify-center text-indigo-700 font-bold text-xs shrink-0 mt-0.5">
-                                                    {partner.company_name.charAt(0).toUpperCase()}
-                                                </div>
+                                                <CorporatePartnerAvatar
+                                                    logo={partner.logo}
+                                                    name={partner.company_name}
+                                                    size="sm"
+                                                    className="mt-0.5"
+                                                />
                                                 <div className="min-w-0 flex-1">
                                                     <div
                                                         className="font-bold text-slate-900 group-hover:text-blue-600 transition line-clamp-2 leading-snug"
@@ -591,12 +594,15 @@ export default function CorporatePartnerManagement() {
                     <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
                         {/* Header: Tone trắng trang nhã */}
                         <div className="px-5 py-3.5 bg-white text-slate-900 border-b border-slate-200 flex items-center justify-between shrink-0">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shadow-xs shrink-0">
-                                    <Building2 className="w-4.5 h-4.5" />
-                                </div>
-                                <div>
-                                    <h3 className="font-bold text-base text-slate-900">{detailPartner.company_name}</h3>
+                            <div className="flex items-center gap-3 min-w-0">
+                                <CorporatePartnerAvatar
+                                    logo={detailPartner.logo}
+                                    name={detailPartner.company_name}
+                                    size="md"
+                                    fallback="icon"
+                                />
+                                <div className="min-w-0">
+                                    <h3 className="font-bold text-base text-slate-900 truncate">{detailPartner.company_name}</h3>
                                     <p className="text-xs text-slate-500">Mã: {detailPartner.corporate_code}</p>
                                 </div>
                             </div>

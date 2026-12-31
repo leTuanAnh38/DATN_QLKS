@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     Building2,
     Hash,
@@ -12,9 +12,56 @@ import {
     Check,
     AlertCircle,
     Loader2,
-    Tag
+    Tag,
+    Upload,
+    Trash2
 } from 'lucide-react';
 import { bookingService } from '../../../../services/bookingService';
+import { resolveMediaUrl } from '../../../../utils/mediaUrl';
+
+/**
+ * Logo / Avatar đại diện cho Đối tác Doanh nghiệp (B2B)
+ * - Ưu tiên hiển thị ảnh logo thật trong khung nền trắng viền mảnh (object-contain để không cắt mất chữ)
+ * - Tự động fallback sang ký tự đầu tên công ty hoặc icon tòa nhà nếu chưa có logo / lỗi tải ảnh
+ */
+export function CorporatePartnerAvatar({
+    logo = null,
+    name = '',
+    size = 'sm',
+    fallback = 'initial', // 'initial' | 'icon'
+    className = ''
+}) {
+    const [failedUrl, setFailedUrl] = useState(null);
+    const resolvedUrl = resolveMediaUrl(logo, null);
+    const showImage = Boolean(resolvedUrl && failedUrl !== resolvedUrl);
+
+    const sizeMap = {
+        sm: { box: 'w-9 h-9 rounded-lg', text: 'text-xs', icon: 'w-4 h-4' },
+        md: { box: 'w-11 h-11 rounded-xl', text: 'text-sm', icon: 'w-5 h-5' },
+        lg: { box: 'w-14 h-14 rounded-xl', text: 'text-base', icon: 'w-6 h-6' },
+    };
+    const cfg = sizeMap[size] || sizeMap.sm;
+    const initial = (name || 'B').trim().charAt(0).toUpperCase() || 'B';
+
+    if (showImage) {
+        return (
+            <div className={`${cfg.box} bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0 p-0.5 shadow-2xs ${className}`}>
+                <img
+                    src={resolvedUrl}
+                    alt={name || 'Logo đối tác'}
+                    onError={() => setFailedUrl(resolvedUrl)}
+                    className="w-full h-full object-contain"
+                />
+            </div>
+        );
+    }
+
+    return (
+        <div className={`${cfg.box} bg-indigo-50 border border-indigo-200/70 text-indigo-700 font-bold ${cfg.text} flex items-center justify-center shrink-0 select-none ${className}`}>
+            {fallback === 'icon' ? <Building2 className={cfg.icon} /> : initial}
+        </div>
+    );
+}
 
 export default function CorporatePartnerModal({
     isOpen,
@@ -23,6 +70,7 @@ export default function CorporatePartnerModal({
     partner = null // null: Thêm mới, object: Chỉnh sửa
 }) {
     const isEdit = Boolean(partner && partner.id);
+    const logoInputRef = useRef(null);
 
     const [formData, setFormData] = useState({
         company_name: '',
@@ -39,6 +87,9 @@ export default function CorporatePartnerModal({
         note: ''
     });
 
+    const [logoFile, setLogoFile] = useState(null);
+    const [logoPreview, setLogoPreview] = useState(null);
+    const [removeLogo, setRemoveLogo] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMessage, setErrorMessage] = useState('');
 
@@ -58,6 +109,7 @@ export default function CorporatePartnerModal({
                 is_active: partner.is_active !== undefined ? partner.is_active : true,
                 note: partner.note || ''
             });
+            setLogoPreview(resolveMediaUrl(partner.logo, null));
         } else {
             setFormData({
                 company_name: '',
@@ -73,11 +125,40 @@ export default function CorporatePartnerModal({
                 is_active: true,
                 note: ''
             });
+            setLogoPreview(null);
         }
+        setLogoFile(null);
+        setRemoveLogo(false);
         setErrorMessage('');
     }, [partner, isOpen]);
 
     if (!isOpen) return null;
+
+    const handleLogoChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            setErrorMessage('Vui lòng chọn tệp hình ảnh hợp lệ (PNG, JPG, WEBP...).');
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            setErrorMessage('Dung lượng logo tối đa là 5MB. Vui lòng chọn ảnh nhẹ hơn.');
+            return;
+        }
+        setErrorMessage('');
+        setLogoFile(file);
+        setRemoveLogo(false);
+        setLogoPreview(URL.createObjectURL(file));
+    };
+
+    const handleRemoveLogo = () => {
+        setLogoFile(null);
+        setLogoPreview(null);
+        setRemoveLogo(true);
+        if (logoInputRef.current) {
+            logoInputRef.current.value = '';
+        }
+    };
 
     const handleChange = (e) => {
         const { name, value, type, checked } = e.target;
@@ -130,12 +211,28 @@ export default function CorporatePartnerModal({
 
         setIsSubmitting(true);
 
-        const payload = {
+        const baseFields = {
             ...formData,
             corporate_code: formData.corporate_code.trim().toUpperCase(),
             discount_percent: parseFloat(formData.discount_percent) || 0,
             payment_terms_days: parseInt(formData.payment_terms_days, 10) || 0
         };
+
+        let payload = baseFields;
+        if (logoFile || removeLogo) {
+            const fd = new FormData();
+            Object.entries(baseFields).forEach(([key, val]) => {
+                if (val !== undefined && val !== null) {
+                    fd.append(key, typeof val === 'boolean' ? String(val) : val);
+                }
+            });
+            if (logoFile) {
+                fd.append('logo', logoFile);
+            } else if (removeLogo) {
+                fd.append('remove_logo', 'true');
+            }
+            payload = fd;
+        }
 
         let res;
         if (isEdit) {
@@ -199,8 +296,56 @@ export default function CorporatePartnerModal({
                     <div>
                         <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
                             <Building2 className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>1. Thông tin Doanh nghiệp & Pháp lý</span>
+                            <span>1. Thông tin Doanh nghiệp &amp; Pháp lý</span>
                         </div>
+
+                        {/* Logo / Ảnh đại diện doanh nghiệp */}
+                        <div className="mb-4 p-3 rounded-xl bg-slate-50/80 border border-dashed border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <CorporatePartnerAvatar
+                                    logo={logoPreview}
+                                    name={formData.company_name}
+                                    size="lg"
+                                    fallback={formData.company_name.trim() ? 'initial' : 'icon'}
+                                />
+                                <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-800">
+                                        Logo / Ảnh đại diện doanh nghiệp
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                                        PNG, JPG, WEBP (tối đa 5MB). Hiển thị trên danh bạ B2B và lịch sử đơn đoàn.
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <input
+                                    ref={logoInputRef}
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleLogoChange}
+                                    className="hidden"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => logoInputRef.current?.click()}
+                                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shadow-2xs"
+                                >
+                                    <Upload className="w-3.5 h-3.5" />
+                                    <span>{logoPreview ? 'Đổi logo' : 'Tải logo lên'}</span>
+                                </button>
+                                {logoPreview && (
+                                    <button
+                                        type="button"
+                                        onClick={handleRemoveLogo}
+                                        className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition cursor-pointer"
+                                        title="Gỡ logo doanh nghiệp"
+                                    >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             {/* Tên công ty */}
                             <div className="md:col-span-2">

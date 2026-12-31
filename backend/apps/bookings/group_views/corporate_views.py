@@ -5,6 +5,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
 from ..models import CorporatePartner
 from ...users.models import log_action
@@ -38,12 +39,20 @@ class ValidateCorporateCodeView(APIView):
                 'message': f'Mã doanh nghiệp "{code_clean}" không tồn tại hoặc đã hết hiệu lực.'
             }, status=status.HTTP_404_NOT_FOUND)
 
+        logo_url = None
+        if getattr(partner, 'logo', None):
+            try:
+                logo_url = request.build_absolute_uri(partner.logo.url)
+            except Exception:
+                logo_url = partner.logo.url
+
         return Response({
             'success': True,
             'message': f'Áp dụng thành công ưu đãi Doanh nghiệp: {partner.company_name}',
             'partner': {
                 'id': partner.id,
                 'company_name': partner.company_name,
+                'logo': logo_url,
                 'tax_code': partner.tax_code,
                 'company_address': partner.company_address,
                 'corporate_code': partner.corporate_code,
@@ -67,6 +76,7 @@ class CorporatePartnerViewSet(viewsets.ModelViewSet):
     """
     serializer_class = CorporatePartnerSerializer
     pagination_class = StandardResultsSetPagination
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_permissions(self):
         if self.action in ['list', 'retrieve', 'bookings']:
@@ -158,7 +168,7 @@ class CorporatePartnerViewSet(viewsets.ModelViewSet):
             'success': True,
             'message': f"Đã {status_text} đối tác thành công.",
             'is_active': partner.is_active,
-            'data': CorporatePartnerSerializer(partner).data
+            'data': CorporatePartnerSerializer(partner, context={'request': request}).data
         })
 
     @action(detail=True, methods=['get'], url_path='bookings')

@@ -17,6 +17,7 @@ import {
 import { bookingService } from '../../../../services/bookingService';
 import Pagination from '../../../common/Pagination';
 import GroupDetailModal from '../group/GroupDetailModal';
+import { CorporatePartnerAvatar } from './CorporatePartnerModal';
 
 // Helper định dạng ngày Việt Nam chuẩn DD/MM/YYYY
 const formatDateVN = (dateStr) => {
@@ -139,9 +140,18 @@ export default function CorporatePartnerHistoryModal({
                 {/* Header: Tone trắng trang nhã, không xuống dòng */}
                 <div className="px-6 py-4.5 bg-white border-b border-slate-200 flex items-center justify-between">
                     <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 flex items-center justify-center shadow-xs shrink-0">
-                            <CalendarCheck className="w-5 h-5" />
-                        </div>
+                        {partner.logo ? (
+                            <CorporatePartnerAvatar
+                                logo={partner.logo}
+                                name={partner.company_name}
+                                size="md"
+                                fallback="icon"
+                            />
+                        ) : (
+                            <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 flex items-center justify-center shrink-0">
+                                <CalendarCheck className="w-5 h-5" />
+                            </div>
+                        )}
                         <div className="min-w-0">
                             <div className="flex items-center gap-2.5">
                                 <h3 className="font-bold text-base sm:text-lg text-slate-900 tracking-tight whitespace-nowrap">
