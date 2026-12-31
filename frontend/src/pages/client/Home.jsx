@@ -9,6 +9,7 @@ import {
     Building2,
     ChevronLeft,
     ChevronRight,
+    ChevronDown,
     ArrowRight,
     Newspaper,
     Eye,
@@ -385,53 +386,57 @@ export default function TADaNangHotelLanding() {
                 style={{ animationDelay: '260ms' }}
             >
                 <div className="bg-white/95 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.16)] hover:shadow-[0_24px_56px_-12px_rgba(15,23,42,0.2)] focus-within:shadow-[0_24px_56px_-12px_rgba(2,132,199,0.22)] border border-slate-200/75 focus-within:border-sky-300/80 ring-1 ring-slate-900/5 focus-within:ring-2 focus-within:ring-sky-500/15 overflow-hidden transition-all duration-300">
-                    {/* Form Fields: 4 Input fields ngăn cách bằng đường kẻ mảnh + Nút Tìm phòng */}
-                    <form onSubmit={handleSearchRooms} className="p-2 sm:p-3.5 flex flex-col lg:flex-row items-stretch lg:items-center gap-1.5 sm:gap-2 lg:gap-0">
-                        <div className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-1.5 sm:gap-2 lg:gap-0 lg:divide-x lg:divide-slate-200/80">
+                    {/* Form Fields: 4 cột phân tách bằng đường kẻ dọc mảnh + Nút Tìm phòng */}
+                    <form onSubmit={handleSearchRooms} className="p-2.5 sm:p-3.5 flex flex-col lg:flex-row items-stretch gap-2 lg:gap-0">
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 lg:gap-0 lg:divide-x lg:divide-slate-200/80">
                             {/* Field 1: Hạng phòng */}
-                            <div className="px-3 sm:px-4 py-1.5 sm:py-2.5 bg-slate-50/70 lg:bg-transparent hover:bg-sky-50/40 focus-within:bg-sky-50/60 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 border border-slate-200/70 lg:border-0 rounded-xl lg:rounded-2xl transition-all duration-200 group">
-                                <label className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors">
-                                    <BedDouble className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    <span>Hạng phòng</span>
-                                </label>
-                                <select
-                                    value={roomType}
-                                    onChange={(e) => setRoomType(e.target.value)}
-                                    className="w-full bg-transparent text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer truncate leading-snug"
-                                >
-                                    <option value="all">Tất cả hạng phòng</option>
-                                    {roomCategories.length > 0 ? (
-                                        roomCategories.map((cat) => (
-                                            <option key={cat.id} value={String(cat.id)}>
-                                                {cat.name}
-                                            </option>
-                                        ))
-                                    ) : (
-                                        <>
-                                            <option value="deluxe">Hạng Deluxe Biển</option>
-                                            <option value="suite">Executive & Grand Suite</option>
-                                            <option value="penthouse">Presidential & Penthouse</option>
-                                        </>
-                                    )}
-                                </select>
-                                <div className="hidden sm:block text-[10.5px] text-amber-700/90 font-medium truncate mt-0.5">
-                                    {(() => {
-                                        if (roomType === 'all') return 'Tất cả các loại phòng';
-                                        const matchedCat = roomCategories.find((cat) => String(cat.id) === String(roomType));
-                                        if (matchedCat) {
-                                            return `${matchedCat.capacity || 2} khách • ${matchedCat.view_type || matchedCat.bed_type || 'Không gian cao cấp'}`;
-                                        }
-                                        if (roomType === 'deluxe') return 'Hướng biển panorama';
-                                        if (roomType === 'suite') return 'Phòng khách & Ban công';
-                                        if (roomType === 'penthouse') return 'Hồ bơi vô cực trên cao';
-                                        return 'Hạng phòng đã chọn';
-                                    })()}
+                            <div className="lg:px-1.5 first:lg:pl-0">
+                                <div className="h-full px-3.5 sm:px-4 py-2 bg-slate-50/70 lg:bg-transparent hover:bg-slate-50/90 focus-within:bg-sky-50/50 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 max-lg:border max-lg:border-slate-200/70 rounded-xl transition-colors duration-200 group cursor-pointer">
+                                    <label className="text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors cursor-pointer">
+                                        <BedDouble className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <span>Hạng phòng</span>
+                                    </label>
+                                    <div className="relative flex items-center">
+                                        <select
+                                            value={roomType}
+                                            onChange={(e) => setRoomType(e.target.value)}
+                                            className="w-full appearance-none bg-transparent pr-5 text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer truncate leading-snug"
+                                        >
+                                            <option value="all">Tất cả hạng phòng</option>
+                                            {roomCategories.length > 0 ? (
+                                                roomCategories.map((cat) => (
+                                                    <option key={cat.id} value={String(cat.id)}>
+                                                        {cat.name}
+                                                    </option>
+                                                ))
+                                            ) : (
+                                                <>
+                                                    <option value="deluxe">Hạng Deluxe Biển</option>
+                                                    <option value="suite">Executive &amp; Grand Suite</option>
+                                                    <option value="penthouse">Presidential &amp; Penthouse</option>
+                                                </>
+                                            )}
+                                        </select>
+                                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 pointer-events-none absolute right-0 transition-colors" />
+                                    </div>
+                                    <div className="hidden sm:block text-[10.5px] text-amber-700/90 font-medium truncate mt-0.5">
+                                        {(() => {
+                                            if (roomType === 'all') return 'Deluxe, Suite, Penthouse...';
+                                            const matchedCat = roomCategories.find((cat) => String(cat.id) === String(roomType));
+                                            if (matchedCat) {
+                                                return `${matchedCat.capacity || 2} khách • ${matchedCat.view_type || matchedCat.bed_type || 'Không gian cao cấp'}`;
+                                            }
+                                            if (roomType === 'deluxe') return 'Hướng biển panorama';
+                                            if (roomType === 'suite') return 'Phòng khách & Ban công';
+                                            if (roomType === 'penthouse') return 'Hồ bơi vô cực trên cao';
+                                            return 'Hạng phòng đã chọn';
+                                        })()}
+                                    </div>
                                 </div>
                             </div>
 
-                            {/* Field 2 & 3: Check-in & Check-out */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:col-span-2 gap-1.5 sm:gap-2 lg:gap-0 lg:divide-x lg:divide-slate-200/80">
-                                {/* Field 2: Check-in */}
+                            {/* Field 2: Nhận phòng */}
+                            <div className="lg:px-1.5">
                                 <div
                                     onClick={() => {
                                         try {
@@ -440,26 +445,39 @@ export default function TADaNangHotelLanding() {
                                             checkInRef.current?.focus();
                                         }
                                     }}
-                                    className="px-3 sm:px-4 py-1.5 sm:py-2.5 bg-slate-50/70 lg:bg-transparent hover:bg-sky-50/40 focus-within:bg-sky-50/60 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 border border-slate-200/70 lg:border-0 rounded-xl lg:rounded-2xl transition-all duration-200 group cursor-pointer min-w-0"
+                                    className="h-full px-3.5 sm:px-4 py-2 bg-slate-50/70 lg:bg-transparent hover:bg-slate-50/90 focus-within:bg-sky-50/50 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 max-lg:border max-lg:border-slate-200/70 rounded-xl transition-colors duration-200 group cursor-pointer min-w-0"
                                 >
-                                    <label className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors cursor-pointer">
+                                    <label className="text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors cursor-pointer">
                                         <Calendar className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                                         <span>Nhận phòng</span>
                                     </label>
-                                    <input
-                                        ref={checkInRef}
-                                        type="date"
-                                        min={getTodayStr()}
-                                        value={checkInDate}
-                                        onChange={handleCheckInChange}
-                                        className="w-full bg-transparent text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer min-w-0 leading-snug tabular-nums"
-                                    />
+                                    <div className="relative flex items-center">
+                                        <input
+                                            ref={checkInRef}
+                                            type="date"
+                                            min={getTodayStr()}
+                                            value={checkInDate}
+                                            onChange={handleCheckInChange}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                try {
+                                                    checkInRef.current?.showPicker();
+                                                } catch {
+                                                    // Fallback to native focus
+                                                }
+                                            }}
+                                            className="w-full bg-transparent pr-5 text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer min-w-0 leading-snug tabular-nums [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-inner-spin-button]:hidden"
+                                        />
+                                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 pointer-events-none absolute right-0 transition-colors" />
+                                    </div>
                                     <div className="hidden sm:block text-[10.5px] text-amber-800/90 font-semibold truncate mt-0.5">
                                         {getWeekdayName(checkInDate)} (từ {settings?.check_in_time || '14:00'})
                                     </div>
                                 </div>
+                            </div>
 
-                                {/* Field 3: Check-out */}
+                            {/* Field 3: Trả phòng */}
+                            <div className="lg:px-1.5">
                                 <div
                                     onClick={() => {
                                         try {
@@ -468,63 +486,80 @@ export default function TADaNangHotelLanding() {
                                             checkOutRef.current?.focus();
                                         }
                                     }}
-                                    className="px-3 sm:px-4 py-1.5 sm:py-2.5 bg-slate-50/70 lg:bg-transparent hover:bg-sky-50/40 focus-within:bg-sky-50/60 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 border border-slate-200/70 lg:border-0 rounded-xl lg:rounded-2xl transition-all duration-200 group cursor-pointer min-w-0"
+                                    className="h-full px-3.5 sm:px-4 py-2 bg-slate-50/70 lg:bg-transparent hover:bg-slate-50/90 focus-within:bg-sky-50/50 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 max-lg:border max-lg:border-slate-200/70 rounded-xl transition-colors duration-200 group cursor-pointer min-w-0"
                                 >
-                                    <label className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors cursor-pointer">
+                                    <label className="text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors cursor-pointer">
                                         <CalendarDays className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                                         <span>Trả phòng</span>
                                     </label>
-                                    <input
-                                        ref={checkOutRef}
-                                        type="date"
-                                        min={getTomorrowStr(checkInDate)}
-                                        value={checkOutDate}
-                                        onChange={handleCheckOutChange}
-                                        className="w-full bg-transparent text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer min-w-0 leading-snug tabular-nums"
-                                    />
+                                    <div className="relative flex items-center">
+                                        <input
+                                            ref={checkOutRef}
+                                            type="date"
+                                            min={getTomorrowStr(checkInDate)}
+                                            value={checkOutDate}
+                                            onChange={handleCheckOutChange}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                try {
+                                                    checkOutRef.current?.showPicker();
+                                                } catch {
+                                                    // Fallback to native focus
+                                                }
+                                            }}
+                                            className="w-full bg-transparent pr-5 text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer min-w-0 leading-snug tabular-nums [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-inner-spin-button]:hidden"
+                                        />
+                                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 pointer-events-none absolute right-0 transition-colors" />
+                                    </div>
                                     <div className="hidden sm:block text-[10.5px] text-emerald-700 font-semibold truncate mt-0.5">
                                         {getWeekdayName(checkOutDate)} ({calculateNights()} đêm)
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Field 4: Guests & Rooms */}
-                            <div className="px-3 sm:px-4 py-1.5 sm:py-2.5 bg-slate-50/70 lg:bg-transparent hover:bg-sky-50/40 focus-within:bg-sky-50/60 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 border border-slate-200/70 lg:border-0 rounded-xl lg:rounded-2xl transition-all duration-200 group">
-                                <label className="text-[9.5px] sm:text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors">
-                                    <Users className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                    <span>Khách & Phòng</span>
-                                </label>
-                                <select
-                                    value={guests}
-                                    onChange={(e) => setGuests(e.target.value)}
-                                    className="w-full bg-transparent text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer truncate leading-snug"
-                                >
-                                    <option value="1">1 Khách (1 Người lớn)</option>
-                                    <option value="2">2 Khách (2 Người lớn)</option>
-                                    <option value="3">3 Khách (2 Lớn + 1 Trẻ)</option>
-                                    <option value="4">4 Khách (Gia đình)</option>
-                                    <option value="6">5+ Khách (Đoàn du lịch)</option>
-                                </select>
-                                <div className="hidden sm:block text-[10.5px] text-amber-800/90 font-medium truncate mt-0.5">
-                                    {Number(guests) === 1 && '1 Giường King / Queen'}
-                                    {Number(guests) === 2 && '1 Phòng Suite / Deluxe'}
-                                    {(Number(guests) === 3 || Number(guests) === 4) && 'Hỗ trợ thêm nôi / giường phụ'}
-                                    {Number(guests) >= 5 && 'Chuyển tới Cổng Đặt Phòng Đoàn'}
+                            {/* Field 4: Khách & Phòng */}
+                            <div className="lg:px-1.5 last:lg:pr-0">
+                                <div className="h-full px-3.5 sm:px-4 py-2 bg-slate-50/70 lg:bg-transparent hover:bg-slate-50/90 focus-within:bg-sky-50/50 focus-within:ring-1 focus-within:ring-inset focus-within:ring-sky-300/80 max-lg:border max-lg:border-slate-200/70 rounded-xl transition-colors duration-200 group cursor-pointer">
+                                    <label className="text-[10px] font-bold text-slate-400 group-hover:text-sky-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5 transition-colors cursor-pointer">
+                                        <Users className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <span>Khách &amp; Phòng</span>
+                                    </label>
+                                    <div className="relative flex items-center">
+                                        <select
+                                            value={guests}
+                                            onChange={(e) => setGuests(e.target.value)}
+                                            className="w-full appearance-none bg-transparent pr-5 text-base sm:text-sm font-bold text-slate-900 focus:outline-none cursor-pointer truncate leading-snug"
+                                        >
+                                            <option value="1">1 Khách (1 Người lớn)</option>
+                                            <option value="2">2 Khách (2 Người lớn)</option>
+                                            <option value="3">3 Khách (2 Lớn + 1 Trẻ)</option>
+                                            <option value="4">4 Khách (Gia đình)</option>
+                                            <option value="6">5+ Khách (Đoàn du lịch)</option>
+                                        </select>
+                                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 pointer-events-none absolute right-0 transition-colors" />
+                                    </div>
+                                    <div className="hidden sm:block text-[10.5px] text-amber-800/90 font-medium truncate mt-0.5">
+                                        {Number(guests) === 1 && '1 Phòng · 0 Trẻ em'}
+                                        {Number(guests) === 2 && '1 Phòng · 0 Trẻ em'}
+                                        {Number(guests) === 3 && '1 Phòng · 1 Trẻ em'}
+                                        {Number(guests) === 4 && '1 Phòng · Gia đình'}
+                                        {Number(guests) >= 5 && 'Nhiều phòng · Chuyển Cổng Đặt Đoàn'}
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Field 5: Action Button (Giữ nguyên tông Xanh dương biển) */}
-                        <div className="flex items-center justify-center shrink-0 lg:pl-3">
+                        {/* Field 5: Action Button (Giữ nguyên tông Xanh dương biển, cao cân khối 3 dòng) */}
+                        <div className="flex items-stretch shrink-0 lg:pl-3">
                             <button
                                 type="submit"
                                 title={Number(guests) >= 5 ? 'Chuyển sang Cổng Đặt Phòng Đoàn & Doanh Nghiệp' : 'Tìm kiếm phòng trống phù hợp'}
-                                className="btn-luxury-shine w-full lg:w-auto px-6 lg:px-7 min-h-[44px] h-11 lg:h-[58px] bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl sm:rounded-2xl shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] hover:shadow-[0_12px_24px_-6px_rgba(2,132,199,0.55)] ring-1 ring-inset ring-white/20 flex items-center justify-center gap-2 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 cursor-pointer"
+                                className="btn-luxury-shine w-full lg:w-auto px-7 h-[52px] lg:self-stretch lg:h-auto lg:min-h-[54px] bg-gradient-to-r from-sky-600 via-blue-600 to-cyan-700 hover:from-sky-700 hover:via-blue-700 hover:to-cyan-800 text-white font-extrabold text-xs uppercase tracking-wider rounded-xl sm:rounded-2xl shadow-[0_8px_20px_-6px_rgba(2,132,199,0.45)] hover:shadow-[0_12px_24px_-6px_rgba(2,132,199,0.55)] ring-1 ring-inset ring-white/20 flex items-center justify-center gap-2 hover:-translate-y-0.5 active:scale-95 transition-all duration-200 cursor-pointer"
                             >
                                 {Number(guests) >= 5 ? (
-                                    <Building2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                                    <Building2 className="w-4 h-4 shrink-0" />
                                 ) : (
-                                    <Search className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                                    <Search className="w-4 h-4 shrink-0" />
                                 )}
                                 <span className="whitespace-nowrap">
                                     {Number(guests) >= 5 ? 'Đặt phòng đoàn' : 'Tìm phòng'}

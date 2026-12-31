@@ -179,7 +179,14 @@ class ChatbotAskView(APIView):
             return Response({'error': image_err}, status=status.HTTP_400_BAD_REQUEST)
 
         if not message and image_info:
-            message = 'Nhờ kiểm tra hình ảnh hiện trường tôi vừa gửi giúp tôi'
+            default_img_msg = {
+                'en': 'Please check the photo I just attached',
+                'ko': '방금 첨부한 현장 사진을 확인해 주세요',
+                'zh': '请帮我查看刚刚上传的现场照片',
+                'vi': 'Nhờ kiểm tra hình ảnh hiện trường tôi vừa gửi giúp tôi',
+            }
+            pref_code = str(preferred_lang or 'vi').strip().lower()
+            message = default_img_msg.get(pref_code, default_img_msg['vi'])
 
         if not message:
             return Response(
@@ -330,6 +337,25 @@ class ChatbotAskView(APIView):
                             f"Đã thanh toán {st.get('paid_total_formatted', '0 đ')} | Còn lại {st['unpaid_additional_formatted']}."
                         )
 
+        msg_low_for_cards = message.lower()
+        is_folio_query = any(k in msg_low_for_cards for k in [
+            'hóa đơn tạm tính', 'tạm tính', 'minibar', 'folio', 'my bill', 'current bill', 'đơn đồ ăn', '정산서', '账单'
+        ])
+        suppress_room_cards = bool(
+            room_matchmaker
+            or has_special_action
+            or tracked_bookings
+            or hotel_context.get('lookup_verification_hint')
+            or is_folio_query
+        )
+        suppress_service_cards = bool(
+            maintenance_action
+            or housekeeping_action
+            or lost_found_action
+            or cancel_eligibility
+            or (pending_action and pending_action.get('type') == 'create_service_request')
+        )
+
         base_meta = {
             'detected_lang': detected_lang,
             'queried_dates': {
@@ -350,6 +376,7 @@ class ChatbotAskView(APIView):
                     'room_number': maintenance_action.get('room_number'),
                     'priority': maintenance_action.get('priority'),
                     'has_photo': bool(maintenance_action.get('has_photo')),
+                    'updated_existing': bool(maintenance_action.get('updated_existing')),
                     'image_url': maintenance_action.get('image_url'),
                     'vision_summary': maintenance_action.get('vision_summary') or '',
                 }
@@ -376,8 +403,8 @@ class ChatbotAskView(APIView):
             'room_matchmaker': room_matchmaker,
             'travel_itinerary': travel_itinerary,
             'lookup_verification_required': bool(hotel_context.get('lookup_verification_hint')),
-            'suggested_rooms': [] if room_matchmaker else suggested_rooms,
-            'suggested_services': suggested_services,
+            'suggested_rooms': [] if suppress_room_cards else suggested_rooms,
+            'suggested_services': [] if suppress_service_cards else suggested_services,
             'tracked_bookings': tracked_bookings
         }
 

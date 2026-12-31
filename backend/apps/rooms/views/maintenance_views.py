@@ -522,18 +522,29 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
         ticket.technician = request.user
         ticket.save(update_fields=['technician'])
 
+        # Luồng chuẩn (Báo hư -> KTV nhận việc -> Bảo trì -> Sửa xong -> Dọn dẹp -> Có khách):
+        # Khi KTV nhận xử lý phiếu đang 'fixing', tự động chuyển trạng thái phòng sang 'maintenance'
+        room = ticket.room
+        room_status_changed = False
+        if ticket.status == 'fixing' and room.status != 'maintenance':
+            room.status = 'maintenance'
+            room.save(update_fields=['status'])
+            room_status_changed = True
+
+        status_note = " và chuyển phòng sang trạng thái Bảo trì" if room_status_changed else ""
         log_action(
             user=request.user,
             action='UPDATE',
             module='ROOM',
-            description=f"Kỹ thuật viên {tech_name} tiếp nhận xử lý phiếu #{ticket.ticket_code} phòng {ticket.room.room_number}",
+            description=f"Kỹ thuật viên {tech_name} tiếp nhận xử lý phiếu #{ticket.ticket_code} phòng {room.room_number}{status_note}",
             request=request
         )
 
         return Response({
             'success': True,
-            'message': f'Bạn ({tech_name}) đã tiếp nhận xử lý phiếu #{ticket.ticket_code} (Phòng {ticket.room.room_number}).',
-            'ticket': MaintenanceTicketSerializer(ticket, context={'request': request}).data
+            'message': f'Bạn ({tech_name}) đã tiếp nhận xử lý phiếu #{ticket.ticket_code} (Phòng {room.room_number}){status_note}.',
+            'ticket': MaintenanceTicketSerializer(ticket, context={'request': request}).data,
+            'room': RoomSerializer(room, context={'request': request}).data,
         })
 
     @action(detail=True, methods=['post'], url_path='assign')
@@ -583,13 +594,22 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
         ticket.technician = target_staff
         ticket.save(update_fields=['technician'])
 
+        # Luồng chuẩn: khi phân công KTV vào xử lý phiếu đang 'fixing', chuyển phòng sang trạng thái 'maintenance'
+        room = ticket.room
+        room_status_changed = False
+        if ticket.status == 'fixing' and room.status != 'maintenance':
+            room.status = 'maintenance'
+            room.save(update_fields=['status'])
+            room_status_changed = True
+
         tech_name = target_staff.get_full_name() or target_staff.username
         assigner_name = user.get_full_name() or user.username
+        status_note = " (chuyển phòng sang Bảo trì)" if room_status_changed else ""
         log_action(
             user=user,
             action='UPDATE',
             module='ROOM',
-            description=f"{assigner_name} phân công phiếu bảo trì #{ticket.ticket_code} phòng {ticket.room.room_number} cho {tech_name}",
+            description=f"{assigner_name} phân công phiếu bảo trì #{ticket.ticket_code} phòng {room.room_number} cho {tech_name}{status_note}",
             request=request
         )
 
@@ -599,8 +619,8 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
                 from ...notifications.models import Notification
                 Notification.objects.create(
                     recipient=target_staff,
-                    title=f"Được phân công bảo trì: Phòng {ticket.room.room_number}",
-                    message=f"{assigner_name} đã giao phiếu #{ticket.ticket_code} ({ticket.equipment_name}) tại Phòng {ticket.room.room_number} cho bạn xử lý.",
+                    title=f"Được phân công bảo trì: Phòng {room.room_number}",
+                    message=f"{assigner_name} đã giao phiếu #{ticket.ticket_code} ({ticket.equipment_name}) tại Phòng {room.room_number} cho bạn xử lý.",
                     notification_type='room',
                     priority='urgent' if ticket.priority == 'urgent' else 'high',
                     action_url='/admin/rooms',
@@ -610,8 +630,9 @@ class MaintenanceTicketViewSet(viewsets.ModelViewSet):
 
         return Response({
             'success': True,
-            'message': f'Đã phân công phiếu #{ticket.ticket_code} (Phòng {ticket.room.room_number}) cho {tech_name}!',
-            'ticket': MaintenanceTicketSerializer(ticket, context={'request': request}).data
+            'message': f'Đã phân công phiếu #{ticket.ticket_code} (Phòng {room.room_number}) cho {tech_name}!',
+            'ticket': MaintenanceTicketSerializer(ticket, context={'request': request}).data,
+            'room': RoomSerializer(room, context={'request': request}).data,
         })
 
     @action(detail=True, methods=['post'], url_path='cancel')

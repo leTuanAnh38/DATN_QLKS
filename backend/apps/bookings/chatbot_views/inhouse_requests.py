@@ -1,6 +1,7 @@
 """Xử lý yêu cầu buồng phòng, báo sự cố kỹ thuật, gợi ý đặt dịch vụ và chuyển tiếp nhân viên qua chatbot."""
 import re
 import logging
+from datetime import timedelta
 from django.db.models import Q
 from django.utils import timezone
 
@@ -186,7 +187,7 @@ def handle_inhouse_maintenance_request(message, request, history=None, image_inf
         and (
             vision_is_maint
             or has_fault_kw
-            or any(k in msg_low for k in ['kiểm tra', 'xem giúp', 'hỗ trợ', 'ảnh', 'chụp', 'hiện trường', 'kỹ thuật', 'check', 'issue', 'photo'])
+            or any(k in msg_low for k in ['kiểm tra', 'xem giúp', 'hỗ trợ', 'ảnh', 'chụp', 'hiện trường', 'kỹ thuật', 'check', 'issue', 'photo', 'đây ạ', 'gửi ảnh', 'bổ sung'])
         )
     )
     if not (has_fault_kw or photo_looks_like_issue):
@@ -221,29 +222,84 @@ def handle_inhouse_maintenance_request(message, request, history=None, image_inf
     ticket_code = None
     image_url = None
     has_photo = False
+    updated_existing = False
 
     try:
-        desc_parts = [f"[AI Concierge - #{active_bk.booking_code}] Khách {guest_name}: {(message or '').strip()[:350]}"]
-        if vision_summary:
-            desc_parts.append(f"[AI Vision]: {vision_summary}")
-        if image_info:
-            desc_parts.append("[Có ảnh hiện trường đính kèm]")
-
-        ticket = MaintenanceTicket(
-            room=room,
-            equipment_name=equipment_name,
-            issue_type=issue_type,
-            priority=priority,
-            description="\n".join(desc_parts),
-            booking=active_bk,
-            created_by=request.user if (request.user and request.user.is_authenticated) else active_bk.guest,
-            status='fixing'
-        )
+        # Nếu phòng vừa có phiếu bảo trì đang mở (trong 15 phút gần nhất) CHƯA có ảnh hiện trường
+        # và khách vừa gửi ảnh chụp bổ sung cho CÙNG sự cố (hoặc phiếu/tin nhắn chung chung 'other')
+        # -> gắn trực tiếp vào phiếu đó, KHÔNG tạo phiếu trùng lặp và KHÔNG gộp nhầm 2 thiết bị khác nhau.
+        recent_cutoff = timezone.now() - timedelta(minutes=15)
+        recent_no_photo_ticket = None
         if image_info and image_info.get('content_file'):
+            recent_candidates = (
+                MaintenanceTicket.objects.filter(
+                    room=room,
+                    status='fixing',
+                    start_date__gte=recent_cutoff,
+                )
+                .filter(Q(image_before='') | Q(image_before__isnull=True))
+                .order_by('-start_date', '-id')[:5]
+            )
+            for cand in recent_candidates:
+                cand_type = (cand.issue_type or 'other').strip().lower()
+                new_type = (issue_type or 'other').strip().lower()
+                if cand_type == 'other' or new_type == 'other' or cand_type == new_type:
+                    recent_no_photo_ticket = cand
+                    break
+
+        if recent_no_photo_ticket:
+            ticket = recent_no_photo_ticket
             ticket.image_before = image_info['content_file']
             has_photo = True
-        ticket.save()
-        ticket_code = ticket.ticket_code
+            updated_existing = True
+
+            # Nâng cấp tên thiết bị/loại lỗi nếu phiếu cũ đang ghi chung chung và tin nhắn mới/AI Vision cụ thể hơn
+            generic_names = {'thiết bị trong phòng', 'thiết bị phòng', 'sự cố thiết bị phòng', 'sự cố phòng'}
+            if (ticket.equipment_name or '').strip().lower() in generic_names and equipment_name.strip().lower() not in generic_names:
+                ticket.equipment_name = equipment_name
+                ticket.issue_type = issue_type
+            elif vision_is_maint and str(vision_result.get('equipment_name') or '').strip():
+                ticket.equipment_name = equipment_name
+                ticket.issue_type = issue_type
+            if priority == 'urgent' and ticket.priority != 'urgent':
+                ticket.priority = 'urgent'
+
+            append_parts = []
+            clean_msg = (message or '').strip()[:350]
+            if clean_msg:
+                append_parts.append(f"[Khách bổ sung ảnh]: {clean_msg}")
+            if vision_summary:
+                append_parts.append(f"[AI Vision]: {vision_summary}")
+            append_parts.append("[Đã đính kèm ảnh hiện trường]")
+            ticket.description = "\n".join(filter(None, [ticket.description, *append_parts]))
+            ticket.save()
+            ticket_code = ticket.ticket_code
+            equipment_name = ticket.equipment_name
+            issue_type = ticket.issue_type
+            priority = ticket.priority
+        else:
+            desc_parts = [f"[AI Concierge - #{active_bk.booking_code}] Khách {guest_name}: {(message or '').strip()[:350]}"]
+            if vision_summary:
+                desc_parts.append(f"[AI Vision]: {vision_summary}")
+            if image_info:
+                desc_parts.append("[Có ảnh hiện trường đính kèm]")
+
+            ticket = MaintenanceTicket(
+                room=room,
+                equipment_name=equipment_name,
+                issue_type=issue_type,
+                priority=priority,
+                description="\n".join(desc_parts),
+                booking=active_bk,
+                created_by=request.user if (request.user and request.user.is_authenticated) else active_bk.guest,
+                status='fixing'
+            )
+            if image_info and image_info.get('content_file'):
+                ticket.image_before = image_info['content_file']
+                has_photo = True
+            ticket.save()
+            ticket_code = ticket.ticket_code
+
         if ticket.image_before:
             try:
                 image_url = request.build_absolute_uri(ticket.image_before.url)
@@ -254,11 +310,21 @@ def handle_inhouse_maintenance_request(message, request, history=None, image_inf
             Q(role__in=['technician', 'manager', 'receptionist', 'admin']) | Q(is_superuser=True)
         ).distinct()
         photo_tag = " [Kèm ảnh hiện trường]" if has_photo else ""
+        notif_title = (
+            f"[Bổ sung ảnh sự cố] Phòng {room.room_number} — Phiếu {ticket_code}"
+            if updated_existing
+            else f"[AI Kỹ thuật] Phòng {room.room_number} báo sự cố: {equipment_name}{photo_tag}"
+        )
+        notif_msg = (
+            f"Khách {guest_name} (Phòng {room.room_number}) vừa gửi bổ sung ảnh hiện trường cho phiếu {ticket_code} ({equipment_name}): {(vision_summary or message or '').strip()[:220]}"
+            if updated_existing
+            else f"Phiếu {ticket_code} | Khách {guest_name} (Phòng {room.room_number} - #{active_bk.booking_code}): {(vision_summary or message or '').strip()[:250]}"
+        )
         notifs = [
             Notification(
                 recipient=u,
-                title=f"[AI Kỹ thuật] Phòng {room.room_number} báo sự cố: {equipment_name}{photo_tag}",
-                message=f"Phiếu {ticket_code} | Khách {guest_name} (Phòng {room.room_number} - #{active_bk.booking_code}): {(vision_summary or message or '').strip()[:250]}",
+                title=notif_title,
+                message=notif_msg,
                 notification_type='room',
                 action_url='/admin/rooms',
                 priority='urgent' if priority == 'urgent' else 'high'
@@ -267,10 +333,11 @@ def handle_inhouse_maintenance_request(message, request, history=None, image_inf
         ]
         Notification.objects.bulk_create(notifs)
     except Exception as e:
-        logger.warning(f"Lỗi khi tạo phiếu bảo trì từ AI Concierge: {e}")
+        logger.warning(f"Lỗi khi tạo/cập nhật phiếu bảo trì từ AI Concierge: {e}")
 
     return {
         'requires_auth': False,
+        'updated_existing': updated_existing,
         'ticket_code': ticket_code,
         'equipment_name': equipment_name,
         'issue_type': issue_type,
@@ -459,34 +526,47 @@ def handle_inhouse_housekeeping_request(message, request, hotel_context, history
 
     room = active_bk.room
     note = f"[AI Concierge] Khách yêu cầu: {message.strip()[:180]}"
+    already_requested = False
     try:
-        room.is_cleaning_requested = True
-        room.cleaning_request_note = note
-        room.cleaning_requested_at = timezone.now()
-        room.save(update_fields=['is_cleaning_requested', 'cleaning_request_note', 'cleaning_requested_at'])
+        recent_hk_cutoff = timezone.now() - timedelta(minutes=10)
+        if (
+            room.is_cleaning_requested
+            and room.cleaning_requested_at
+            and room.cleaning_requested_at >= recent_hk_cutoff
+        ):
+            already_requested = True
+            if note and note != (room.cleaning_request_note or ''):
+                room.cleaning_request_note = note
+                room.save(update_fields=['cleaning_request_note'])
+        else:
+            room.is_cleaning_requested = True
+            room.cleaning_request_note = note
+            room.cleaning_requested_at = timezone.now()
+            room.save(update_fields=['is_cleaning_requested', 'cleaning_request_note', 'cleaning_requested_at'])
 
-        # Gửi thông báo realtime đến nhân viên Buồng phòng, Lễ tân & Quản lý
-        staff_users = User.objects.filter(
-            Q(role__in=['housekeeper', 'receptionist', 'manager', 'admin']) | Q(is_superuser=True)
-        ).distinct()
-        guest_name = active_bk.guest.get_full_name() or active_bk.guest.username
-        notifs = [
-            Notification(
-                recipient=u,
-                title=f"[AI Concierge] Phòng {room.room_number} yêu cầu phục vụ",
-                message=f"Khách lưu trú {guest_name} (Phòng {room.room_number} - #{active_bk.booking_code}) vừa gửi yêu cầu qua AI Concierge:\n• Nội dung: {message.strip()}",
-                notification_type='room',
-                action_url='/admin/rooms',
-                priority='high'
-            )
-            for u in staff_users
-        ]
-        Notification.objects.bulk_create(notifs)
+            # Gửi thông báo realtime đến nhân viên Buồng phòng, Lễ tân & Quản lý
+            staff_users = User.objects.filter(
+                Q(role__in=['housekeeper', 'receptionist', 'manager', 'admin']) | Q(is_superuser=True)
+            ).distinct()
+            guest_name = active_bk.guest.get_full_name() or active_bk.guest.username
+            notifs = [
+                Notification(
+                    recipient=u,
+                    title=f"[AI Concierge] Phòng {room.room_number} yêu cầu phục vụ",
+                    message=f"Khách lưu trú {guest_name} (Phòng {room.room_number} - #{active_bk.booking_code}) vừa gửi yêu cầu qua AI Concierge:\n• Nội dung: {message.strip()}",
+                    notification_type='room',
+                    action_url='/admin/rooms',
+                    priority='high'
+                )
+                for u in staff_users
+            ]
+            Notification.objects.bulk_create(notifs)
     except Exception as e:
         logger.warning(f"Lỗi khi tạo yêu cầu dọn phòng từ AI Concierge: {e}")
 
     return {
         'requires_auth': False,
+        'already_requested': already_requested,
         'room_number': room.room_number,
         'booking_code': active_bk.booking_code,
         'guest_name': active_bk.guest.get_full_name() or active_bk.guest.username,

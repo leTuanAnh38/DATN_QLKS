@@ -255,6 +255,43 @@ export default function RoomCard({
                     </div>
                 )}
 
+                {/* THÔNG BÁO KHÁCH ĐANG Ở VỪA BÁO HỎNG THIẾT BỊ (CHỜ KTV TIẾP NHẬN) */}
+                {room.status === 'occupied' && room.active_maintenance && (
+                    <div className="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300 shadow-2xs space-y-1.5 animate-in fade-in">
+                        <div className="flex items-start justify-between gap-1.5">
+                            <span
+                                className="font-bold text-[11px] text-amber-900 leading-snug flex items-start gap-1.5 min-w-0"
+                                title={room.active_maintenance.equipment_name || 'Khách báo hỏng thiết bị'}
+                            >
+                                <Wrench className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                                <span className="line-clamp-2">{room.active_maintenance.equipment_name || 'Khách báo hỏng thiết bị'}</span>
+                            </span>
+                            {room.active_maintenance.ticket_code && (
+                                <span className="text-[9.5px] font-mono font-bold text-amber-800 bg-white px-1.5 py-0.5 rounded border border-amber-300 shrink-0">
+                                    #{room.active_maintenance.ticket_code}
+                                </span>
+                            )}
+                        </div>
+                        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-amber-200/70 text-[10.5px]">
+                            <span className="text-amber-800 font-medium truncate">
+                                {room.active_maintenance.technician_name
+                                    ? `KTV: ${room.active_maintenance.technician_name}`
+                                    : 'Chờ KTV nhận sửa'}
+                            </span>
+                            {canAssignTechnician && onAssignMaintenanceTechnician && (
+                                <button
+                                    type="button"
+                                    onClick={() => onAssignMaintenanceTechnician(room, room.active_maintenance)}
+                                    className="px-2 py-0.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-semibold transition cursor-pointer shrink-0"
+                                    title="Giao KTV xử lý và chuyển phòng sang Bảo trì"
+                                >
+                                    {room.active_maintenance.technician_name ? 'Đổi KTV' : 'Giao KTV'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
+
                 {/* ========================================================================= */}
                 {/* THÔNG TIN BẢO TRÌ THIẾT BỊ (DÀNH CHO PHÒNG MAINTENANCE) */}
                 {/* ========================================================================= */}

@@ -580,7 +580,7 @@ export default function MaintenanceModal({
                                     <>
                                         <ShieldAlert className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
                                         <span>
-                                            <strong>Xử lý sự cố tại phòng:</strong> Hệ thống sẽ tạo phiếu kỹ thuật ưu tiên cho phòng {room.room_number} và giữ nguyên trạng thái <strong>Đang ở</strong>. Chỉ cách ly phòng khỏi quỹ bán sau khi khách đổi phòng hoặc trả phòng.
+                                            <strong>Quy trình xử lý phòng đang có khách:</strong> Phòng {room.room_number} sẽ chuyển sang trạng thái <strong>Bảo trì</strong> để kỹ thuật sửa chữa → hoàn tất tự chuyển sang <strong>Đang dọn dẹp</strong> cho Buồng phòng vệ sinh → dọn xong tự trả về <strong>Đang ở</strong> để khách tiếp tục lưu trú.
                                         </span>
                                     </>
                                 ) : (

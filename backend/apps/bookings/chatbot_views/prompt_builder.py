@@ -25,7 +25,7 @@ def generate_system_prompt(
     trạng thái đồ ăn và cẩm nang du lịch Đà Nẵng.
     """
     h_info = hotel_context['hotel_info']
-    stars = h_info.get('stars', 5) or 5
+    stars = h_info.get('stars', 3) or 3
     policies = hotel_context.get('policies', {})
     d_info = hotel_context.get('queried_dates', {})
     date_range_str = f"Nhận phòng {d_info.get('check_in_display')} - Trả phòng {d_info.get('check_out_display')} ({d_info.get('nights', 1)} đêm)"
@@ -144,6 +144,12 @@ def generate_system_prompt(
                 "\n[BẢO MẬT YÊU CẦU BUỒNG PHÒNG]: Khách vừa yêu cầu dọn phòng/buồng phòng nhưng CHƯA đăng nhập hoặc chưa xác thực chủ phòng. "
                 "KHÔNG được xác nhận đã gửi nhân viên. Hãy lịch sự mời Quý khách đăng nhập tài khoản đã đặt phòng, hoặc nhắn kèm Mã đơn (VD: `BK-XXXXXX`) và Số điện thoại đặt phòng để hệ thống xác thực và điều phối nhân viên ngay, hoặc bấm phím `0` trên điện thoại bàn trong phòng."
             )
+        elif housekeeping_action.get('already_requested'):
+            hk_str = (
+                f"\n[YÊU CẦU BUỒNG PHÒNG ĐANG ĐƯỢC XỬ LÝ]: Phòng {housekeeping_action['room_number']} (#{housekeeping_action['booking_code']}) "
+                "đã gửi yêu cầu dọn phòng trước đó ít phút và hiện vẫn đang nằm trong hàng đợi ưu tiên của bộ phận Housekeeping. "
+                "Hãy trấn an Quý khách rằng nhân viên buồng phòng đã nhận được yêu cầu và đang trên đường lên hỗ trợ."
+            )
         else:
             hk_str = (
                 f"\n[HÀNH ĐỘNG TỰ ĐỘNG VỪA KÍCH HOẠT]: Hệ thống đã tự động gửi phiếu yêu cầu dọn phòng/buồng phòng khẩn cấp "
@@ -186,11 +192,27 @@ def generate_system_prompt(
                 "\n[BẢO MẬT BÁO HỎNG KỸ THUẬT]: Khách báo hỏng thiết bị nhưng chưa xác thực tài khoản/phòng đang lưu trú. "
                 "KHÔNG được xác nhận đã tạo phiếu kỹ thuật. Mời khách đăng nhập hoặc nhắn `BK-... + SĐT` để lập phiếu ngay."
             )
+        elif maintenance_action.get('updated_existing'):
+            maint_str = (
+                f"\n[ĐÃ BỔ SUNG ẢNH VÀO PHIẾU BẢO TRÌ HIỆN CÓ]: Hệ thống đã đính kèm ảnh hiện trường vào đúng phiếu `{maintenance_action.get('ticket_code')}` "
+                f"của Phòng {maintenance_action['room_number']} ({maintenance_action['equipment_name']}) mà KHÔNG tạo phiếu trùng lặp, "
+                "và đã gửi bổ sung cho Kỹ thuật viên. Hãy xác nhận đã gắn ảnh vào phiếu này."
+            )
         else:
+            prio_vi = {
+                'urgent': 'Khẩn cấp',
+                'high': 'Cao',
+                'normal': 'Bình thường',
+            }.get(str(maintenance_action.get('priority') or 'high').lower(), 'Cao')
+            photo_hint = (
+                " Phiếu đã có ảnh hiện trường đính kèm."
+                if maintenance_action.get('has_photo')
+                else " Phiếu chưa có ảnh — mời nhẹ khách có thể chụp và gửi ảnh thiết bị bị hỏng ngay tại đây để hệ thống tự gắn bổ sung vào phiếu này cho Kỹ thuật viên chuẩn bị phụ tùng."
+            )
             maint_str = (
                 f"\n[PHIẾU BẢO TRÌ ĐÃ LẬP]: Hệ thống vừa tạo phiếu `{maintenance_action.get('ticket_code')}` "
-                f"cho Phòng {maintenance_action['room_number']} ({maintenance_action['equipment_name']}, mức `{maintenance_action['priority']}`) "
-                "và thông báo cho Kỹ thuật viên. Hãy xác nhận mã phiếu và báo kỹ thuật viên sẽ lên hỗ trợ trong 10 phút."
+                f"cho Phòng {maintenance_action['room_number']} ({maintenance_action['equipment_name']}, mức ưu tiên: {prio_vi}) "
+                f"và thông báo cho Kỹ thuật viên.{photo_hint} Hãy xác nhận mã phiếu (không in mã tiếng Anh như 'high'/'urgent') và báo kỹ thuật viên sẽ lên hỗ trợ trong 10 phút."
             )
 
     pending_str = ""

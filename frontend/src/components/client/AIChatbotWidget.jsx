@@ -140,7 +140,7 @@ function formatPriceByLang(amount, lang = 'vi') {
     return vndStr;
 }
 
-const getWelcomeMessages = (stars = 5, hotelName = 'Khách Sạn TA Đà Nẵng') => ({
+const getWelcomeMessages = (stars = 3, hotelName = 'Khách Sạn TA Đà Nẵng') => ({
     vi: `Xin chào Quý khách! Em là Trợ lý AI của **${hotelName} ${stars}★**, sẵn sàng hỗ trợ 24/7 về phòng trống, dịch vụ, ưu đãi và hỗ trợ lưu trú.\n\nQuý khách có thể chọn nhanh gợi ý bên dưới hoặc gửi câu hỏi nhé ạ!`,
     en: `Welcome! I am your ${stars}★ AI Concierge at **${hotelName}**, available 24/7 for room availability, services, offers, and in-house requests.\n\nTap a quick suggestion below or type your question anytime!`,
     ko: `안녕하세요! **${hotelName} ${stars}★** AI 컨시어지입니다. 객실 조회, 서비스, 혜택 및 투숙 중 요청을 24시간 도와드립니다.\n\n아래 빠른 질문을 선택하시거나 편하게 문의해 주세요!`,
@@ -257,6 +257,21 @@ const I18N_DICT = {
         group_mice_btn: 'Đặt đoàn M.I.C.E',
         maint_ticket_title: (code, room) => `Phiếu Kỹ Thuật ${code} • P.${room}`,
         maint_priority_label: 'Ưu tiên',
+        maint_priority_map: { urgent: 'Khẩn cấp', high: 'Cao', normal: 'Bình thường' },
+        maint_photo_added: 'Đã bổ sung ảnh hiện trường vào phiếu này',
+        maint_photo_attached: 'Đã đính kèm ảnh hiện trường cho Kỹ thuật viên',
+        photo_default_query: 'Nhờ kiểm tra hình ảnh hiện trường tôi vừa gửi giúp tôi',
+        photo_ready_hint: 'Sẵn sàng gửi kèm ảnh cho AI Vision / Kỹ thuật',
+        matchmaker_cta_label: 'Tư vấn chọn & so sánh phòng theo ngân sách',
+        matchmaker_cta_query: 'Tư vấn & so sánh phòng view biển dưới 2 triệu cho 2 người',
+        matchmaker_card_title: 'AI Matchmaker & So Sánh Nhanh',
+        matchmaker_best_badge: (score) => `Phù hợp nhất • ${score}%`,
+        matchmaker_score_badge: (score) => `Khớp ${score}%`,
+        matchmaker_guests_unit: (c) => `${c} khách`,
+        itin_booking_badge: 'Theo lịch đặt phòng',
+        itin_day_label: (n, d) => `Ngày ${n} (${d})`,
+        itin_book_svc_btn: 'Đặt dịch vụ →',
+        itin_book_svc_query: (name) => `Đặt ${name} giúp tôi`,
         svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `Xác nhận đặt dịch vụ • ${room || ''}`.trim() : `Xác nhận đặt dịch vụ • P.${room}`,
         svc_confirm_btn: 'Xác nhận đặt ngay',
         svc_confirm_loading: 'Đang gửi yêu cầu...',
@@ -351,6 +366,21 @@ const I18N_DICT = {
         group_mice_btn: 'Group M.I.C.E',
         maint_ticket_title: (code, room) => `Maintenance Ticket ${code} • Room P.${room}`,
         maint_priority_label: 'Priority',
+        maint_priority_map: { urgent: 'Urgent', high: 'High', normal: 'Normal' },
+        maint_photo_added: 'Photo attached to this existing ticket',
+        maint_photo_attached: 'Photo evidence attached for our Technician',
+        photo_default_query: 'Please check the photo I just attached',
+        photo_ready_hint: 'Ready to send photo for AI Vision / Engineering',
+        matchmaker_cta_label: 'AI Room Matchmaker & Side-by-Side Comparison',
+        matchmaker_cta_query: 'Compare rooms under $100/night for a couple with ocean view',
+        matchmaker_card_title: 'AI Matchmaker & Comparison',
+        matchmaker_best_badge: (score) => `Best Match • ${score}%`,
+        matchmaker_score_badge: (score) => `${score}% Match`,
+        matchmaker_guests_unit: (c) => `${c} guests`,
+        itin_booking_badge: 'Synced with Booking',
+        itin_day_label: (n, d) => `Day ${n} (${d})`,
+        itin_book_svc_btn: 'Book Service →',
+        itin_book_svc_query: (name) => `Please order ${name} for me`,
         svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `Confirm Service Order • ${room || ''}`.trim() : `Confirm Room Service • P.${room}`,
         svc_confirm_btn: 'Confirm Order Now',
         svc_confirm_loading: 'Submitting order...',
@@ -445,6 +475,21 @@ const I18N_DICT = {
         group_mice_btn: '단체 M.I.C.E',
         maint_ticket_title: (code, room) => `시설 점검 접수 ${code} • ${room}호`,
         maint_priority_label: '우선순위',
+        maint_priority_map: { urgent: '긴급', high: '높음', normal: '보통' },
+        maint_photo_added: '기존 접수서에 현장 사진을 추가했습니다',
+        maint_photo_attached: '기술 담당자용 현장 사진이 첨부되었습니다',
+        photo_default_query: '방금 첨부한 현장 사진을 확인해 주세요',
+        photo_ready_hint: 'AI 비전 / 기술팀 전송 준비 완료',
+        matchmaker_cta_label: '예산·조건별 AI 객실 추천 & 비교',
+        matchmaker_cta_query: '커플 오션뷰 객실 추천 및 비교해 주세요',
+        matchmaker_card_title: 'AI 객실 추천 & 비교',
+        matchmaker_best_badge: (score) => `최적 추천 • ${score}%`,
+        matchmaker_score_badge: (score) => `적합도 ${score}%`,
+        matchmaker_guests_unit: (c) => `최대 ${c}인`,
+        itin_booking_badge: '예약 일정 연동',
+        itin_day_label: (n, d) => `${n}일차 (${d})`,
+        itin_book_svc_btn: '서비스 예약 →',
+        itin_book_svc_query: (name) => `${name} 예약해 주세요`,
         svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `서비스 주문 확인 • ${room || ''}`.trim() : `객실 서비스 주문 확인 • ${room}호`,
         svc_confirm_btn: '지금 주문 확정',
         svc_confirm_loading: '요청 전송 중...',
@@ -539,6 +584,21 @@ const I18N_DICT = {
         group_mice_btn: '团队 M.I.C.E',
         maint_ticket_title: (code, room) => `工程报修单 ${code} • ${room}号房`,
         maint_priority_label: '优先级',
+        maint_priority_map: { urgent: '紧急', high: '高', normal: '普通' },
+        maint_photo_added: '已将现场照片补充至该报修单',
+        maint_photo_attached: '已附上现场照片供工程人员查看',
+        photo_default_query: '请帮我查看刚刚上传的现场照片',
+        photo_ready_hint: '照片已就绪，将发送给 AI 视觉 / 工程部',
+        matchmaker_cta_label: 'AI 按预算智能选房与对比',
+        matchmaker_cta_query: '推荐并对比适合双人的海景房型',
+        matchmaker_card_title: 'AI 智能选房与对比',
+        matchmaker_best_badge: (score) => `最佳匹配 • ${score}%`,
+        matchmaker_score_badge: (score) => `匹配度 ${score}%`,
+        matchmaker_guests_unit: (c) => `可住 ${c} 人`,
+        itin_booking_badge: '已同步订单日期',
+        itin_day_label: (n, d) => `第 ${n} 天 (${d})`,
+        itin_book_svc_btn: '立即预订 →',
+        itin_book_svc_query: (name) => `请帮我预订 ${name}`,
         svc_confirm_title: (room) => (!room || /^(đơn|#)/i.test(String(room).trim())) ? `确认服务订单 • ${room || ''}`.trim() : `确认客房服务订单 • ${room}号房`,
         svc_confirm_btn: '立即确认下单',
         svc_confirm_loading: '正在提交请求...',
@@ -778,7 +838,7 @@ export default function AIChatbotWidget() {
         isCorporatePage;
 
     const { settings } = useHotelSettings();
-    const starCount = settings?.stars || 5;
+    const starCount = settings?.stars || 3;
     const hotelName = settings?.hotel_name || 'Khách Sạn TA Đà Nẵng';
     const welcomeMessages = getWelcomeMessages(starCount, hotelName);
 
@@ -949,19 +1009,16 @@ export default function AIChatbotWidget() {
         }
     }, [isOpen]);
 
-    // Tự động lấy trạng thái lưu trú CHECKED_IN ngay khi mở khung chat (trước cả tin nhắn đầu tiên)
+    // Tự động đồng bộ trạng thái lưu trú CHECKED_IN mỗi khi mở khung chat (tránh hiện phòng cũ sau khi check-out)
     useEffect(() => {
-        if (!isOpen || !userId || activeStayInfo) return;
+        if (!isOpen || !userId) return;
         let cancelled = false;
-        getChatbotStatus(selectedLang)
+        getChatbotStatus(selectedLang, activeStayInfo?.booking_id || null)
             .then((res) => {
                 if (!cancelled) {
-                    if (Array.isArray(res?.active_stays)) {
-                        setActiveStaysList(res.active_stays);
-                    }
-                    if (res?.active_stay) {
-                        setActiveStayInfo(res.active_stay);
-                    }
+                    const list = Array.isArray(res?.active_stays) ? res.active_stays : [];
+                    setActiveStaysList(list);
+                    setActiveStayInfo(res?.active_stay || null);
                 }
             })
             .catch(() => {
@@ -970,7 +1027,7 @@ export default function AIChatbotWidget() {
         return () => {
             cancelled = true;
         };
-    }, [isOpen, userId, activeStayInfo, selectedLang]);
+    }, [isOpen, userId, selectedLang]);
 
     const handleDismissBubble = (e) => {
         e.stopPropagation();
@@ -1382,10 +1439,41 @@ export default function AIChatbotWidget() {
         }
     };
 
-    const handleSendMessage = async (textToSend) => {
-        const attachment = textToSend ? null : pendingImage;
+    const handleStartReportIssue = () => {
+        if (isLoading) return;
+        if (pendingImage) {
+            handleSendMessage(inputValue.trim() || currentDict.issue_query, { keepAttachment: true });
+            return;
+        }
+        const roomLabel = activeStayInfo?.room_number ? `P.${activeStayInfo.room_number}` : '';
+        const guideByLang = {
+            en: `Please briefly describe the appliance or issue in your room${roomLabel ? ` (${roomLabel})` : ''} (e.g., *AC not cooling, leaking shower, TV not turning on...*) and **attach a photo if available** so our Technician can bring the right tools right away.`,
+            ko: `객실${roomLabel ? ` (${roomLabel})` : ''}에서 고장 난 시설을 간단히 알려주시고(예: *에어컨 미작동, 샤워기 누수, TV 오류 등*) **현장 사진을 첨부**해 주시면 기술 담당자가 필요한 공구를 바로 챙겨 방문하겠습니다.`,
+            zh: `请简述您房间${roomLabel ? `（${roomLabel}）` : ''}出现故障的设备（例如：*空调不制冷、花洒漏水、电视无法打开*），并**附上现场照片（可选）**，方便工程人员带齐工具立即上门处理。`,
+            vi: `Dạ Quý khách vui lòng cho em biết **thiết bị nào đang gặp sự cố** tại phòng${roomLabel ? ` **${roomLabel}**` : ''} (VD: *Điều hòa không lạnh, vòi sen rỉ nước, TV không lên...*) và **chụp/gửi kèm ảnh hiện trường (nếu tiện)** để em lập phiếu chính xác cho Kỹ thuật viên mang sẵn đúng phụ tùng ạ!`
+        };
+        const nowTime = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+        setMessages((prev) => [
+            ...prev,
+            {
+                id: `bot-issue-guide-${Date.now()}`,
+                role: 'model',
+                text: guideByLang[selectedLang] || guideByLang.vi,
+                time: nowTime,
+                detected_lang: selectedLang,
+                show_issue_photo_cta: true
+            }
+        ]);
+        setTimeout(() => {
+            inputRef.current?.focus();
+        }, 80);
+    };
+
+    const handleSendMessage = async (textToSend, options = {}) => {
+        const attachment = (textToSend && !options.keepAttachment) ? null : pendingImage;
         const rawText = (textToSend || inputValue).trim();
-        const query = rawText || (attachment ? 'Nhờ kiểm tra hình ảnh hiện trường tôi vừa gửi giúp tôi' : '');
+        const activeDict = I18N_DICT[selectedLang] || I18N_DICT.vi;
+        const query = rawText || (attachment ? activeDict.photo_default_query : '');
         if ((!query && !attachment) || isLoading) return;
 
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -1924,7 +2012,7 @@ export default function AIChatbotWidget() {
                                 <button
                                     type="button"
                                     disabled={isLoading}
-                                    onClick={() => handleSendMessage(currentDict.issue_query)}
+                                    onClick={handleStartReportIssue}
                                     className="px-2.5 py-1.5 sm:py-1 min-h-[32px] sm:min-h-0 rounded-lg bg-white hover:bg-sky-50 text-slate-700 hover:text-sky-700 border border-slate-200 hover:border-sky-200 text-[11px] sm:text-[10.5px] font-medium cursor-pointer transition disabled:opacity-50"
                                 >
                                     {currentDict.btn_issue}
@@ -2053,23 +2141,13 @@ export default function AIChatbotWidget() {
                                                 </div>
                                                 <button
                                                     type="button"
-                                                    onClick={() =>
-                                                        handleSendMessage(
-                                                            selectedLang === 'en'
-                                                                ? 'Compare rooms under $100/night for a couple with ocean view'
-                                                                : 'Tư vấn & so sánh phòng view biển dưới 2 triệu cho 2 người'
-                                                        )
-                                                    }
+                                                    onClick={() => handleSendMessage(dict.matchmaker_cta_query)}
                                                     disabled={isLoading}
                                                     className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-sky-50/80 hover:bg-sky-100/80 border border-sky-200/80 text-[11px] font-semibold text-sky-800 transition-colors cursor-pointer active:scale-[0.99] disabled:opacity-50"
                                                 >
                                                     <span className="flex items-center gap-1.5 truncate">
                                                         <Scale className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                                                        <span className="truncate">
-                                                            {selectedLang === 'en'
-                                                                ? 'AI Room Matchmaker & Side-by-Side Comparison'
-                                                                : 'Tư vấn chọn & so sánh phòng theo ngân sách'}
-                                                        </span>
+                                                        <span className="truncate">{dict.matchmaker_cta_label}</span>
                                                     </span>
                                                     <span className="text-[10px] font-bold text-sky-600 shrink-0">AI →</span>
                                                 </button>
@@ -2251,6 +2329,29 @@ export default function AIChatbotWidget() {
                                             </div>
                                         )}
 
+                                        {/* 2A-5. NÚT GỢI Ý CHỤP / CHỌN ẢNH KHI KHÁCH BẤM CHIP "BÁO HỎNG" */}
+                                        {msg.show_issue_photo_cta && (
+                                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={isLoading}
+                                                    onClick={() => fileInputRef.current?.click()}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                                >
+                                                    <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>
+                                                        {msg.detected_lang === 'en'
+                                                            ? 'Attach Photo of Issue'
+                                                            : msg.detected_lang === 'ko'
+                                                            ? '고장 사진 첨부하기'
+                                                            : msg.detected_lang === 'zh'
+                                                            ? '上传故障现场照片'
+                                                            : 'Chụp / Chọn ảnh thiết bị hỏng'}
+                                                    </span>
+                                                </button>
+                                            </div>
+                                        )}
+
                                         {/* 2B. THẺ XÁC NHẬN PHIẾU BẢO TRÌ KỸ THUẬT (HỖ TRỢ ẢNH HIỆN TRƯỜNG & AI VISION) */}
                                         {msg.maintenance_ticket && (
                                             <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50/90 border border-amber-300/80 text-[11px] text-amber-950 space-y-2">
@@ -2261,7 +2362,10 @@ export default function AIChatbotWidget() {
                                                             {dict.maint_ticket_title(msg.maintenance_ticket.ticket_code, msg.maintenance_ticket.room_number)}
                                                         </div>
                                                         <div className="text-[10.5px] text-amber-800">
-                                                            {msg.maintenance_ticket.equipment_name} ({dict.maint_priority_label}: {msg.maintenance_ticket.priority})
+                                                            {msg.maintenance_ticket.equipment_name} ({dict.maint_priority_label}:{' '}
+                                                            {dict.maint_priority_map?.[String(msg.maintenance_ticket.priority || '').toLowerCase()] ||
+                                                                msg.maintenance_ticket.priority}
+                                                            )
                                                         </div>
                                                         {msg.maintenance_ticket.vision_summary && (
                                                             <div className="text-[10.5px] text-slate-700 mt-1 bg-white/80 px-2 py-1 rounded-lg border border-amber-200/70">
@@ -2270,7 +2374,7 @@ export default function AIChatbotWidget() {
                                                         )}
                                                     </div>
                                                 </div>
-                                                {msg.maintenance_ticket.has_photo && (
+                                                {msg.maintenance_ticket.has_photo ? (
                                                     <div className="flex items-center gap-2 pt-1.5 border-t border-amber-200/70">
                                                         {msg.maintenance_ticket.image_url && (
                                                             <img
@@ -2281,8 +2385,32 @@ export default function AIChatbotWidget() {
                                                         )}
                                                         <div className="text-[10.5px] text-emerald-800 font-semibold flex items-center gap-1">
                                                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                                            <span>Đã đính kèm ảnh hiện trường cho Kỹ thuật viên</span>
+                                                            <span>
+                                                                {msg.maintenance_ticket.updated_existing
+                                                                    ? dict.maint_photo_added
+                                                                    : dict.maint_photo_attached}
+                                                            </span>
                                                         </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="pt-1.5 border-t border-amber-200/70">
+                                                        <button
+                                                            type="button"
+                                                            disabled={isLoading}
+                                                            onClick={() => fileInputRef.current?.click()}
+                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100/70 text-amber-800 border border-amber-300/80 text-[10.5px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                                        >
+                                                            <ImagePlus className="w-3.5 h-3.5 shrink-0" />
+                                                            <span>
+                                                                {msg.detected_lang === 'en'
+                                                                    ? 'Attach photo to this ticket'
+                                                                    : msg.detected_lang === 'ko'
+                                                                    ? '이 접수서에 사진 추가하기'
+                                                                    : msg.detected_lang === 'zh'
+                                                                    ? '为此报修单补充照片'
+                                                                    : 'Gửi thêm ảnh hiện trường cho phiếu này'}
+                                                            </span>
+                                                        </button>
                                                     </div>
                                                 )}
                                             </div>
@@ -2296,7 +2424,7 @@ export default function AIChatbotWidget() {
                                                     <div className="flex items-center justify-between gap-2 flex-wrap">
                                                         <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
                                                             <Scale className="w-3.5 h-3.5 text-sky-600" />
-                                                            <span>AI Matchmaker &amp; So Sánh Nhanh</span>
+                                                            <span>{dict.matchmaker_card_title}</span>
                                                         </span>
                                                         <span className="text-[10px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 px-2 py-0.5 rounded-full truncate max-w-full">
                                                             {mm.criteria_summary}
@@ -2331,7 +2459,9 @@ export default function AIChatbotWidget() {
                                                                                         : 'bg-slate-900/75 text-white'
                                                                                 }`}
                                                                             >
-                                                                                {isBest ? `Phù hợp nhất • ${room.match_score}%` : `Khớp ${room.match_score}%`}
+                                                                                {isBest
+                                                                                    ? dict.matchmaker_best_badge(room.match_score)
+                                                                                    : dict.matchmaker_score_badge(room.match_score)}
                                                                             </span>
                                                                         </div>
 
@@ -2348,8 +2478,8 @@ export default function AIChatbotWidget() {
 
                                                                             <div className="grid grid-cols-2 gap-1 text-[10px] text-slate-600 bg-slate-50/90 rounded-lg p-1.5 border border-slate-100">
                                                                                 <span>• {Math.round(room.size || 0)}m²</span>
-                                                                                <span>• {room.capacity} khách</span>
-                                                                                <span className="col-span-2 truncate">• {room.bed_type || 'Giường tiêu chuẩn'}</span>
+                                                                                <span>• {dict.matchmaker_guests_unit(room.capacity)}</span>
+                                                                                <span className="col-span-2 truncate">• {room.bed_type || 'King / Twin'}</span>
                                                                             </div>
 
                                                                             {Array.isArray(room.reasons) && room.reasons.length > 0 && (
@@ -2421,7 +2551,7 @@ export default function AIChatbotWidget() {
                                                         </span>
                                                         {itin.is_from_booking && (
                                                             <span className="text-[9.5px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                                                                Theo lịch đặt phòng
+                                                                {dict.itin_booking_badge}
                                                             </span>
                                                         )}
                                                     </div>
@@ -2441,7 +2571,7 @@ export default function AIChatbotWidget() {
                                                                             : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-sky-50 hover:text-sky-700'
                                                                     }`}
                                                                 >
-                                                                    <span>Ngày {day.day_number} ({day.date_display})</span>
+                                                                    <span>{dict.itin_day_label(day.day_number, day.date_display)}</span>
                                                                     {day.is_weekend && (
                                                                         <span
                                                                             className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-amber-300' : 'bg-amber-500'}`}
@@ -2489,7 +2619,7 @@ export default function AIChatbotWidget() {
                                                                                     onClick={() => {
                                                                                         const svc = slot.upsell_service;
                                                                                         if (activeStayInfo?.is_checked_in || (userId && svc.kind === 'transport')) {
-                                                                                            handleSendMessage(`Đặt ${svc.name} giúp tôi`);
+                                                                                            handleSendMessage(dict.itin_book_svc_query(svc.name));
                                                                                         } else {
                                                                                             setIsOpen(false);
                                                                                             navigate(`/services?serviceId=${encodeURIComponent(svc.id)}&q=${encodeURIComponent(svc.name)}`);
@@ -2497,7 +2627,7 @@ export default function AIChatbotWidget() {
                                                                                     }}
                                                                                     className="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-[10px] font-bold whitespace-nowrap cursor-pointer active:scale-95 transition"
                                                                                 >
-                                                                                    Đặt dịch vụ →
+                                                                                    {dict.itin_book_svc_btn}
                                                                                 </button>
                                                                             </div>
                                                                         )}
@@ -3237,7 +3367,7 @@ export default function AIChatbotWidget() {
                                 <div className="min-w-0">
                                     <div className="text-[11px] font-bold text-slate-800 truncate">{pendingImage.name}</div>
                                     <div className="text-[10px] text-sky-700 font-medium">
-                                        Sẵn sàng gửi kèm ảnh cho AI Vision / Kỹ thuật
+                                        {currentDict.photo_ready_hint}
                                     </div>
                                 </div>
                             </div>

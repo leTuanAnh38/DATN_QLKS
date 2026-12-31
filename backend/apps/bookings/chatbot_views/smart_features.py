@@ -211,12 +211,18 @@ def build_room_matchmaker(message, hotel_context, lang='vi', history=None):
         cap = int(r.get('capacity') or 2)
         size = float(r.get('size') or 0)
         avail = int(r.get('available_count') or 0)
-        amenities = r.get('all_amenities') or r.get('amenities') or []
+        raw_amenities = r.get('all_amenities') or r.get('amenities') or []
+        if isinstance(raw_amenities, str):
+            amenities_list = [a.strip() for a in raw_amenities.split(',') if a.strip()]
+        elif isinstance(raw_amenities, (list, tuple)):
+            amenities_list = [str(a).strip() for a in raw_amenities if str(a).strip()]
+        else:
+            amenities_list = []
         searchable = " ".join([
             str(r.get('name') or ''),
             str(r.get('bed_type') or ''),
             str(r.get('description') or ''),
-            " ".join(str(a) for a in amenities),
+            " ".join(amenities_list),
         ]).lower()
 
         score = 55.0
@@ -305,7 +311,7 @@ def build_room_matchmaker(message, hotel_context, lang='vi', history=None):
             'bed_type': r.get('bed_type') or '',
             'capacity': cap,
             'available_count': avail,
-            'amenities': amenities[:4],
+            'amenities': amenities_list[:4],
             'image_url': img_url,
         })
 

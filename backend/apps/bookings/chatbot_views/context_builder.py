@@ -181,8 +181,8 @@ def build_active_stay_details(bk, lang='vi'):
         'service_orders': service_orders,
         'wifi_ssid': f"TA_Luxury_5G_F{floor_num}" if room_num else "TA_Luxury_Resort_5G",
         'wifi_pass': "TALuxury@2026",
-        'pool_hours': "06:00 – 22:00 (Hồ bơi Vô cực Tầng Thượng - Tầng 15, miễn phí khăn tắm & ghế nằm)",
-        'breakfast_hours': "06:30 – 10:00 (Nhà hàng The Ocean - Tầng 2, Buffet Á-Âu thượng hạng)",
+        'pool_hours': "06:00 – 22:00 (Hồ bơi ngoài trời hướng biển, miễn phí khăn tắm & ghế nằm)",
+        'breakfast_hours': "06:30 – 10:00 (Nhà hàng The Ocean - Tầng 2, Buffet sáng Á-Âu)",
         'gym_spa_hours': "07:00 – 22:00 (TA Ocean Spa & Fitness - Tầng 3)",
     }
 
@@ -385,8 +385,8 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
 
     context_data = {
         'hotel_info': {
-            'name': 'Khách Sạn TA Đà Nẵng (5-Star Luxury Resort & Hotel)',
-            'stars': 5,
+            'name': 'Khách Sạn TA Đà Nẵng (3-Star Luxury Hotel & Resort)',
+            'stars': 3,
             'address': '08 Võ Nguyên Giáp, Bãi biển Mỹ Khê, Quận Ngũ Hành Sơn, TP. Đà Nẵng',
             'hotline': '1900 8899',
             'phone': '+84 (0) 236 388 9900',
@@ -398,8 +398,8 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
             'service_charge': '5%',
             'wifi_ssid': 'TA_Luxury_Resort_5G',
             'wifi_pass': 'TALuxury@2026',
-            'pool_info': 'Hồ bơi vô cực hướng biển Mỹ Khê tại Tầng 15 (Mở cửa: 06:00 - 22:00)',
-            'breakfast_info': 'Buffet sáng quốc tế tại Nhà hàng The Ocean - Tầng 2 (Mở cửa: 06:30 - 10:00)',
+            'pool_info': 'Hồ bơi hướng biển Mỹ Khê (Mở cửa: 06:00 - 22:00)',
+            'breakfast_info': 'Buffet sáng tại Nhà hàng The Ocean - Tầng 2 (Mở cửa: 06:30 - 10:00)',
             'spa_gym_info': 'TA Ocean Spa & Gym tại Tầng 3 (Mở cửa: 07:00 - 22:00)'
         },
         'policies': {
@@ -448,7 +448,7 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
             },
             {
                 'name': 'Phố cổ Hội An (Hoi An Ancient Town)',
-                'distance': 'Cách khách sạn 28km (~30 - 35 phút đi xe dọc cung đường biển 5 sao)',
+                'distance': 'Cách khách sạn 28km (~30 - 35 phút đi xe dọc cung đường biển Đà Nẵng – Hội An)',
                 'highlight': 'Di sản văn hóa thế giới rực rỡ đèn lồng về đêm, thả hoa đăng trên sông Hoài, thưởng thức Cao lầu & Cơm gà (thời điểm đẹp nhất: 16:30 - 21:30).'
             }
         ],
@@ -470,7 +470,7 @@ def build_hotel_context(request, date_info=None, lang='vi', guest_count=None, me
     try:
         setting = HotelSetting.get_settings()
         if setting:
-            stars = getattr(setting, 'stars', 5) or 5
+            stars = getattr(setting, 'stars', 3) or 3
             slogan = setting.hotel_slogan or f"{stars}-Star Luxury Hotel & Resort"
             context_data['hotel_info']['name'] = f"{setting.hotel_name} ({slogan})"
             context_data['hotel_info']['stars'] = stars

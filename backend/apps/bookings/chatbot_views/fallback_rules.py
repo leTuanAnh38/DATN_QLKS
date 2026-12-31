@@ -376,15 +376,28 @@ def local_smart_fallback(
         t_code = maintenance_action.get('ticket_code') or 'MT-AUTO'
         eq_name = maintenance_action.get('equipment_name', 'Thiết bị phòng')
         has_photo = bool(maintenance_action.get('has_photo'))
+        updated_existing = bool(maintenance_action.get('updated_existing'))
         v_sum = maintenance_action.get('vision_summary') or ''
         if lang == 'en':
-            photo_line = "\n• **Photo Evidence**: Attached directly to the maintenance ticket for our technician." if has_photo else ""
+            if updated_existing:
+                return (
+                    f"Thank you **{maintenance_action['guest_name']}**! I have attached your photo directly to existing Maintenance Ticket **`{t_code}`** for **Room P.{r_num}** ({eq_name}) and notified our Technician so they can bring the right tools."
+                )
+            photo_line = (
+                "\n• **Photo Evidence**: Attached directly to the maintenance ticket for our technician."
+                if has_photo
+                else "\n• **Optional Photo**: You can send a photo of the issue right here and I'll attach it directly to this ticket."
+            )
             return (
                 f"Dear **{maintenance_action['guest_name']}**, I apologize for the inconvenience and have immediately created Maintenance Ticket **`{t_code}`** for **Room P.{r_num}** (Booking `#{maintenance_action['booking_code']}`):\n\n"
                 f"• **Category**: {eq_name}{photo_line}\n"
                 f"• ⏱️ **Estimated Response**: Our Technician will arrive at your room within **10 minutes**."
             )
         if lang == 'ko':
+            if updated_existing:
+                return (
+                    f"**{maintenance_action['guest_name']}** 고객님, 보내주신 현장 사진을 **P.{r_num}호** 기존 수리 접수(**`{t_code}`**, {eq_name})에 첨부하여 기술 담당자에게 전달하였습니다."
+                )
             photo_line = "\n• **현장 사진**: 기술 담당자가 확인할 수 있도록 접수서에 첨부되었습니다." if has_photo else ""
             return (
                 f"**{maintenance_action['guest_name']}** 고객님, 불편을 드려 죄송합니다. **P.{r_num}호**에 대한 시설 수리 접수(**`{t_code}`**)를 즉시 완료하였습니다:\n\n"
@@ -392,13 +405,27 @@ def local_smart_fallback(
                 f"• ⏱️ **방문 예정**: 기술 담당자가 **10분 이내**에 객실로 방문하여 조치하겠습니다."
             )
         if lang == 'zh':
+            if updated_existing:
+                return (
+                    f"感谢 **{maintenance_action['guest_name']}**！我已将现场照片补充附加到 **P.{r_num}号房** 现有报修单 **`{t_code}`**（{eq_name}），并通知工程人员提前准备工具。"
+                )
             photo_line = "\n• **现场照片**: 已随报修单直接发送给工程技术人员。" if has_photo else ""
             return (
                 f"尊敬的 **{maintenance_action['guest_name']}**，非常抱歉给您带来不便！已立即为您的 **P.{r_num}号房** 创建工程报修单 **`{t_code}`**：\n\n"
                 f"• **报修设备**: {eq_name}{photo_line}\n"
                 f"• ⏱️ **响应时间**: 工程技术人员将在 **10 分钟内**上门为您处理。"
             )
-        photo_line = "\n• **Ảnh hiện trường**: Đã đính kèm trực tiếp vào phiếu để Kỹ thuật viên xem trước tình trạng." if has_photo else ""
+        if updated_existing:
+            vision_line = f"\n• **AI nhận diện**: {v_sum}" if v_sum else ""
+            return (
+                f"Dạ cảm ơn Quý khách **{maintenance_action['guest_name']}**! Em đã **đính kèm ảnh hiện trường vào đúng Phiếu Kỹ thuật `{t_code}`** của **Phòng P.{r_num}** ({eq_name}) mà không tạo phiếu trùng lặp ạ:{vision_line}\n"
+                f"• Kỹ thuật viên đã nhận được ảnh bổ sung để chuẩn bị đúng phụ tùng lên hỗ trợ ngay ạ!"
+            )
+        photo_line = (
+            "\n• **Ảnh hiện trường**: Đã đính kèm trực tiếp vào phiếu để Kỹ thuật viên xem trước tình trạng."
+            if has_photo
+            else "\n• **Gửi thêm ảnh (tùy chọn)**: Nếu tiện, Quý khách có thể chụp ảnh thiết bị bị hỏng gửi ngay tại đây để em gắn trực tiếp vào phiếu này cho Kỹ thuật viên chuẩn bị sẵn phụ tùng ạ."
+        )
         vision_line = f"\n• **AI nhận diện**: {v_sum}" if v_sum else ""
         return (
             f"Dạ em thành thật xin lỗi Quý khách **{maintenance_action['guest_name']}** về sự bất tiện này! Em đã lập ngay **Phiếu Kỹ thuật `{t_code}`** cho **Phòng P.{r_num}** (Mã đơn `#{maintenance_action['booking_code']}`) ạ:\n\n"
@@ -428,6 +455,25 @@ def local_smart_fallback(
             )
 
         r_num = housekeeping_action['room_number']
+        already_req = bool(housekeeping_action.get('already_requested'))
+        if already_req:
+            if lang == 'en':
+                return (
+                    f"Dear **{housekeeping_action['guest_name']}**, your Housekeeping request for **Room P.{r_num}** (Booking `#{housekeeping_action['booking_code']}`) "
+                    f"is **already active** in our priority queue! Our attendant is on the way and will arrive shortly."
+                )
+            if lang == 'ko':
+                return (
+                    f"**{housekeeping_action['guest_name']}** 고객님, **P.{r_num}호** 객실 정비 요청이 **이미 우선 접수되어 처리 중**입니다. 담당 직원이 곧 방문하겠습니다!"
+                )
+            if lang == 'zh':
+                return (
+                    f"尊敬的 **{housekeeping_action['guest_name']}**，**P.{r_num}号房** 的客房清洁请求**已在优先队列中**，客房服务人员正在赶往您的房间！"
+                )
+            return (
+                f"Dạ yêu cầu dọn phòng cho **Phòng P.{r_num}** (Mã đơn `#{housekeeping_action['booking_code']}`) của Quý khách **đã được ghi nhận trong hàng đợi ưu tiên** trước đó ít phút rồi ạ! "
+                f"Nhân viên Buồng phòng đang chuẩn bị lên hỗ trợ Quý khách ngay, Quý khách yên tâm chờ trong giây lát nhé ạ!"
+            )
         if lang == 'en':
             return (
                 f"Dear **{housekeeping_action['guest_name']}**, I have immediately dispatched an urgent **Housekeeping & Room Service Request** for **Room P.{r_num}** (Booking `#{housekeeping_action['booking_code']}`)!\n\n"
@@ -755,8 +801,8 @@ def local_smart_fallback(
             return (
                 f"Dear Valued Guest{room_badge}, here is the essential information for your stay at **{h_info['name']}**:\n\n"
                 f"• **High-Speed Wi-Fi**: Network **`{wifi_name}`** | Password: **`{wifi_pwd}`**\n"
-                f"• **Rooftop Infinity Pool**: **06:00 – 22:00** at **15th Floor** (Panoramic My Khe ocean view, free towels).\n"
-                f"• **International Buffet Breakfast**: **06:30 – 10:00** at **The Ocean Restaurant – 2nd Floor**.\n"
+                f"• **Swimming Pool**: **06:00 – 22:00** (My Khe ocean view, free towels).\n"
+                f"• **Buffet Breakfast**: **06:30 – 10:00** at **The Ocean Restaurant – 2nd Floor**.\n"
                 f"• **TA Ocean Spa & Fitness Center**: **07:00 – 22:00** at **3rd Floor**.\n"
                 f"• **Check-in / Check-out Policy**: Standard Check-in from **{h_info['check_in']}** | Check-out before **{h_info['check_out']}**.\n\n"
                 f"How else may I make your stay more comfortable today?"
@@ -765,7 +811,7 @@ def local_smart_fallback(
             return (
                 f"고객님{room_badge}, **{h_info['name']}**의 주요 시설 및 이용 안내입니다:\n\n"
                 f"• **고속 와이파이(Wi-Fi)**: 네트워크 **`{wifi_name}`** | 비밀번호: **`{wifi_pwd}`**\n"
-                f"• **루프탑 인피니티 풀**: **06:00 – 22:00** (15층)\n"
+                f"• **수영장**: **06:00 – 22:00** (미케 비치 전망)\n"
                 f"• **조식 뷔페**: **06:30 – 10:00** (2층 The Ocean 레스토랑)\n"
                 f"• **체크인 / 체크아웃**: 체크인 **{h_info['check_in']}** 이후 | 체크아웃 **{h_info['check_out']}** 이전"
             )
@@ -773,16 +819,16 @@ def local_smart_fallback(
             return (
                 f"尊敬的贵宾{room_badge}，以下是 **{h_info['name']}** 的设施与入住须知：\n\n"
                 f"• **高速 Wi-Fi**: 网络 **`{wifi_name}`** | 密码: **`{wifi_pwd}`**\n"
-                f"• **无边泳池**: **06:00 – 22:00**（15楼）\n"
-                f"• **国际自助早餐**: **06:30 – 10:00**（2楼 The Ocean 餐厅）\n"
+                f"• **海景泳池**: **06:00 – 22:00**\n"
+                f"• **自助早餐**: **06:30 – 10:00**（2楼 The Ocean 餐厅）\n"
                 f"• **入住 / 退房时间**: 入住 **{h_info['check_in']}** 起 | 退房 **{h_info['check_out']}** 前"
             )
         return (
             f"Dạ em xin gửi Quý khách{room_badge} thông tin tiện ích nội khu và quy định lưu trú tại **{h_info['name']}** ạ:\n\n"
             f"• **Wifi tốc độ cao 5G**: Tên mạng **`{wifi_name}`** | Mật khẩu: **`{wifi_pwd}`**\n"
-            f"• **Hồ bơi Vô cực (Infinity Pool)**: Mở cửa **06:00 – 22:00** tại **Tầng 15 (Tầng thượng)** ngắm trọn biển Mỹ Khê (miễn phí khăn tắm & ghế thư giãn).\n"
-            f"• **Buffet Sáng Quốc Tế**: Phục vụ từ **06:30 – 10:00** tại **Nhà hàng The Ocean – Tầng 2**.\n"
-            f"• **TA Ocean Spa & Phòng Gym**: Mở cửa **07:00 – 22:00** tại **Tầng 3**.\n"
+            f"• **Hồ bơi**: {h_info.get('pool_info') or 'Mở cửa 06:00 – 22:00 (miễn phí khăn tắm & ghế thư giãn)'}.\n"
+            f"• **Buffet Sáng**: {h_info.get('breakfast_info') or 'Phục vụ từ 06:30 – 10:00 tại Nhà hàng The Ocean – Tầng 2'}.\n"
+            f"• **Spa & Phòng Gym**: {h_info.get('spa_gym_info') or 'Mở cửa 07:00 – 22:00 tại Tầng 3'}.\n"
             f"• **Giờ Nhận / Trả phòng tiêu chuẩn**: Nhận phòng từ **{h_info['check_in']}** | Trả phòng trước **{h_info['check_out']}**.\n\n"
             f"Nếu Quý khách cần gọi đồ ăn lên phòng hoặc yêu cầu dọn phòng, hãy nhắn ngay cho em nhé ạ!"
         )
